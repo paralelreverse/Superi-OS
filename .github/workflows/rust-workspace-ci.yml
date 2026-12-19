@@ -49,18 +49,10 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      # --locked: build exactly the committed Cargo.lock; fail if Cargo.toml changes need a
+      # lockfile update (run `cargo update -w` / `cargo check` locally and commit the result).
       - name: Cargo check & test
         working-directory: ${{ matrix.workspace }}
         run: |
-          cargo check --workspace
-          cargo test --workspace
-
-      # Until Cargo.lock files are committed, publish the lockfile this run resolved so it
-      # can be committed and later builds use exactly the same dependency versions.
-      - name: Upload resolved Cargo.lock
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: cargo-lock-${{ matrix.workspace }}
-          path: ${{ matrix.workspace }}/Cargo.lock
-          if-no-files-found: warn
+          cargo check --workspace --locked
+          cargo test --workspace --locked

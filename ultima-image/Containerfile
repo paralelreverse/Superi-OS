@@ -37,8 +37,8 @@ RUN set -euo pipefail && \
     mkdir -p /out/usr/bin && \
     for ws in ultima-apps ultima-security ultima-search ultima-shell ultima-ai ultima-settings; do \
         echo "=== Testing & building workspace: ${ws} ===" && \
-        cargo test --workspace --manifest-path "/build/${ws}/Cargo.toml" && \
-        cargo build --release --workspace --manifest-path "/build/${ws}/Cargo.toml" && \
+        cargo test --workspace --locked --manifest-path "/build/${ws}/Cargo.toml" && \
+        cargo build --release --workspace --locked --manifest-path "/build/${ws}/Cargo.toml" && \
         find /tmp/cargo-target/release -maxdepth 1 -type f -executable -name 'ultima-*' \
             -exec cp -f {} /out/usr/bin/ \; ; \
     done && \
