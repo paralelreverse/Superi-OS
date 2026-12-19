@@ -35,12 +35,31 @@ impl WelcomeStep {
         }
     }
 
+    /// Page heading shown above the step content (matches the Welcome mockup).
+    pub fn heading(self) -> &'static str {
+        match self {
+            WelcomeStep::DesktopLayout => "Choose Your Desktop Experience",
+            WelcomeStep::DriversHardware => "Drivers & Hardware",
+            WelcomeStep::CloudAccounts => "Connect Your Cloud Accounts",
+            WelcomeStep::SafetyNets => "Automatic Safety Nets",
+        }
+    }
+
     pub fn subtitle(self) -> &'static str {
         match self {
-            WelcomeStep::DesktopLayout => "Pick how your desktop looks. You can change this later in Settings.",
-            WelcomeStep::DriversHardware => "We checked your graphics hardware and can get Windows apps and games ready.",
-            WelcomeStep::CloudAccounts => "Choose the cloud storage you use. Your files are synced to a normal folder on this PC.",
+            WelcomeStep::DesktopLayout => "You can change this anytime in Unified Settings with one click.",
+            WelcomeStep::DriversHardware => "We checked your graphics hardware. Nothing here needs a terminal.",
+            WelcomeStep::CloudAccounts => "Choose the cloud storage you use. Your files sync to a normal folder on this PC.",
             WelcomeStep::SafetyNets => "Updates install in the background and can always be undone.",
+        }
+    }
+
+    /// Label for the footer's next button, e.g. "Next: Hardware & Drivers".
+    pub fn next_button_label(self) -> String {
+        match self.next() {
+            Some(WelcomeStep::DriversHardware) => "Next: Hardware & Drivers →".into(),
+            Some(next) => format!("Next: {} →", next.title()),
+            None => "Start using Ultima OS".into(),
         }
     }
 
@@ -55,17 +74,26 @@ impl WelcomeStep {
 
 pub fn layout_label(layout: DesktopLayout) -> &'static str {
     match layout {
-        DesktopLayout::Ultima => "Ultima OS",
-        DesktopLayout::ClearWall => "Clear Wall",
+        DesktopLayout::Ultima => "Ultima OS (Default)",
+        DesktopLayout::ClearWall => "Clear Wall (Windows-like)",
         DesktopLayout::FruitLike => "FruitOS-like",
+    }
+}
+
+/// Short name used on the card's select button ("Select Ultima").
+pub fn layout_short_name(layout: DesktopLayout) -> &'static str {
+    match layout {
+        DesktopLayout::Ultima => "Ultima",
+        DesktopLayout::ClearWall => "Clear Wall",
+        DesktopLayout::FruitLike => "FruitOS",
     }
 }
 
 pub fn layout_description(layout: DesktopLayout) -> &'static str {
     match layout {
-        DesktopLayout::Ultima => "Bottom panel with the full Start Menu: apps, categories and search.",
-        DesktopLayout::ClearWall => "Bottom panel with a calm Start Menu: just your apps plus Power and Lock.",
-        DesktopLayout::FruitLike => "Menu bar on top and an app dock at the bottom, like a Mac.",
+        DesktopLayout::Ultima => "Sleek, ergonomic 48px taskbar with dedicated Hub notifications, Control Dashboard, and semantic AI search.",
+        DesktopLayout::ClearWall => "Familiar Windows-like taskbar and launcher. Clean, straightforward apps-only launcher with Power in footer.",
+        DesktopLayout::FruitLike => "Familiar top menu bar and bottom application dock with floating rounded glass containers.",
     }
 }
 
@@ -299,6 +327,9 @@ mod tests {
         assert_eq!(WelcomeStep::SafetyNets.next(), None);
         assert_eq!(WelcomeStep::SafetyNets.prev(), Some(WelcomeStep::CloudAccounts));
         assert_eq!(WelcomeStep::ALL.len(), 4);
+        assert_eq!(WelcomeStep::DesktopLayout.next_button_label(), "Next: Hardware & Drivers →");
+        assert_eq!(WelcomeStep::DriversHardware.next_button_label(), "Next: Cloud Accounts →");
+        assert_eq!(WelcomeStep::SafetyNets.next_button_label(), "Start using Ultima OS");
     }
 
     #[test]

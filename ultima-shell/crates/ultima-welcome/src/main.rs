@@ -60,13 +60,17 @@ pub enum Message {
     PickLayout(DesktopLayout),
     HardwareDetected(HardwareReport),
     SwitchToNvidia(String),
-    PrepareWindowsApps,
+    TogglePrepareWindows(bool),
     ToggleProvider(&'static str),
     OpenOnlineAccounts,
     ToggleAutoUpdates(bool),
     Status(String),
     AutoUpdatesChanged(bool),
+    /// Footer "Skip Setup": keep defaults, never show the wizard again.
+    Skip,
+    /// Last step's button: run deferred setup (Bottles/Proton), then close.
     Finish,
+    Exit,
 }
 
 pub struct UltimaWelcome {
@@ -77,42 +81,96 @@ pub struct UltimaWelcome {
     auto_updates: bool,
     hibernate_text: String,
     status: String,
+    /// "Pre-configure Windows app compatibility (Bottles & Proton)" on step 1.
+    prepare_windows: bool,
+}
+
+pub const SIDEBAR_WIDTH_PX: f32 = 210.0;
+
+/// Creates ~/Games (the only folder Proton/umu games may touch) and a
+/// sandboxed "Windows Apps" bottle.
+async fn prepare_windows_apps() -> String {
+    if let Some(home) = dirs::home_dir() {
+        let _ = fs::create_dir_all(home.join("Games"));
+    }
+    run(
+        "bottles-cli",
+        &["new", "--bottle-name", "Windows Apps", "--environment", "application"],
+        "Windows apps & games are ready.",
+        "Games folder created, but the Windows Apps bottle could not be made",
+    )
+    .await
+}
+
+fn mark_done() {
+    let marker = wizard::done_marker_path();
+    if let Some(parent) = marker.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(&marker, "1\n");
 }
 
 impl UltimaWelcome {
-    fn progress_bar(&self) -> Element<'_, Message> {
-        let mut row = Row::new().spacing(8).align_y(Alignment::Center);
+    /// Left 210px stepper: gold dot + highlighted row for the active step.
+    fn sidebar(&self) -> Element<'_, Message> {
+        let mut col = Column::new().spacing(6).width(Length::Fill);
         for (i, step) in WelcomeStep::ALL.iter().enumerate() {
-            let label = format!("{}. {}", i + 1, step.title());
-            let chip: Element<'_, Message> = if *step == self.step {
-                button::suggested(label).into()
+            let active = *step == self.step;
+            let done = step.index() < self.step.index();
+            let marker = if active { "●" } else if done { "✓" } else { "○" };
+            let label = format!("{marker}  {}. {}", i + 1, step.title());
+            let row: Element<'_, Message> = if active {
+                button::suggested(label).width(Length::Fill).into()
             } else {
-                button::text(label).into()
+                button::text(label).width(Length::Fill).into()
             };
-            row = row.push(chip);
+            col = col.push(row);
         }
-        row.into()
+        container(col)
+            .padding(12)
+            .width(Length::Fixed(SIDEBAR_WIDTH_PX))
+            .height(Length::Fill)
+            .into()
     }
 
-    fn layout_page(&self) -> Column<'_, Message> {
-        let mut col = Column::new().spacing(10);
+    fn layout_page(&self) -> Element<'_, Message> {
+        let mut cards = Row::new().spacing(12).width(Length::Fill);
         for layout in [DesktopLayout::Ultima, DesktopLayout::ClearWall, DesktopLayout::FruitLike] {
             let selected = self.settings.desktop_layout == layout;
-            let card = Column::new()
-                .spacing(4)
-                .push(text(wizard::layout_label(layout)).size(15))
-                .push(text(wizard::layout_description(layout)).size(12));
-            let btn = if selected {
-                button::custom(card).class(cosmic::theme::Button::Suggested)
+            let select_label = if selected {
+                format!("✓ Select {}", wizard::layout_short_name(layout))
             } else {
-                button::custom(card).class(cosmic::theme::Button::Standard)
+                format!("Select {}", wizard::layout_short_name(layout))
             };
-            col = col.push(btn.width(Length::Fill).padding(12).on_press(Message::PickLayout(layout)));
+            let select: Element<'_, Message> = if selected {
+                button::suggested(select_label).width(Length::Fill).on_press(Message::PickLayout(layout)).into()
+            } else {
+                button::standard(select_label).width(Length::Fill).on_press(Message::PickLayout(layout)).into()
+            };
+            let card = Column::new()
+                .spacing(8)
+                .push(text(wizard::layout_label(layout)).size(15))
+                .push(text(wizard::layout_description(layout)).size(12).height(Length::Fill))
+                .push(select);
+            cards = cards.push(
+                container(card)
+                    .padding(12)
+                    .width(Length::FillPortion(1))
+                    .height(Length::Fixed(220.0))
+                    .class(cosmic::theme::Container::Card),
+            );
         }
-        col
+        Column::new().spacing(16).push(cards).push(
+            Row::new()
+                .spacing(12)
+                .align_y(Alignment::Center)
+                .push(toggler(self.prepare_windows).on_toggle(Message::TogglePrepareWindows))
+                .push(text("Pre-configure Windows app compatibility (Bottles & Proton)").size(13)),
+        )
+        .into()
     }
 
-    fn hardware_page(&self) -> Column<'_, Message> {
+    fn hardware_page(&self) -> Element<'_, Message> {
         let mut col = Column::new().spacing(10);
         match &self.hardware {
             None => col = col.push(text("Checking your graphics hardware…").size(13)),
@@ -134,16 +192,18 @@ impl UltimaWelcome {
                 }
             }
         }
+        let windows_note = if self.prepare_windows {
+            "A sandboxed \"Windows Apps\" space in Bottles and a Games folder for Steam/Proton games will be set up when you finish."
+        } else {
+            "Windows app compatibility is off. You can turn it on later in Bottles & Gaming."
+        };
         col.push(divider::horizontal::default())
             .push(text("Windows apps & games").size(15))
-            .push(
-                text("Creates a sandboxed \"Windows Apps\" space in Bottles and a Games folder that Steam/Proton games are limited to. Installers you open later go there automatically.")
-                    .size(12),
-            )
-            .push(button::standard("Get Windows apps & games ready").on_press(Message::PrepareWindowsApps))
+            .push(text(windows_note).size(12))
+        .into()
     }
 
-    fn cloud_page(&self) -> Column<'_, Message> {
+    fn cloud_page(&self) -> Element<'_, Message> {
         let mut col = Column::new().spacing(10);
         for &(id, label) in wizard::CLOUD_PROVIDERS {
             let on = self.settings.cloud_providers.iter().any(|p| p == id);
@@ -157,9 +217,10 @@ impl UltimaWelcome {
         }
         col.push(text("Nothing is uploaded until you sign in. You can skip this and add accounts later in Settings → Users & Accounts.").size(12))
             .push(button::standard("Sign in to accounts now").on_press(Message::OpenOnlineAccounts))
+        .into()
     }
 
-    fn safety_page(&self) -> Column<'_, Message> {
+    fn safety_page(&self) -> Element<'_, Message> {
         Column::new()
             .spacing(12)
             .push(
@@ -189,6 +250,7 @@ impl UltimaWelcome {
                     .push(text("Backups").size(14))
                     .push(text("Plug in a USB drive any time and Ultima Backup will offer to protect your files with encryption.").size(12)),
             )
+        .into()
     }
 }
 
@@ -231,6 +293,7 @@ impl cosmic::Application for UltimaWelcome {
                 auto_updates: unit_enabled(wizard::AUTO_UPDATE_TIMER),
                 hibernate_text: wizard::hibernate_status_text(hibernate_raw.as_deref()),
                 status: String::new(),
+                prepare_windows: true,
             },
             detect,
         )
@@ -244,31 +307,51 @@ impl cosmic::Application for UltimaWelcome {
             WelcomeStep::SafetyNets => self.safety_page(),
         };
 
-        let mut nav = Row::new().spacing(10).align_y(Alignment::Center);
-        if self.step.prev().is_some() {
-            nav = nav.push(button::standard("Back").on_press(Message::Back));
-        }
-        nav = nav.push(text(&self.status).size(12).width(Length::Fill));
-        nav = nav.push(if self.step.next().is_some() {
-            button::suggested("Continue").on_press(Message::Next)
-        } else {
-            button::suggested("Start using Ultima OS").on_press(Message::Finish)
-        });
+        let header = Column::new()
+            .padding([12, 18])
+            .push(text("Ultima Welcome").size(16))
+            .push(
+                text(format!(
+                    "Step {} of {}: {}",
+                    self.step.index() + 1,
+                    WelcomeStep::ALL.len(),
+                    self.step.title()
+                ))
+                .size(12),
+            );
 
-        let page = Column::new()
-            .spacing(16)
-            .padding(24)
+        let mut footer = Row::new().spacing(10).align_y(Alignment::Center);
+        footer = footer.push(button::standard("Skip Setup").on_press(Message::Skip));
+        if self.step.prev().is_some() {
+            footer = footer.push(button::text("Back").on_press(Message::Back));
+        }
+        footer = footer.push(text(&self.status).size(12).width(Length::Fill));
+        let next_msg = if self.step.next().is_some() { Message::Next } else { Message::Finish };
+        footer = footer.push(button::suggested(self.step.next_button_label()).on_press(next_msg));
+
+        let content = Column::new()
+            .spacing(14)
+            .padding(20)
             .width(Length::Fill)
-            .push(text("Welcome to Ultima OS").size(24))
-            .push(self.progress_bar())
-            .push(divider::horizontal::default())
-            .push(text(self.step.title()).size(18))
+            .push(text(self.step.heading()).size(20))
             .push(text(self.step.subtitle()).size(13))
             .push(scrollable(body).height(Length::Fill))
             .push(divider::horizontal::default())
-            .push(nav);
+            .push(footer);
 
-        container(page).width(Length::Fill).height(Length::Fill).into()
+        Column::new()
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .push(header)
+            .push(divider::horizontal::default())
+            .push(
+                Row::new()
+                    .height(Length::Fill)
+                    .push(self.sidebar())
+                    .push(divider::vertical::default())
+                    .push(content),
+            )
+            .into()
     }
 
     fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
@@ -310,22 +393,7 @@ impl cosmic::Application for UltimaWelcome {
                     |s| cosmic::Action::App(Message::Status(s)),
                 );
             }
-            Message::PrepareWindowsApps => {
-                return Task::perform(
-                    async move {
-                        if let Some(home) = dirs::home_dir() {
-                            let _ = fs::create_dir_all(home.join("Games"));
-                        }
-                        run(
-                            "bottles-cli",
-                            &["new", "--bottle-name", "Windows Apps", "--environment", "application"],
-                            "Windows apps & games are ready: a \"Windows Apps\" bottle and a Games folder were created.",
-                            "Games folder created, but the Windows Apps bottle could not be made",
-                        ).await
-                    },
-                    |s| cosmic::Action::App(Message::Status(s)),
-                );
-            }
+            Message::TogglePrepareWindows(on) => self.prepare_windows = on,
             Message::ToggleProvider(id) => {
                 wizard::toggle_provider(&mut self.settings.cloud_providers, id);
                 if self.settings.save().is_err() {
@@ -361,13 +429,22 @@ impl cosmic::Application for UltimaWelcome {
                 };
             }
             Message::Status(s) => self.status = s,
-            Message::Finish => {
-                let marker = wizard::done_marker_path();
-                if let Some(parent) = marker.parent() {
-                    let _ = fs::create_dir_all(parent);
-                }
-                let _ = fs::write(&marker, "1\n");
+            Message::Skip => {
+                mark_done();
                 let _ = self.settings.save();
+                std::process::exit(0);
+            }
+            Message::Finish => {
+                let _ = self.settings.save();
+                if !self.prepare_windows {
+                    mark_done();
+                    std::process::exit(0);
+                }
+                self.status = "Getting Windows apps & games ready…".into();
+                return Task::perform(prepare_windows_apps(), |_| cosmic::Action::App(Message::Exit));
+            }
+            Message::Exit => {
+                mark_done();
                 std::process::exit(0);
             }
         }
