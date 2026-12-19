@@ -1,0 +1,6 @@
+# Install to /usr/share/dbus-1/services/org.ultima.Alarms.service
+# Starts the daemon on first use when it is not running yet.
+[D-BUS Service]
+Name=org.ultima.Alarms
+Exec=/usr/bin/ultima-alarmd
+SystemdService=ultima-alarmd.service
