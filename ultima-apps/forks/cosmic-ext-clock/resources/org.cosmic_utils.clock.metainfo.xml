@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.cosmic_utils.clock</id>
+  <name>Clock</name>
+  <name xml:lang="cs">Hodiny</name>
+  <name xml:lang="de">Uhr</name>
+  <name xml:lang="es">Reloj</name>
+  <name xml:lang="sv">Klocka</name>
+  <name xml:lang="zh-Hans">时钟</name>
+  <summary>A polished clock for COSMIC desktops and phones</summary>
+  <summary xml:lang="cs">Vyladěné hodiny pro počítače s prostředím COSMIC a mobilní telefony</summary>
+  <summary xml:lang="de">Eine elegante Uhr für COSMIC-Desktops und -Telefone</summary>
+  <summary xml:lang="es">Un elegante reloj para sobremesa y teléfonos COSMIC</summary>
+  <summary xml:lang="sv">En elegant klocka för COSMIC-skrivbord och telefoner</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer id="io.github.cosmic-utils">
+    <name>Cosmic Utils</name>
+  </developer>
+  <description>
+    <p>Clock combines international times, local alarms, multiple timers, and a precise stopwatch in a responsive libcosmic interface.</p>
+    <p xml:lang="cs">Aplikace Hodiny kombinuje světové časy, místní budíky, více časovačů a přesné stopky v responzivním rozhraní libcosmic.</p>
+    <p xml:lang="de">Clock kombiniert internationale Zeiten, lokale Alarme, mehrere Timer und eine präzise Stoppuhr in einer reaktionsschnellen libcosmic-Oberfläche.</p>
+    <p xml:lang="es">Clock combina la hora internacional, alarmas locales, múltiples temporizadores y un cronómetro preciso en una interfaz libcosmic de respuesta rápida.</p>
+    <p xml:lang="sv">Klockan kombinerar internationella tider, lokala alarm, flera timers och ett exakt stoppur i ett responsivt libcosmic-gränssnitt.</p>
+  </description>
+  <launchable type="desktop-id">org.cosmic_utils.clock.desktop</launchable>
+  <url type="homepage">https://cosmic-utils.org</url>
+  <url type="bugtracker">https://github.com/cosmic-utils/cosmic-ext-clock/issues</url>
+  <provides>
+    <binary>clock</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <screenshots>
+    <screenshot type="default">
+      <image>https://media.githubusercontent.com/media/cosmic-utils/cosmic-ext-clock/main/preview/preview-001.png</image>
+      <caption>Four world clocks on a desktop</caption>
+      <caption xml:lang="cs">Čtyři světové hodiny na počítači</caption>
+      <caption xml:lang="de">Vier Weltzeituhren auf dem Desktop</caption>
+      <caption xml:lang="es">Cuatro relojes mundiales en un escritorio</caption>
+      <caption xml:lang="sv">Fyra världsklockor på en dator</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://media.githubusercontent.com/media/cosmic-utils/cosmic-ext-clock/main/preview/preview-002.png</image>
+      <caption>Four world clocks on a Linux phone</caption>
+      <caption xml:lang="cs">Čtyři světové hodiny na telefonu s Linuxem</caption>
+      <caption xml:lang="de">Vier Weltzeituhren auf einem Linux-Telefon</caption>
+      <caption xml:lang="es">Cuatro relojes mundiales en un teléfono Linux</caption>
+      <caption xml:lang="sv">Fyra världsklockor på en Linux telefon</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://media.githubusercontent.com/media/cosmic-utils/cosmic-ext-clock/main/preview/preview-003.png</image>
+      <caption>A populated alarm list on a desktop</caption>
+      <caption xml:lang="cs">Seznam budíků na počítači</caption>
+      <caption xml:lang="de">Eine gefüllte Alarmliste auf einem Desktop</caption>
+      <caption xml:lang="es">Un listado de alarmas pobladas en un escritorio</caption>
+      <caption xml:lang="sv">En ifylld alarmlista på en dator</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://media.githubusercontent.com/media/cosmic-utils/cosmic-ext-clock/main/preview/preview-004.png</image>
+      <caption>A populated alarm list on a Linux phone</caption>
+      <caption xml:lang="cs">Seznam budíků na telefonu s Linuxem</caption>
+      <caption xml:lang="de">Eine gefüllte Alarmliste auf einem Linux-Telefon</caption>
+      <caption xml:lang="es">Una lista de alarmas con información en un teléfono Linux</caption>
+      <caption xml:lang="sv">En ifylld alarmlista på en Linux telefon</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://media.githubusercontent.com/media/cosmic-utils/cosmic-ext-clock/main/preview/preview-005.png</image>
+      <caption>Ready, paused, and running timers on a desktop</caption>
+      <caption xml:lang="cs">Připravené, pozastavené a běžící časovače na počítači</caption>
+      <caption xml:lang="de">Bereite, pausierte und laufende Timer auf einem Desktop</caption>
+      <caption xml:lang="es">Temporizadores listos, en pausa y en ejecución en uno de sobremesa</caption>
+      <caption xml:lang="sv">Timrar i lägena redo, pausad och körs på en dator</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://media.githubusercontent.com/media/cosmic-utils/cosmic-ext-clock/main/preview/preview-006.png</image>
+      <caption>Ready, paused, and running timers on a Linux phone</caption>
+      <caption xml:lang="cs">Připravené, pozastavené a běžící časovače na telefonu s Linuxem</caption>
+      <caption xml:lang="de">Bereite, pausierte und laufende Timer auf einem Linux-Telefon</caption>
+      <caption xml:lang="es">Temporizadores listos, en pausa y en ejecución en un teléfono Linux</caption>
+      <caption xml:lang="sv">Timrar i lägena redo, pausad och körs på en Linux telefon</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://media.githubusercontent.com/media/cosmic-utils/cosmic-ext-clock/main/preview/preview-007.png</image>
+      <caption>A stopwatch with recorded laps on a desktop</caption>
+      <caption xml:lang="cs">Stopky se zaznamenanými koly na počítači</caption>
+      <caption xml:lang="de">Eine Stoppuhr mit aufgezeichneten Runden auf einem Desktop</caption>
+      <caption xml:lang="es">Un cronómetro con vueltas registradas en un escritorio</caption>
+      <caption xml:lang="sv">Ett stoppur med registrerade varv på en dator</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://media.githubusercontent.com/media/cosmic-utils/cosmic-ext-clock/main/preview/preview-008.png</image>
+      <caption>A stopwatch with recorded laps on a Linux phone</caption>
+      <caption xml:lang="cs">Stopky se zaznamenanými koly na telefonu s Linuxem</caption>
+      <caption xml:lang="de">Eine Stoppuhr mit aufgezeichneten Runden auf einem Linux-Telefon</caption>
+      <caption xml:lang="es">Un cronómetro con vueltas registradas en un teléfono Linux</caption>
+      <caption xml:lang="sv">Ett stoppur med registrerade varv på en Linux telefon</caption>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="1.12.0" date="2026-12-02"><description><p>Bug fixes and improvements.</p></description></release>
+    <release version="1.11.0" date="2026-11-06"><description><p>Bug fixes and improvements.</p></description></release>
+    <release version="0.1.0" date="2026-09-28">
+      <description><p>Initial release.</p></description>
+    </release>
+    <release version="0.0.1" date="2026-09-28"><description><p>Bug fixes and improvements.</p></description></release>
+  </releases>
+</component>
