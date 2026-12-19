@@ -68,6 +68,25 @@ pub fn evaluate_capture_permission(
     }
 }
 
+/// Like [`evaluate_capture_permission`], but safe to use before any compositor focus
+/// information has arrived (`focus_tracking_online == false`).
+///
+/// Without focus data every app looks closed and unfocused, which would mute every
+/// `WhileOpen` and `FocusedOnly` app permanently. A capture stream only exists while its
+/// app is running, so until focus tracking is online both modes allow capture and only
+/// `Deny` is enforced.
+pub fn evaluate_with_focus_availability(
+    policy: MicCamState,
+    focus_tracking_online: bool,
+    reconciled_toplevel: Option<&ToplevelAppState>,
+    now: Instant,
+) -> CaptureEnforcement {
+    if !focus_tracking_online && policy != MicCamState::Deny {
+        return CaptureEnforcement::AllowCapture;
+    }
+    evaluate_capture_permission(policy, false, reconciled_toplevel, now)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,6 +129,25 @@ mod tests {
         assert!(reconciled.is_empty());
         assert_eq!(
             evaluate_capture_permission(MicCamState::WhileOpen, false, reconciled.first(), t0),
+            CaptureEnforcement::RevokeAndMute
+        );
+    }
+
+    #[test]
+    fn does_not_mute_open_apps_before_focus_tracking_is_online() {
+        let now = Instant::now();
+        for policy in [MicCamState::WhileOpen, MicCamState::FocusedOnly] {
+            assert_eq!(
+                evaluate_with_focus_availability(policy, false, None, now),
+                CaptureEnforcement::AllowCapture
+            );
+            assert_eq!(
+                evaluate_with_focus_availability(policy, true, None, now),
+                CaptureEnforcement::RevokeAndMute
+            );
+        }
+        assert_eq!(
+            evaluate_with_focus_availability(MicCamState::Deny, false, None, now),
             CaptureEnforcement::RevokeAndMute
         );
     }

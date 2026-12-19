@@ -20,4 +20,4 @@ zbus = { version = "4.4", default-features = false, features = ["tokio"] }
 thiserror = "1.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["tokio", "wayland"] }
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", rev = "b126d48f19c658ee51058606ef1d65f783c9e74d", default-features = false, features = ["tokio", "wayland"] }

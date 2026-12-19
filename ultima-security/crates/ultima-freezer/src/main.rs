@@ -86,10 +86,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_env_filter("ultima_freezer=info")
         .init();
 
-    let uid = std::env::var("UID")
-        .ok()
-        .and_then(|s| s.parse::<u32>().ok())
-        .unwrap_or(1000);
+    let uid = ultima_security_core::sys::current_uid().unwrap_or_else(|| {
+        tracing::warn!("Could not read UID from /proc/self/status; assuming 1000");
+        1000
+    });
     let state = Arc::new(Mutex::new(FreezerState {
         focus_tracking_online: false,
         tracked: Vec::new(),

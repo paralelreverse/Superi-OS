@@ -54,3 +54,13 @@ jobs:
         run: |
           cargo check --workspace
           cargo test --workspace
+
+      # Until Cargo.lock files are committed, publish the lockfile this run resolved so it
+      # can be committed and later builds use exactly the same dependency versions.
+      - name: Upload resolved Cargo.lock
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock-${{ matrix.workspace }}
+          path: ${{ matrix.workspace }}/Cargo.lock
+          if-no-files-found: warn

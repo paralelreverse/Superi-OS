@@ -24,4 +24,4 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 dirs = "5.0"
 chrono = { version = "0.4", features = ["serde"] }
-libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["tokio", "wayland"] }
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", rev = "b126d48f19c658ee51058606ef1d65f783c9e74d", default-features = false, features = ["tokio", "wayland"] }

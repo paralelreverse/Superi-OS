@@ -9,6 +9,7 @@ name = "ultima-freezer"
 path = "src/main.rs"
 
 [dependencies]
+ultima-security-core = { path = "../ultima-security-core" }
 serde.workspace = true
 tokio.workspace = true
 zbus.workspace = true
