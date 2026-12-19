@@ -39,4 +39,14 @@ bash scripts/ultima-update.sh --mode bootc --local-build --flavor main
 - Windows dual-boot partition shrinker, `.exe` hijacker, or native-swap nudges
 - WinBoat / Windows KVM Virtualization (permanently dropped from core scope)
 - Visual Computer Use (PipeWire ScreenCast + `libei` pixel clicking)
-- Android App Support / Waydroid / Android Translation Layer (`ATL`)
+- Android App Support / Waydroid / Android Translation Layer (`ATL`)![Uploading 1000116370.png…]()
+<img width="1344" height="756" alt="1000116369" src="https://github.com/user-attachments/assets/90c33067-b28d-4f00-8852-045ac4747595" />
+<img width="1344" height="756" alt="1000116368" src="https://github.com/user-attachments/assets/04091006-9539-4a88-a4f6-11bb2cf55046" />
+<img width="2720" height="1530" alt="1000116367" src="https://github.com/user-attachments/assets/59ec3ffe-c248-4a00-bb10-d255ec08e7ef" />
+<img width="2720" height="1530" alt="1000116366" src="https://github.com/user-attachments/assets/a5096046-f2a8-4e83-a46f-8161d50447f9" />
+<img width="2720" height="1530" alt="1000116365" src="https://github.com/user-attachments/assets/65133cac-b6c1-452d-8d8b-75d32d53230e" />
+<img width="2720" height="1530" alt="1000116364" src="https://github.com/user-attachments/assets/8b800382-c66b-461b-b13a-5812212602ef" />
+<img width="2720" height="1530" alt="1000116363" src="https://github.com/user-attachments/assets/358e3673-fb0b-441e-92d0-b78ee7b89d6f" />
+<img width="2720" height="1530" alt="1000116362" src="https://github.com/user-attachments/assets/e7594b72-da6c-4caf-bafa-b5fb26ec6a7e" />
+<img width="2720" height="1530" alt="1000116361" src="https://github.com/user-attachments/assets/42ee56b0-70ac-4a2f-90f8-257f4f81e902" />
+
