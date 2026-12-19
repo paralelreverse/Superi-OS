@@ -20,22 +20,30 @@ on:
       - "ultima-ai/**"
       - "ultima-apps/**"
       - "ultima-settings/**"
+      - ".github/workflows/rust-workspace-ci.yml"
   workflow_dispatch:
 
 jobs:
   check-and-test:
-    name: Cargo Check & Test (${{ matrix.workspace }})
+    name: Cargo Check & Test (${{ matrix.id }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        workspace:
-          - ultima-shell
-          - ultima-security
-          - ultima-search
-          - ultima-ai
-          - ultima-apps
-          - ultima-settings
+        include:
+          - { id: ultima-shell, workspace: ultima-shell }
+          - { id: ultima-security, workspace: ultima-security }
+          - { id: ultima-search, workspace: ultima-search }
+          - { id: ultima-ai, workspace: ultima-ai }
+          - { id: ultima-apps, workspace: ultima-apps }
+          - { id: ultima-settings, workspace: ultima-settings }
+          # Phase 2 forks of upstream COSMIC apps (git subtree under ultima-apps/forks/).
+          # Each keeps its own Cargo.lock and rust-toolchain.toml.
+          - { id: fork-cosmic-files, workspace: ultima-apps/forks/cosmic-files, fork: true }
+          - { id: fork-cosmic-store, workspace: ultima-apps/forks/cosmic-store, fork: true }
+          - { id: fork-cosmic-player, workspace: ultima-apps/forks/cosmic-player, fork: true }
+          - { id: fork-cosmic-ext-calendar, workspace: ultima-apps/forks/cosmic-ext-calendar, fork: true }
+          - { id: fork-cosmic-ext-clock, workspace: ultima-apps/forks/cosmic-ext-clock, fork: true }
 
     steps:
       - name: Checkout repository
@@ -44,10 +52,22 @@ jobs:
       - name: Install Linux Wayland/COSMIC build headers
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libdbus-1-dev libsqlite3-dev
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libdbus-1-dev libsqlite3-dev \
+            libudev-dev libglib2.0-dev libclang-dev clang libssl-dev libflatpak-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+
+      # Forks pin their compiler in rust-toolchain.toml; install that channel explicitly.
+      - name: Install pinned toolchain
+        if: matrix.fork
+        working-directory: ${{ matrix.workspace }}
+        run: |
+          if [ -f rust-toolchain.toml ]; then
+            channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+            rustup toolchain install "$channel" --profile minimal
+          fi
 
       # Builds use exactly the committed Cargo.lock (--locked). If a Cargo.toml change needs a
       # lockfile update, this step fails and the next one uploads the minimally updated lockfile
@@ -56,7 +76,7 @@ jobs:
         working-directory: ${{ matrix.workspace }}
         run: |
           if ! cargo metadata --locked --format-version 1 > /dev/null; then
-            echo "::error file=${{ matrix.workspace }}/Cargo.lock::Cargo.lock is out of date. Commit Cargo.lock from this run's cargo-lock-${{ matrix.workspace }} artifact."
+            echo "::error file=${{ matrix.workspace }}/Cargo.lock::Cargo.lock is out of date. Commit Cargo.lock from this run's cargo-lock-${{ matrix.id }} artifact."
             cargo metadata --format-version 1 > /dev/null
             exit 1
           fi
@@ -65,12 +85,19 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: cargo-lock-${{ matrix.workspace }}
+          name: cargo-lock-${{ matrix.id }}
           path: ${{ matrix.workspace }}/Cargo.lock
           if-no-files-found: ignore
 
       - name: Cargo check & test
+        if: ${{ !matrix.fork }}
         working-directory: ${{ matrix.workspace }}
         run: |
           cargo check --workspace --locked
           cargo test --workspace --locked
+
+      # One compile for forks: `cargo test` builds every target and runs upstream's tests.
+      - name: Cargo test (fork)
+        if: matrix.fork
+        working-directory: ${{ matrix.workspace }}
+        run: cargo test --workspace --locked

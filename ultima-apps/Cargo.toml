@@ -8,6 +8,9 @@ members = [
     "crates/ultima-media-core",
     "crates/ultima-store-catalog",
 ]
+# Vendored upstream COSMIC apps (git subtree). Each builds as its own workspace with its
+# own Cargo.lock; see .github/workflows/rust-workspace-ci.yml.
+exclude = ["forks"]
 
 [workspace.package]
 version = "0.1.0"
