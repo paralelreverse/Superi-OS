@@ -3,7 +3,8 @@
 # Supports:
 #   --mode bootc         : Atomic OCI image rebase via `bootc switch` (or local `podman build`)
 #   --mode user-overlay  : Safe user-space test overlay (~/.config/cosmic + ~/.local/bin + user units)
-#   --rollback           : Revert `bootc` deployment or restore latest ~/.config/cosmic backup
+#   --rollback           : Revert `bootc` deployment, or restore the pre-Ultima ~/.config/cosmic,
+#                          Flatpak global override and per-app overrides
 #   --dry-run            : Print every command without mutating the system
 
 set -euo pipefail
@@ -31,6 +32,17 @@ USER_UNITS=(
   "ultima-alarmd.service"
   "ultima-ext-tier-a.service"
 )
+
+DATA_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}"
+COSMIC_DIR="${HOME}/.config/cosmic"
+# The user's own COSMIC config from before Ultima was first applied (what --rollback restores).
+PRE_ULTIMA_COSMIC="${HOME}/.config/cosmic.pre-ultima"
+ULTIMA_BACKUP_DIR="${DATA_HOME}/ultima/backups"
+FLATPAK_OVERRIDES_DIR="${DATA_HOME}/flatpak/overrides"
+# Written by ultima-secpakd (see ultima-security/crates/ultima-secpakd/src/overrides.rs).
+SECPAK_MANAGED_HEADER="# Managed by ultima-secpakd"
+SECPAK_BACKUP_DIR="${DATA_HOME}/ultima/security/flatpak-override-backups"
+SECPAK_PREEXISTING_LIST="${DATA_HOME}/ultima/security/preexisting-flatpaks.json"
 
 RUST_WORKSPACES=(
   "ultima-shell"
@@ -65,10 +77,12 @@ Modes:
 
 Options:
   --flavor main|nvidia  OCI flavor for bootc mode (default: main).
-  --image <oci-ref>     Override GHCR image reference for bootc mode.
+  --image <oci-ref>     Image for bootc mode, e.g. ghcr.io/<github-owner>/ultima-atomic-main:45
+                        (required unless --local-build).
   --local-build         Build ultima-image/Containerfile locally with Podman before bootc switch.
   --skip-build          In user-overlay mode, skip `cargo build` and apply configs only.
-  --rollback            Revert bootc deployment or restore latest ~/.config/cosmic.bak.* backup.
+  --rollback            Revert the bootc deployment, or in user-overlay mode restore your
+                        pre-Ultima ~/.config/cosmic and Flatpak overrides.
   --verify              Run live smoke-test checks on COSMIC .ron configs, daemons, and D-Bus names.
   --dry-run             Preview every command without making changes.
   -h, --help            Show this help message.
@@ -137,28 +151,92 @@ do_bootc_rollback() {
   log "Rollback staged. Reboot with 'systemctl reboot' to return to the previous deployment."
 }
 
+# Oldest ~/.config/cosmic.bak.* left by older versions of this script (names sort by date).
+first_legacy_cosmic_backup() {
+  local b
+  for b in "${HOME}/.config/cosmic.bak."*; do
+    if [[ -d "$b" ]]; then
+      printf '%s\n' "$b"
+      return 0
+    fi
+  done
+}
+
+cosmic_config_has_ultima_panel() {
+  grep -qs "org.ultima.Shell" "${COSMIC_DIR}/com.system76.CosmicPanel.Panel/v1/plugins_wings"
+}
+
 do_user_overlay_rollback() {
   log "Stopping Ultima user systemd daemons..."
   for unit in "${USER_UNITS[@]}"; do
     run_cmd systemctl --user disable --now "$unit" || true
   done
 
-  local latest_backup=""
-  latest_backup="$(ls -1dt "${HOME}/.config/cosmic.bak."* 2>/dev/null | head -n 1 || true)"
-  if [[ -n "$latest_backup" ]]; then
-    log "Restoring COSMIC config backup: ${latest_backup}"
-    run_cmd rm -rf "${HOME}/.config/cosmic"
-    run_cmd mv "$latest_backup" "${HOME}/.config/cosmic"
-    log "Backup restored. Log out and back in (or restart cosmic-panel) to finish reverting."
+  if [[ -d "$PRE_ULTIMA_COSMIC" ]]; then
+    log "Restoring your pre-Ultima COSMIC config from ${PRE_ULTIMA_COSMIC}"
+    run_cmd rm -rf "$COSMIC_DIR"
+    run_cmd mv "$PRE_ULTIMA_COSMIC" "$COSMIC_DIR"
+  elif [[ -e "${PRE_ULTIMA_COSMIC}.none" ]]; then
+    log "You had no ~/.config/cosmic before Ultima; removing the Ultima one"
+    run_cmd rm -rf "$COSMIC_DIR"
+    run_cmd rm -f "${PRE_ULTIMA_COSMIC}.none"
   else
-    log "No ~/.config/cosmic.bak.* backup found; only user daemons were stopped."
+    local legacy=""
+    legacy="$(first_legacy_cosmic_backup)"
+    if [[ -n "$legacy" ]]; then
+      log "Restoring oldest COSMIC config backup: ${legacy}"
+      run_cmd rm -rf "$COSMIC_DIR"
+      run_cmd cp -a "$legacy" "$COSMIC_DIR"
+    else
+      log "No pre-Ultima COSMIC config backup found; leaving ~/.config/cosmic as it is."
+    fi
   fi
+
+  log "Removing Flatpak overrides written by ultima-secpakd..."
+  if [[ -d "$FLATPAK_OVERRIDES_DIR" ]]; then
+    local f first_line
+    for f in "${FLATPAK_OVERRIDES_DIR}"/*; do
+      [[ -f "$f" ]] || continue
+      first_line=""
+      IFS= read -r first_line < "$f" || true
+      if [[ "$first_line" == "${SECPAK_MANAGED_HEADER}"* ]]; then
+        run_cmd rm -f "$f"
+      fi
+    done
+  fi
+  if [[ -d "$SECPAK_BACKUP_DIR" ]]; then
+    log "Restoring your own Flatpak overrides that ultima-secpakd replaced..."
+    run_cmd mkdir -p "$FLATPAK_OVERRIDES_DIR"
+    local b
+    for b in "${SECPAK_BACKUP_DIR}"/*; do
+      [[ -f "$b" ]] || continue
+      run_cmd cp -a "$b" "${FLATPAK_OVERRIDES_DIR}/$(basename "$b")"
+    done
+    run_cmd rm -rf "$SECPAK_BACKUP_DIR"
+  fi
+  # Forget which apps were installed before Ultima, so a later install records it afresh.
+  run_cmd rm -f "$SECPAK_PREEXISTING_LIST"
+
+  if [[ -f "${ULTIMA_BACKUP_DIR}/flatpak-global-override" ]]; then
+    log "Restoring your Flatpak global override"
+    run_cmd cp -a "${ULTIMA_BACKUP_DIR}/flatpak-global-override" "${FLATPAK_OVERRIDES_DIR}/global"
+    run_cmd rm -f "${ULTIMA_BACKUP_DIR}/flatpak-global-override"
+  elif [[ -e "${ULTIMA_BACKUP_DIR}/flatpak-global-override.none" ]]; then
+    log "Removing the Flatpak global override Ultima added"
+    run_cmd rm -f "${FLATPAK_OVERRIDES_DIR}/global"
+    run_cmd rm -f "${ULTIMA_BACKUP_DIR}/flatpak-global-override.none"
+  fi
+
+  log "Rollback done. Log out and back in (or restart cosmic-panel) to finish reverting."
 }
 
 do_bootc_update() {
   local target="ultima-atomic-${FLAVOR}"
-  if [[ -z "$IMAGE_REF" ]]; then
-    IMAGE_REF="ghcr.io/ultima-os/${target}:45"
+  # No default registry: `sudo bootc switch` must only ever pull an image you chose.
+  if [[ -z "$IMAGE_REF" && "$LOCAL_BUILD" != "true" ]]; then
+    err "No image given. Pass --image ghcr.io/<github-owner>/${target}:45 (the account that"
+    err "publishes your BlueBuild images), or build it here with --local-build."
+    exit 1
   fi
 
   if [[ "$LOCAL_BUILD" == "true" ]]; then
@@ -183,12 +261,34 @@ do_user_overlay_update() {
   local units_src="${REPO_ROOT}/ultima-image/files/system/usr/lib/systemd/user"
   local flatpak_src="${REPO_ROOT}/ultima-image/files/system/usr/share/ultima/flatpak/global-overrides"
 
-  if [[ -d "${HOME}/.config/cosmic" ]]; then
+  # Keep the user's own COSMIC config from before Ultima, once, for --rollback.
+  if [[ ! -e "$PRE_ULTIMA_COSMIC" && ! -e "${PRE_ULTIMA_COSMIC}.none" ]]; then
+    if cosmic_config_has_ultima_panel; then
+      # Ultima was applied by an older version of this script: its first backup is the original.
+      local legacy=""
+      legacy="$(first_legacy_cosmic_backup)"
+      if [[ -n "$legacy" ]]; then
+        log "Keeping ${legacy} as your pre-Ultima COSMIC config (${PRE_ULTIMA_COSMIC})"
+        run_cmd cp -a "$legacy" "$PRE_ULTIMA_COSMIC"
+      else
+        err "~/.config/cosmic already has the Ultima panel and no older backup exists;"
+        err "--rollback will not be able to restore your original COSMIC config."
+      fi
+    elif [[ -d "$COSMIC_DIR" ]]; then
+      log "Saving your current COSMIC config to ${PRE_ULTIMA_COSMIC} (restored by --rollback)"
+      run_cmd cp -a "$COSMIC_DIR" "$PRE_ULTIMA_COSMIC"
+    else
+      run_cmd mkdir -p "$(dirname "$PRE_ULTIMA_COSMIC")"
+      run_cmd touch "${PRE_ULTIMA_COSMIC}.none"
+    fi
+  fi
+
+  if [[ -d "$COSMIC_DIR" ]]; then
     local ts
     ts="$(date +%Y%m%d-%H%M%S)"
-    local backup_dir="${HOME}/.config/cosmic.bak.${ts}"
+    local backup_dir="${HOME}/.config/cosmic.ultima-bak.${ts}"
     log "Backing up existing ~/.config/cosmic to ${backup_dir}"
-    run_cmd cp -a "${HOME}/.config/cosmic" "$backup_dir"
+    run_cmd cp -a "$COSMIC_DIR" "$backup_dir"
   fi
 
   log "Applying Ultima OS COSMIC .ron defaults (0px active border, frosted glass, 48px bottom panel)..."
@@ -196,8 +296,18 @@ do_user_overlay_update() {
   run_cmd cp -a "${cosmic_src}/." "${HOME}/.config/cosmic/"
 
   log "Seeding user Flatpak read-only GTK3/GTK4 theme overrides..."
-  run_cmd mkdir -p "${HOME}/.local/share/flatpak/overrides"
-  run_cmd cp -f "$flatpak_src" "${HOME}/.local/share/flatpak/overrides/global"
+  local global_override="${FLATPAK_OVERRIDES_DIR}/global"
+  if [[ ! -e "${ULTIMA_BACKUP_DIR}/flatpak-global-override" && ! -e "${ULTIMA_BACKUP_DIR}/flatpak-global-override.none" ]]; then
+    run_cmd mkdir -p "$ULTIMA_BACKUP_DIR"
+    if [[ -f "$global_override" ]] && ! cmp -s "$global_override" "$flatpak_src"; then
+      log "Backing up your Flatpak global override to ${ULTIMA_BACKUP_DIR}/flatpak-global-override"
+      run_cmd cp -a "$global_override" "${ULTIMA_BACKUP_DIR}/flatpak-global-override"
+    else
+      run_cmd touch "${ULTIMA_BACKUP_DIR}/flatpak-global-override.none"
+    fi
+  fi
+  run_cmd mkdir -p "$FLATPAK_OVERRIDES_DIR"
+  run_cmd cp -f "$flatpak_src" "$global_override"
 
   log "Installing .desktop applet & app manifests to ~/.local/share/applications..."
   run_cmd mkdir -p "${HOME}/.local/share/applications"

@@ -48,7 +48,7 @@ All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented wit
   - `com.system76.CosmicAppList/v1/favorites`.
 - **Assets, Policies & Units:**
   - `ultima-start-symbolic.svg`, `ultima-amber-canopy.svg`, Firefox enterprise policy (`etc/firefox/policies/policies.json`), Bluetooth DeviceID (`etc/bluetooth/main.conf` for `librepods-rs`), `tmpfiles.d/ultima-flatpak.conf`, `90-ultima-theme.gschema.override`, `models.sha256.json`, `global-overrides`.
-  - `70-ultima-via-hid.rules` & `org.ultima.hid-helper.policy` (strict VIA `0xFF60` interface `01` rule — **zero `0666` `/dev/hidraw*`**, closing `vial-qmk#979`).
+  - `org.ultima.hid-helper.policy` + `org.ultima.HidHelper` system D-Bus policy/activation + `ultima-hid-helper.service` (hardened, `DeviceAllow=char-hidraw`). **No udev rule grants any `/dev/hidraw*` access** (closing `vial-qmk#979`); raw HID is reached only through the polkit-gated helper.
   - `90-ultima-freezer-thaw` pre-sleep hook (mandatory cgroup thaw before suspend, closing `systemd#37590`).
   - 9 `.desktop` manifests (`7` `X-CosmicApplet=true` applets + `org.ultima.Assistant` + `org.ultima.Settings`).
   - System unit: `ultima-llama-server.service` (`DynamicUser=yes`, `ProtectSystem=strict`).
@@ -93,7 +93,7 @@ All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented wit
 ### Module 7: `ultima-settings/` (4 Crates — Unified Settings & Declarative Extensions)
 - `ultima-settings-ext-protocol`: Declarative `org.ultima.SettingsExtension` D-Bus UI schema (`Toggle`, `Slider`, `Dropdown`, `ActionButton`, `StatusBanner`, `KeymapPreview`).
 - `ultima-settings-app` (`org.ultima.Settings`): Persistent non-jumping `210px` left sidebar with all 15 categories, horizontal switchboards, live Linux/D-Bus status actions, persisted `Clear Wall` Start Menu & `Tier 2` search flags, and dynamic `EXTENSIONS` discovery/dispatch.
-- `ultima-hid-helper`: Polkit-gated D-Bus helper enforcing strict VIA `0xFF60` interface `01` filtering.
+- `ultima-hid-helper`: root system service. `OpenViaDevice` returns an fd for one `/dev/hidrawN` only after a runtime polkit check of the caller (`org.ultima.hid-helper.configure-via`) and a sysfs check that the node is USB interface `01` whose report descriptor names **only** usage page `0xFF60` (keyboard/mouse/composite interfaces rejected). `ListViaHidrawDevices` lists matching nodes without granting access.
 - `ultima-ext-tier-a` (`org.ultima.SettingsExtension.TierA`): Reference out-of-process Tier A extensions (`Printers`, `QmkVia`, `BluetoothAudio`, `VrPeripherals`).
 
 ### Tooling, CI & Preview

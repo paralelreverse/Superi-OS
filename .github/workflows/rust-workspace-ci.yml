@@ -49,8 +49,28 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      # Builds use exactly the committed Cargo.lock (--locked). If a Cargo.toml change needs a
+      # lockfile update, this step fails and the next one uploads the minimally updated lockfile
+      # (existing versions kept) as artifact cargo-lock-<workspace>, ready to commit.
+      - name: Check Cargo.lock is up to date
+        working-directory: ${{ matrix.workspace }}
+        run: |
+          if ! cargo metadata --locked --format-version 1 > /dev/null; then
+            echo "::error file=${{ matrix.workspace }}/Cargo.lock::Cargo.lock is out of date. Commit Cargo.lock from this run's cargo-lock-${{ matrix.workspace }} artifact."
+            cargo metadata --format-version 1 > /dev/null
+            exit 1
+          fi
+
+      - name: Upload refreshed Cargo.lock
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock-${{ matrix.workspace }}
+          path: ${{ matrix.workspace }}/Cargo.lock
+          if-no-files-found: ignore
+
       - name: Cargo check & test
         working-directory: ${{ matrix.workspace }}
         run: |
-          cargo check --workspace
-          cargo test --workspace
+          cargo check --workspace --locked
+          cargo test --workspace --locked
