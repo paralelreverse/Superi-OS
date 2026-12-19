@@ -1,0 +1,13 @@
+cancel = Cancel
+theme = Theme
+appearance = Appearance
+light = Light
+dark = Dark
+match-desktop = Match desktop
+settings = Settings
+dismiss = Dismiss message
+details = Details
+create = Create
+open = Open
+keywords = App;Package;Program;Software;Store;Shop;Repository;Source;Install;Uninstall;Add;Remove;Update;Upgrade;Flatpak;
+back = Back
