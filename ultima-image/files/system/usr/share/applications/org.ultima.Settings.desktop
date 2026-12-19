@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Ultima Settings
+Comment=Unified 15-category system settings and hardware extensions
+Type=Application
+Exec=ultima-settings-app
+Icon=preferences-system
+Terminal=false
+Categories=Settings;System;
+StartupWMClass=org.ultima.Settings

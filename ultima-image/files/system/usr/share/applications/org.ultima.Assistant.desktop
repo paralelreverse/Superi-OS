@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Ultima Assistant
+Comment=100% offline local AI assistant powered by LFM3-VL
+Type=Application
+Exec=ultima-assistant
+Icon=starred-symbolic
+Terminal=false
+Categories=Utility;
+StartupWMClass=org.ultima.Assistant

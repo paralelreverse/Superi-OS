@@ -1,0 +1,22 @@
+[Unit]
+Description=Ultima OS Sandboxed Local LLM Server (LFM3-VL via llama.cpp)
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ultima-ai-dispatch
+Restart=on-failure
+RestartSec=5
+DynamicUser=yes
+StateDirectory=ultima-ai
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+IPAddressAllow=::1/128
+MemoryMax=3G
+
+[Install]
+WantedBy=multi-user.target

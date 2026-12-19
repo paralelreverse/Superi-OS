@@ -1,0 +1,13 @@
+[Unit]
+Description=Ultima OS Persistent Alarm & Timer Daemon (org.ultima.Alarms)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ultima-alarmd
+Restart=on-failure
+RestartSec=5
+MemoryMax=64M
+
+[Install]
+WantedBy=graphical-session.target

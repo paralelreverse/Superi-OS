@@ -1,0 +1,455 @@
+//! Corner Start Menu `libcosmic` panel applet supporting:
+//! - Real FreeDesktop `.desktop` app scanning + Steam `.acf` auto-import into `Games`
+//! - Persisted `Ultima` vs `Clear Wall` mode & custom categories (`~/.config/ultima/settings.json`)
+//! - Inline `org.ultima.Search` result cards with timestamp jump (`Play from 0:28`) & `Show in Files`
+//! - Circular coral-red Power button (`button::destructive`) + Lock strictly inside the footer
+
+use crate::search_view::{render_inline_search, SearchViewMessage};
+use cosmic::app::{Core, Task};
+use cosmic::iced::window::Id;
+use cosmic::iced::{Alignment, Length, Limits};
+use cosmic::surface::action::{app_popup, destroy_popup};
+use cosmic::widget::{button, container, divider, icon, scrollable, text, text_input, Column, Row};
+use cosmic::Element;
+use std::path::Path;
+use std::process::Command;
+use ultima_shell_common::config::{StartMenuConfig, StartMenuMode};
+use ultima_shell_common::dbus::{
+    is_conversational_query, FooterPowerAction, SearchCategory, SearchResponse,
+    UltimaAssistantProxy, UltimaSearchProxy,
+};
+use ultima_shell_common::desktop_entries::{
+    launch_desktop_exec, matches_ultima_tab, scan_desktop_entries, DesktopAppEntry,
+};
+use ultima_shell_common::steam::{discover_steam_games, SteamGame};
+use ultima_shell_common::theme::{START_MENU_HEIGHT_PX, START_MENU_WIDTH_PX};
+use ultima_shell_common::user_settings::UltimaUserSettings;
+
+pub const APP_ID: &str = "org.ultima.Shell.StartMenu";
+
+#[derive(Debug, Clone)]
+pub struct AppTile {
+    pub label: String,
+    pub icon_name: String,
+    pub exec_cmd: String,
+}
+
+#[derive(Debug, Clone)]
+pub enum Message {
+    TogglePopup,
+    PopupClosed(Id),
+    SearchChanged(String),
+    ClearSearch,
+    SearchSubmit,
+    SearchResultReady(SearchResponse),
+    SearchView(SearchViewMessage),
+    SelectTab(String),
+    AddCustomCategory,
+    LaunchApp(String),
+    TogglePowerMenu,
+    ExecutePower(FooterPowerAction),
+}
+
+pub struct StartMenuApplet {
+    core: Core,
+    popup: Option<Id>,
+    config: StartMenuConfig,
+    desktop_apps: Vec<DesktopAppEntry>,
+    active_tab_id: String,
+    search_query: String,
+    active_search_category: SearchCategory,
+    search_response: SearchResponse,
+    steam_games: Vec<SteamGame>,
+    power_menu_open: bool,
+}
+
+impl StartMenuApplet {
+    fn reload_user_settings(&mut self) {
+        let user = UltimaUserSettings::load();
+        self.config.mode = user.start_menu_mode();
+        if !user.start_menu_categories.is_empty() {
+            self.config.categories = user.start_menu_categories;
+        }
+    }
+
+    fn persist_user_settings(&self) {
+        let mut user = UltimaUserSettings::load();
+        user.clear_wall_start_menu = self.config.mode == StartMenuMode::ClearWall;
+        user.start_menu_categories = self.config.categories.clone();
+        let _ = user.save();
+    }
+
+    fn tiles_for_active_tab(&self) -> Vec<AppTile> {
+        let mut tiles: Vec<AppTile> = self
+            .desktop_apps
+            .iter()
+            .filter(|a| matches_ultima_tab(a, &self.active_tab_id))
+            .take(30)
+            .map(|a| AppTile {
+                label: a.name.clone(),
+                icon_name: a.icon_name.clone(),
+                exec_cmd: a.exec_cmd.clone(),
+            })
+            .collect();
+
+        if self.active_tab_id == "games" {
+            for g in &self.steam_games {
+                tiles.push(AppTile {
+                    label: g.name.clone(),
+                    icon_name: "applications-games-symbolic".into(),
+                    exec_cmd: g.launch_uri.clone(),
+                });
+            }
+        }
+
+        tiles
+    }
+
+    fn render_app_grid(&self) -> Element<'_, Message> {
+        let tiles = self.tiles_for_active_tab();
+        let cols = self.config.grid_columns.max(1);
+        let mut grid = Column::new().spacing(12).width(Length::Fill);
+
+        if tiles.is_empty() {
+            grid = grid.push(
+                container(text("No applications installed in this category yet.").size(12))
+                    .padding(16)
+                    .width(Length::Fill),
+            );
+        } else {
+            for chunk in tiles.chunks(cols) {
+                let mut r = Row::new().spacing(10).width(Length::Fill);
+                for tile in chunk {
+                    let tile_btn = button::custom(
+                        Column::new()
+                            .spacing(6)
+                            .align_x(Alignment::Center)
+                            .width(Length::Fill)
+                            .push(icon::from_name(tile.icon_name.clone()).size(40))
+                            .push(text(tile.label.clone()).size(12)),
+                    )
+                    .padding(8)
+                    .width(Length::Fill)
+                    .class(cosmic::theme::Button::Text)
+                    .on_press(Message::LaunchApp(tile.exec_cmd.clone()));
+                    r = r.push(tile_btn);
+                }
+                grid = grid.push(r);
+            }
+        }
+
+        scrollable(grid).height(Length::Fill).into()
+    }
+
+    fn render_footer(&self) -> Element<'_, Message> {
+        let mut footer = Row::new()
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .width(Length::Fill);
+
+        if self.config.mode == StartMenuMode::Ultima {
+            let mut tabs = Row::new().spacing(6).align_y(Alignment::Center);
+            for cat in &self.config.categories {
+                let is_active = cat.id == self.active_tab_id;
+                if is_active {
+                    tabs = tabs.push(
+                        button::suggested(format!("{} •", cat.label))
+                            .on_press(Message::SelectTab(cat.id.clone())),
+                    );
+                } else {
+                    tabs = tabs.push(
+                        button::text(&cat.label)
+                            .on_press(Message::SelectTab(cat.id.clone())),
+                    );
+                }
+            }
+            tabs = tabs.push(button::standard("+").on_press(Message::AddCustomCategory));
+            footer = footer.push(scrollable(tabs).width(Length::Fill));
+            footer = footer.push(divider::vertical::default());
+        } else {
+            footer = footer.push(container(text("")).width(Length::Fill));
+        }
+
+        // Power & Lock buttons live strictly inside the Start Menu footer (never the taskbar).
+        let power_btn = button::destructive("⏻").on_press(Message::TogglePowerMenu);
+        let lock_btn = button::icon(icon::from_name("system-lock-screen-symbolic"))
+            .on_press(Message::ExecutePower(FooterPowerAction::Lock));
+
+        footer = footer.push(power_btn).push(lock_btn);
+
+        if self.power_menu_open {
+            let menu = container(
+                Row::new()
+                    .spacing(6)
+                    .push(button::standard("Suspend").on_press(Message::ExecutePower(FooterPowerAction::Suspend)))
+                    .push(button::standard("Restart").on_press(Message::ExecutePower(FooterPowerAction::Reboot)))
+                    .push(button::destructive("Shut Down").on_press(Message::ExecutePower(FooterPowerAction::PowerOff))),
+            )
+            .padding(6)
+            .class(cosmic::theme::Container::Card);
+            Column::new().spacing(6).push(menu).push(footer).into()
+        } else {
+            footer.into()
+        }
+    }
+}
+
+impl cosmic::Application for StartMenuApplet {
+    type Executor = cosmic::SingleThreadExecutor;
+    type Flags = ();
+    type Message = Message;
+    const APP_ID: &'static str = APP_ID;
+
+    fn core(&self) -> &Core {
+        &self.core
+    }
+
+    fn core_mut(&mut self) -> &mut Core {
+        &mut self.core
+    }
+
+    fn init(core: Core, _flags: Self::Flags) -> (Self, Task<Self::Message>) {
+        let user = UltimaUserSettings::load();
+        let mut config = StartMenuConfig::default();
+        config.mode = user.start_menu_mode();
+        if !user.start_menu_categories.is_empty() {
+            config.categories = user.start_menu_categories;
+        }
+        let desktop_apps = scan_desktop_entries();
+        let steam_games = if config.steam_auto_import {
+            discover_steam_games()
+        } else {
+            Vec::new()
+        };
+
+        (
+            Self {
+                core,
+                popup: None,
+                config,
+                desktop_apps,
+                active_tab_id: "home".into(),
+                search_query: String::new(),
+                active_search_category: SearchCategory::All,
+                search_response: SearchResponse::default(),
+                steam_games,
+                power_menu_open: false,
+            },
+            Task::none(),
+        )
+    }
+
+    fn on_close_requested(&self, id: Id) -> Option<Message> {
+        Some(Message::PopupClosed(id))
+    }
+
+    fn view(&self) -> Element<'_, Self::Message> {
+        self.core
+            .applet
+            .icon_button("ultima-start-symbolic")
+            .on_press(Message::TogglePopup)
+            .into()
+    }
+
+    fn view_window(&self, _id: Id) -> Element<'_, Self::Message> {
+        let mut content = Column::new()
+            .spacing(12)
+            .padding(14)
+            .width(Length::Fixed(START_MENU_WIDTH_PX))
+            .height(Length::Fixed(START_MENU_HEIGHT_PX));
+
+        if self.config.mode == StartMenuMode::Ultima {
+            let mut search_bar = Row::new().spacing(6).align_y(Alignment::Center).width(Length::Fill);
+            search_bar = search_bar.push(
+                text_input("Type to search apps or ask...", &self.search_query)
+                    .on_input(Message::SearchChanged)
+                    .on_submit(|_| Message::SearchSubmit)
+                    .width(Length::Fill),
+            );
+            if !self.search_query.is_empty() {
+                search_bar = search_bar.push(button::standard("×").on_press(Message::ClearSearch));
+            }
+            content = content.push(search_bar);
+        }
+
+        if self.config.mode == StartMenuMode::Ultima && !self.search_query.trim().is_empty() {
+            content = content.push(
+                render_inline_search(&self.search_response, self.active_search_category)
+                    .map(Message::SearchView),
+            );
+        } else {
+            content = content.push(self.render_app_grid());
+        }
+
+        content = content
+            .push(divider::horizontal::default())
+            .push(self.render_footer());
+
+        self.core.applet.popup_container(content).into()
+    }
+
+    fn style(&self) -> Option<cosmic::iced::theme::Style> {
+        Some(cosmic::applet::style())
+    }
+
+    fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
+        match message {
+            Message::TogglePopup => {
+                if let Some(p) = self.popup.take() {
+                    self.power_menu_open = false;
+                    return cosmic::task::message(cosmic::Action::Surface(destroy_popup(p)));
+                }
+                self.reload_user_settings();
+                self.desktop_apps = scan_desktop_entries();
+                if self.config.steam_auto_import {
+                    self.steam_games = discover_steam_games();
+                }
+                cosmic::task::message(cosmic::Action::Surface(app_popup::<Self>(
+                    |_| Default::default(),
+                    move |state: &mut Self| {
+                        let new_id = Id::unique();
+                        state.popup = Some(new_id);
+                        let mut popup_settings = state.core.applet.get_popup_settings(
+                            state.core.main_window_id().unwrap(),
+                            new_id,
+                            None,
+                            None,
+                            None,
+                        );
+                        popup_settings.positioner.size_limits = Limits::NONE
+                            .min_width(START_MENU_WIDTH_PX)
+                            .max_width(START_MENU_WIDTH_PX)
+                            .min_height(START_MENU_HEIGHT_PX)
+                            .max_height(START_MENU_HEIGHT_PX);
+                        popup_settings
+                    },
+                    None,
+                )))
+            }
+            Message::PopupClosed(id) => {
+                if self.popup == Some(id) {
+                    self.popup = None;
+                    self.power_menu_open = false;
+                }
+                Task::none()
+            }
+            Message::SearchChanged(q) => {
+                self.search_query = q.clone();
+                if q.trim().is_empty() {
+                    self.search_response = SearchResponse::default();
+                    return Task::none();
+                }
+                let category = self.active_search_category.as_str().to_string();
+                Task::perform(
+                    async move {
+                        let Ok(conn) = zbus::Connection::session().await else {
+                            return SearchResponse { query: q, ..Default::default() };
+                        };
+                        let Ok(proxy) = UltimaSearchProxy::new(&conn).await else {
+                            return SearchResponse { query: q, ..Default::default() };
+                        };
+                        match proxy.search(&q, &category, 20).await {
+                            Ok(json) => serde_json::from_str(&json).unwrap_or_else(|_| SearchResponse {
+                                query: q,
+                                ..Default::default()
+                            }),
+                            Err(_) => SearchResponse { query: q, ..Default::default() },
+                        }
+                    },
+                    |resp| cosmic::Action::App(Message::SearchResultReady(resp)),
+                )
+            }
+            Message::ClearSearch => {
+                self.search_query.clear();
+                self.search_response = SearchResponse::default();
+                Task::none()
+            }
+            Message::SearchSubmit => {
+                let q = self.search_query.trim().to_string();
+                if is_conversational_query(&q) || self.search_response.hits.is_empty() {
+                    return Task::perform(
+                        async move {
+                            if let Ok(conn) = zbus::Connection::session().await {
+                                if let Ok(proxy) = UltimaAssistantProxy::new(&conn).await {
+                                    if proxy.open_with_prompt(&q).await.is_ok() {
+                                        return;
+                                    }
+                                }
+                            }
+                            let _ = Command::new("ultima-assistant").arg(&q).spawn();
+                        },
+                        |_| cosmic::Action::App(Message::ClearSearch),
+                    );
+                }
+                Task::none()
+            }
+            Message::SearchResultReady(resp) => {
+                self.search_response = resp;
+                Task::none()
+            }
+            Message::SearchView(SearchViewMessage::SelectCategory(cat)) => {
+                self.active_search_category = cat;
+                Task::none()
+            }
+            Message::SearchView(SearchViewMessage::TriggerAction { path, action_id, start_sec }) => {
+                if action_id == "reveal" {
+                    let parent = Path::new(&path)
+                        .parent()
+                        .unwrap_or_else(|| Path::new("/"))
+                        .to_string_lossy()
+                        .to_string();
+                    let _ = Command::new("cosmic-files").arg(parent).spawn();
+                } else if let Some(sec) = start_sec {
+                    if Command::new("cosmic-player")
+                        .args(["--start-sec", &sec.to_string(), &path])
+                        .spawn()
+                        .is_err()
+                    {
+                        if Command::new("mpv")
+                            .args([format!("--start={sec}"), path.clone()])
+                            .spawn()
+                            .is_err()
+                        {
+                            let _ = Command::new("xdg-open").arg(&path).spawn();
+                        }
+                    }
+                } else {
+                    let _ = Command::new("xdg-open").arg(&path).spawn();
+                }
+                Task::none()
+            }
+            Message::SelectTab(id) => {
+                self.active_tab_id = id;
+                Task::none()
+            }
+            Message::AddCustomCategory => {
+                let next_idx = self.config.categories.len() + 1;
+                let cat = self.config.add_custom_category(format!("Folder {next_idx}"));
+                self.active_tab_id = cat.id.clone();
+                self.persist_user_settings();
+                Task::none()
+            }
+            Message::LaunchApp(exec_cmd) => {
+                launch_desktop_exec(&exec_cmd);
+                Task::none()
+            }
+            Message::TogglePowerMenu => {
+                self.power_menu_open = !self.power_menu_open;
+                Task::none()
+            }
+            Message::ExecutePower(action) => {
+                self.power_menu_open = false;
+                let args: &[&str] = match action {
+                    FooterPowerAction::Lock => &["loginctl", "lock-session"],
+                    FooterPowerAction::Suspend => &["systemctl", "suspend"],
+                    FooterPowerAction::Reboot => &["systemctl", "reboot"],
+                    FooterPowerAction::PowerOff => &["systemctl", "poweroff"],
+                };
+                if let Some((cmd, rest)) = args.split_first() {
+                    let _ = Command::new(cmd).args(rest).spawn();
+                }
+                Task::none()
+            }
+        }
+    }
+}

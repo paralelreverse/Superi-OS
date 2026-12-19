@@ -1,0 +1,13 @@
+[Unit]
+Description=Ultima OS Local AI Notification Importance Ranker (org.ultima.AI.RankNotification)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ultima-ai-rankerd
+Restart=on-failure
+RestartSec=3
+MemoryMax=64M
+
+[Install]
+WantedBy=graphical-session.target

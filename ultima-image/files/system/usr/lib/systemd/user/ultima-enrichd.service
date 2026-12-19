@@ -1,0 +1,15 @@
+[Unit]
+Description=Ultima OS Idle Sequential Metadata Enricher
+After=ultima-searchd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ultima-enrichd
+Restart=on-failure
+RestartSec=10
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=768M
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,86 @@
+//! Shared persisted user settings (`~/.config/ultima/settings.json`) synchronized
+//! across `ultima-settings-app`, `ultima-applet-start`, and `ultima-enrichd`.
+
+use crate::config::{AppCategory, StartMenuConfig, StartMenuMode};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UltimaUserSettings {
+    pub clear_wall_start_menu: bool,
+    pub tier2_multimodal_search: bool,
+    pub start_menu_categories: Vec<AppCategory>,
+}
+
+impl Default for UltimaUserSettings {
+    fn default() -> Self {
+        Self {
+            clear_wall_start_menu: false,
+            tier2_multimodal_search: false,
+            start_menu_categories: StartMenuConfig::default().categories,
+        }
+    }
+}
+
+impl UltimaUserSettings {
+    pub fn default_path() -> PathBuf {
+        dirs::config_dir()
+            .unwrap_or_else(|| PathBuf::from("/tmp"))
+            .join("ultima/settings.json")
+    }
+
+    pub fn load_from(path: &Path) -> Self {
+        fs::read_to_string(path)
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn load() -> Self {
+        Self::load_from(&Self::default_path())
+    }
+
+    pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        let json = serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".into());
+        fs::write(&tmp, json)?;
+        fs::rename(&tmp, path)?;
+        Ok(())
+    }
+
+    pub fn save(&self) -> std::io::Result<()> {
+        self.save_to(&Self::default_path())
+    }
+
+    pub fn start_menu_mode(&self) -> StartMenuMode {
+        if self.clear_wall_start_menu {
+            StartMenuMode::ClearWall
+        } else {
+            StartMenuMode::Ultima
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roundtrips_shared_user_settings() {
+        let tmp = std::env::temp_dir().join("ultima_user_settings_test.json");
+        let _ = fs::remove_file(&tmp);
+        let mut s = UltimaUserSettings::default();
+        s.clear_wall_start_menu = true;
+        s.tier2_multimodal_search = true;
+        s.save_to(&tmp).unwrap();
+
+        let loaded = UltimaUserSettings::load_from(&tmp);
+        assert_eq!(loaded.start_menu_mode(), StartMenuMode::ClearWall);
+        assert!(loaded.tier2_multimodal_search);
+        let _ = fs::remove_file(&tmp);
+    }
+}

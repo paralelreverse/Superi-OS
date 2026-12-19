@@ -1,0 +1,4 @@
+# Ultima OS QMK / VIA Raw HID udev rule (defends against vial-qmk#979)
+# NEVER grant blanket world-writable hidraw permissions.
+# Restrict uaccess strictly to USB HID interface 01 (QMK/VIA raw HID 0xFF60).
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{bInterfaceNumber}=="01", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"

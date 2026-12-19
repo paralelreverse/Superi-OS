@@ -1,0 +1,16 @@
+[package]
+name = "ultima-freezer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ultima-freezer"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+tokio.workspace = true
+zbus.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

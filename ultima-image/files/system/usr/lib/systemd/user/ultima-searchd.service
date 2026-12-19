@@ -1,0 +1,13 @@
+[Unit]
+Description=Ultima OS Always-On Local Search Daemon (org.ultima.Search)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ultima-searchd
+Restart=on-failure
+RestartSec=3
+MemoryMax=384M
+
+[Install]
+WantedBy=graphical-session.target

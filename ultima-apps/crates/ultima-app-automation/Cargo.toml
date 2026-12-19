@@ -1,0 +1,9 @@
+[package]
+name = "ultima-app-automation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+zbus.workspace = true

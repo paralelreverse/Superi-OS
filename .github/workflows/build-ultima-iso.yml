@@ -1,0 +1,43 @@
+name: Build Verified Ultima OS PC Installer ISO
+
+on:
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: "OCI image flavor to package into a bootable PC installer ISO"
+        required: true
+        default: "main"
+        type: choice
+        options:
+          - main
+          - nvidia
+
+jobs:
+  build-verified-iso:
+    name: Test, Build & Package ISO (${{ inputs.flavor || 'main' }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space on runner for bootc-image-builder
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h
+
+      - name: Install Podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+
+      - name: Run 3-Gate Proof & Build Bootable PC Installer ISO
+        run: bash scripts/build-iso.sh "${{ inputs.flavor || 'main' }}"
+
+      - name: Upload verified PC installer ISO & SHA256
+        uses: actions/upload-artifact@v4
+        with:
+          name: ultima-os-45-${{ inputs.flavor || 'main' }}-x86_64-iso
+          path: |
+            output/ultima-atomic-${{ inputs.flavor || 'main' }}/ultima-os-45-${{ inputs.flavor || 'main' }}-x86_64.iso
+            output/ultima-atomic-${{ inputs.flavor || 'main' }}/ultima-os-45-${{ inputs.flavor || 'main' }}-x86_64.iso.sha256
+          retention-days: 14

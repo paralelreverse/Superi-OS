@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Ultima Clock
+Comment=Standalone bottom-right clock pill and Calendar popover
+Type=Application
+Exec=ultima-applet-clock
+Icon=preferences-system-time-symbolic
+Terminal=false
+NoDisplay=true
+X-CosmicApplet=true

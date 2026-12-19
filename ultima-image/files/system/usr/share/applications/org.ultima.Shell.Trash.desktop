@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Ultima Trash
+Comment=Corner Trash panel applet
+Type=Application
+Exec=ultima-applet-trash
+Icon=user-trash-symbolic
+Terminal=false
+NoDisplay=true
+X-CosmicApplet=true

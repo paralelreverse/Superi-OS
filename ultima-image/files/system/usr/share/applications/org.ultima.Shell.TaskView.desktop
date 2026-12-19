@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Ultima Task View
+Comment=Multitasking workspace overview trigger (Win+Tab)
+Type=Application
+Exec=ultima-applet-taskview
+Icon=view-grid-symbolic
+Terminal=false
+NoDisplay=true
+X-CosmicApplet=true

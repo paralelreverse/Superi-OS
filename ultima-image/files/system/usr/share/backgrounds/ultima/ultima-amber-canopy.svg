@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2560 1440" width="2560" height="1440">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#171d0e"/>
+      <stop offset="45%" stop-color="#2a2d12"/>
+      <stop offset="85%" stop-color="#695015"/>
+      <stop offset="100%" stop-color="#1d180a"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="68%" cy="76%" r="55%">
+      <stop offset="0%" stop-color="#e5a928" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#8b6b18" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#14180c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="28%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="#5d691c" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#12160a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="stalk" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0d1107" stop-opacity="0.78"/>
+      <stop offset="50%" stop-color="#1b200b" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#0b0e06" stop-opacity="0.88"/>
+    </linearGradient>
+  </defs>
+  <rect width="2560" height="1440" fill="url(#bg)"/>
+  <rect width="2560" height="1440" fill="url(#glow1)"/>
+  <rect width="2560" height="1440" fill="url(#glow2)"/>
+  <g fill="url(#stalk)">
+    <path d="M180,0 C240,420 140,940 210,1440 L310,1440 C260,920 330,440 280,0 Z"/>
+    <path d="M560,0 C510,480 620,960 540,1440 L635,1440 C700,960 600,480 650,0 Z"/>
+    <path d="M980,0 C1050,460 930,960 990,1440 L1080,1440 C1020,940 1130,450 1065,0 Z"/>
+    <path d="M1380,0 C1310,500 1460,920 1390,1440 L1470,1440 C1540,900 1400,490 1460,0 Z"/>
+    <path d="M1810,0 C1920,420 1760,980 1870,1440 L1985,1440 C1865,980 2020,420 1920,0 Z"/>
+    <path d="M2210,0 C2150,500 2290,940 2220,1440 L2340,1440 C2400,920 2260,480 2320,0 Z"/>
+  </g>
+</svg>

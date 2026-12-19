@@ -1,0 +1,20 @@
+[package]
+name = "ultima-assistant"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ultima-assistant"
+path = "src/main.rs"
+
+[dependencies]
+ultima-ai-harness = { path = "../ultima-ai-harness" }
+libcosmic.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+zbus.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Mandatory pre-sleep thaw hook defending against systemd#37590.
+# Ensures no frozen user app.slice cgroup can hang system suspend.
+set -euo pipefail
+
+if [[ "${1:-}" == "pre" ]]; then
+  for freeze_file in /sys/fs/cgroup/user.slice/user-*.slice/user@*.service/app.slice/*/cgroup.freeze; do
+    if [[ -w "$freeze_file" ]]; then
+      echo 0 > "$freeze_file" 2>/dev/null || true
+    fi
+  done
+fi

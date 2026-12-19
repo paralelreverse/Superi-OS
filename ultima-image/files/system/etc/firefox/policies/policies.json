@@ -1,0 +1,12 @@
+{
+  "policies": {
+    "DisableAppUpdate": true,
+    "DontCheckDefaultBrowser": true,
+    "Preferences": {
+      "widget.gtk.libadwaita-colors.enabled": {
+        "Value": false,
+        "Status": "default"
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=Ultima OS Tier A Hardware Settings Extensions (org.ultima.SettingsExtension)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ultima-ext-tier-a
+Restart=on-failure
+RestartSec=5
+MemoryMax=128M
+
+[Install]
+WantedBy=graphical-session.target

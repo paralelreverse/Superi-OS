@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+modules:
+  - type: files
+    files:
+      - source: system
+        destination: /
+
+  - type: dnf
+    install:
+      packages:
+        # Open graphics & Vulkan runtime (AMD amdgpu / Intel xe + i915)
+        - mesa-dri-drivers
+        - mesa-vulkan-drivers
+        - vulkan-loader
+        # Audio & media routing
+        - pipewire
+        - pipewire-alsa
+        - pipewire-pulseaudio
+        - wireplumber
+        - pulseaudio-utils
+        - brightnessctl
+        - poppler-utils
+        # Driverless printing & scanning
+        - cups
+        - cups-filters
+        - ipp-usb
+        - sane-backends
+        - sane-airscan
+        # Isolated Windows app & game plumbing + containers
+        - bottles
+        - podman
+        - bubblewrap
+        - flatpak
+        - nftables
+        # Unified Calendar/Contacts datastore & cross-toolkit GTK theming
+        - evolution-data-server
+        - adw-gtk3-theme
+        # Native browser (layered in OCI image to preserve user-namespace sandboxing)
+        - firefox
+
+  - type: dnf
+    install:
+      skip-unavailable: true
+      packages:
+        - playerctl
+        - umu-launcher
+
+  - type: script
+    snippets:
+      - "glib-compile-schemas /usr/share/glib-2.0/schemas"
+
+  - type: systemd
+    system:
+      enabled:
+        - cups.socket
+        - ipp-usb.service
+        - podman.socket

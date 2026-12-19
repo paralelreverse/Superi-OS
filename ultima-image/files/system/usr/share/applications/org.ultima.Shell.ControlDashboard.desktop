@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Ultima Control Dashboard
+Comment=Bottom-up hardware Control Dashboard (Wi-Fi, Volume, Battery pill)
+Type=Application
+Exec=ultima-applet-control-dashboard
+Icon=preferences-system-symbolic
+Terminal=false
+NoDisplay=true
+X-CosmicApplet=true

@@ -1,0 +1,10 @@
+@echo off
+setlocal
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0build-iso-windows.ps1" %*
+set EXITCODE=%ERRORLEVEL%
+if not "%EXITCODE%"=="0" (
+    echo.
+    echo [Ultima OS ISO Builder] Exited with code %EXITCODE%.
+    pause
+)
+exit /b %EXITCODE%

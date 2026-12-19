@@ -1,0 +1,14 @@
+Some((
+    [
+        "org.ultima.Shell.StartMenu",
+        "org.ultima.Shell.TaskView",
+        "com.system76.CosmicAppList",
+    ],
+    [
+        "org.ultima.Shell.DownloadsStack",
+        "org.ultima.Shell.Trash",
+        "org.ultima.Shell.ControlDashboard",
+        "org.ultima.Shell.Clock",
+        "org.ultima.Shell.Hub",
+    ],
+))

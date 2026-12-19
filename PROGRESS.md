@@ -1,0 +1,156 @@
+# Ultima OS (`Superi-OS`) — Engineering Progress & Agent Handoff
+
+> **Last updated:** 2026-12-19  
+> **Repository:** `paralelreverse/Superi-OS` (private)  
+> **Target base OS:** Fedora COSMIC Atomic 45 (`quay.io/fedora-ostree-desktops/cosmic-atomic:45`, `bootc`)  
+> **Current state:** Phases 1–5 implemented across 7 decoupled modules (27 Rust crates, 20 binaries). **All 6 Rust workspaces passed `cargo test --workspace` and `cargo build --release --workspace` on Fedora 45 (`rustc 1.100.0`, `libcosmic 1.0.0`, `iced 0.14.0`).** Full live Wayland desktop testing, cloud ISO packaging, and real GGUF/ONNX model pinning are the next milestones.
+
+---
+
+## 1. Current Goals & Non-Negotiable Guardrails
+
+Ultima OS is an opinionated, privacy-first, modular Linux desktop distribution built on **Fedora COSMIC Atomic 45 (`bootc`)** and engineered for an **8 GB RAM hardware floor** (including older non-Xe Intel `i915` laptops without usable GPU compute).
+
+### Mandatory UX & Naming Rules
+1. **Always use `"Control Dashboard"`** — never `"Control Center"` anywhere in UI labels, code identifiers, `.desktop` files, or documentation.
+2. **Power & Lock live strictly inside the bottom-left Start Menu footer** — never on the taskbar/panel. The circular coral-red Power button (`#D94A3D`) opens Suspend / Restart / Shut Down alongside Lock.
+3. **Separated `48px` edge-to-edge bottom panel click zones (`entries = ["Panel"]`)** — zero persistent taskbar search bar:
+   - **Left Wing:** Ultima Start button (`org.ultima.Shell.StartMenu`), Task View (`org.ultima.Shell.TaskView`), Pinned/Running App List (`com.system76.CosmicAppList`).
+   - **Right Wing:** Downloads Stack (`org.ultima.Shell.DownloadsStack`), Trash (`org.ultima.Shell.Trash`), **`[Wi-Fi | Vol | Battery]`** → **Control Dashboard** (`org.ultima.Shell.ControlDashboard`), **`[00:43]`** → standalone Calendar Popover (`org.ultima.Shell.Clock`), **`[Bell]`** → **The Hub** (`org.ultima.Shell.Hub`).
+4. **Visual defaults:** `0px` active window border (`CosmicComp` `active_hint = false`, `CosmicTheme.Dark` & `Builder` `active_hint = 0`), Dual Kawase frosted glass (`is_frosted = true`), warm muted gold accent (`#D4A853`), amber-canopy SVG wallpaper (`/usr/share/backgrounds/ultima/ultima-amber-canopy.svg`).
+5. **8 GB RAM floor:** Sequential single-model idle queue in `ultima-enrichd`; forced CPU-only `-ngl 0` on non-Xe `i915` Intel GPUs in `ultima-ai-dispatch`.
+
+### Explicitly Excluded / Deferred Scope (Do Not Build in Core Phases 1–5)
+- Deep structural themes or compositor shaders (Windows XP/Aero chrome, macOS X menu bars, GLSL fire shaders).
+- Windows dual-boot partition shrinker, `.exe` hijacker, or native-swap migration tooling.
+- WinBoat / Windows KVM virtualization (permanently dropped from core scope).
+- Visual Computer Use (PipeWire ScreenCast + `libei` pixel clicking).
+- Android App Support / Waydroid / Android Translation Layer (`ATL`).
+
+---
+
+## 2. What Has Been Done & How It Is Implemented
+
+All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented with real Linux/D-Bus/SQLite/`zbus`/`libcosmic` backends:
+
+### Module 1: `ultima-image/` (OCI Image, COSMIC `.ron` Defaults, System Integration)
+- **Recipes & Containerfile:**
+  - `ultima-image/Containerfile`: Multi-stage `bootc` build parameterized with `ARG FEDORA_VERSION=45`.
+    - Stage 1 (`rust-builder`, `registry.fedoraproject.org/fedora:45`): installs Rust/Cargo/Clang/Wayland/xkbcommon/dbus/sqlite/openssl headers, shares `CARGO_TARGET_DIR=/tmp/cargo-target`, disables dev/test debug symbols (`CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0`), strips release symbols (`CARGO_PROFILE_RELEASE_STRIP=symbols`), runs `cargo test --workspace` + `cargo build --release --workspace` for all 6 workspaces, copies all 20 `ultima-*` executables into `/out/usr/bin/`, and deletes `/tmp/cargo-target /root/.cargo /build/ultima-*` before committing the layer.
+    - Stage 2 (`ultima-base`, `quay.io/fedora-ostree-desktops/cosmic-atomic:45`): copies binaries and `ultima-image/files/system/`, installs core Mesa/Vulkan/PipeWire/CUPS/SANE/Bottles/Podman/Bubblewrap/Flatpak/nftables/EDS/Firefox packages via `dnf5`, runs an optional `dnf5 install -y --skip-unavailable playerctl umu-launcher || true`, cleans dnf caches/tmp, compiles GLib schemas, sets executable bit on `90-ultima-freezer-thaw`, enables `cups.socket` & `podman.socket`, and runs `systemctl --global enable` for all 9 user daemons.
+    - Targets: `ultima-atomic-main` (AMD/Intel open Mesa) and `ultima-atomic-nvidia` (adds `akmod-nvidia-open`, `xorg-x11-drv-nvidia-cuda`, `nvidia-vaapi-driver`, D3 PM modprobe/udev rules). Both end with `bootc container lint`.
+  - BlueBuild recipes: `ultima-image/recipes/{recipe-main.yml,recipe-nvidia.yml,common-modules.yml}`.
+  - ISO config: `ultima-image/iso/config.toml` (`anaconda-iso`, interactive Fedora Anaconda installer).
+- **COSMIC `.ron` defaults (`ultima-image/files/system/usr/share/cosmic/`):**
+  - `com.system76.CosmicComp/v1/active_hint` (`false`), `CosmicTheme.Dark/v1/{active_hint,is_frosted}` (`0`, `true`), `CosmicTheme.Dark.Builder/v1/*` (`#D4A853` warm gold accent, dark charcoal glass, `0` border), `CosmicTheme.Mode/v1/is_dark`, `CosmicTk/v1/apply_theme_global`.
+  - `com.system76.CosmicPanel/v1/entries` (`["Panel"]`) and `CosmicPanel.Panel/v1/*` (`48px` edge-to-edge bottom panel, separated `plugins_wings`).
+  - `com.system76.CosmicBackground/v1/{all,same-on-all}` pointing to `ultima-amber-canopy.svg`.
+  - `com.system76.CosmicAppList/v1/favorites`.
+- **Assets, Policies & Units:**
+  - `ultima-start-symbolic.svg`, `ultima-amber-canopy.svg`, Firefox enterprise policy (`etc/firefox/policies/policies.json`), Bluetooth DeviceID (`etc/bluetooth/main.conf` for `librepods-rs`), `tmpfiles.d/ultima-flatpak.conf`, `90-ultima-theme.gschema.override`, `models.sha256.json`, `global-overrides`.
+  - `70-ultima-via-hid.rules` & `org.ultima.hid-helper.policy` (strict VIA `0xFF60` interface `01` rule — **zero `0666` `/dev/hidraw*`**, closing `vial-qmk#979`).
+  - `90-ultima-freezer-thaw` pre-sleep hook (mandatory cgroup thaw before suspend, closing `systemd#37590`).
+  - 9 `.desktop` manifests (`7` `X-CosmicApplet=true` applets + `org.ultima.Assistant` + `org.ultima.Settings`).
+  - System unit: `ultima-llama-server.service` (`DynamicUser=yes`, `ProtectSystem=strict`).
+  - 9 user units: `ultima-hubd`, `ultima-secpakd`, `ultima-perm-guard`, `ultima-freezer`, `ultima-searchd`, `ultima-enrichd`, `ultima-ai-rankerd`, `ultima-alarmd`, `ultima-ext-tier-a`.
+
+### Module 2: `ultima-shell/` (7 Crates — Panel Applets & Universal Hub Daemon)
+- `ultima-shell-common`: Shared theme constants, Start Menu config (`Ultima` vs `Clear Wall`), `~/.config/ultima/settings.json` persistence, FreeDesktop `.desktop` scanner/launcher, Steam `.acf` auto-importer, and `zbus` client proxies (`org.ultima.Search`, `org.ultima.Assistant`).
+- `ultima-applet-start` (`org.ultima.Shell.StartMenu`): Real `.desktop` grid + Steam games under `Games`, inline categorized search (`Docs`, `Photos`, `Audio / Songs`, `Videos` with `user.ultima.*` tags & timestamp jumps), custom category tabs, and circular coral-red Power + Lock strictly in the footer (`loginctl lock-session`, `systemctl suspend/reboot/poweroff`).
+- `ultima-applet-control-dashboard` (`org.ultima.Shell.ControlDashboard`): Bottom-up ergonomic layout (top scrollable Bluetooth device cards + MPRIS2 media player; bottom docked brightness/volume sliders + 3-column quick-toggle grid + battery/freezer footer). Backed by `/sys/class/power_supply`, `/sys/class/backlight`, PipeWire `wpctl`, `nmcli`, `bluetoothctl`, `playerctl`, `org.ultima.Hub`, and `org.ultima.Freezer`.
+- `ultima-applet-downloads` (`org.ultima.Shell.DownloadsStack`): `~/Downloads` stack popup listing recent files with click-to-open and `Open in Files`.
+- `ultima-applet-tray`: Houses 3 binaries — `ultima-applet-taskview` (`org.ultima.Shell.TaskView` → `cosmic-workspaces`), `ultima-applet-trash` (`org.ultima.Shell.Trash` → `cosmic-files trash:///` with full/empty icon check), and `ultima-applet-clock` (`org.ultima.Shell.Clock` → standalone month calendar popover reading local EDS `.ics` events).
+- `ultima-hubd` (`org.freedesktop.Notifications` + `org.ultima.Hub`): Urgency-ranked notification daemon with JSON persistence, EDS `.ics` `▲ FUTURE` timeline sync, inline `Reply`, 1-click calendar event `Confirm`, time-decayed `● EARLIER` section, DND toggle, and AI ranking integration.
+- `ultima-applet-hub` (`org.ultima.Shell.Hub`): Right-side `THE HUB` panel applet with filter pills (`All`, `Future`, `Messages`, `Alerts`, `System`), live search toggle, DND bell toggle, inline reply draft bar, and `Clear` earlier action.
+
+### Module 3: `ultima-security/` (4 Crates — Sandboxing, Guards & App Freezer)
+- `ultima-security-core`: Shared unified policy model (`AppPermissionPolicy`, `AppRuntimeKind`), focus/liveness cross-check helpers closing `cosmic-comp#2856` (+ 1.5s Alt-Tab debounce), and Windows/Bottles sandbox rules.
+- `ultima-secpakd` (`org.ultima.Secpak`): Sweeps and watches Flatpak install roots via `notify`, generates per-app Flatpak overrides with subpath negation (`!~/.ssh`, etc., closing `flatpak#4654` & `#4151`), persists unified Flatpak + Bottles v67+ policies, and creates `~/Games`-only `ultima-umu-run`.
+- `ultima-perm-guard`: 3-state Mic/Cam policy enforcement paired with live `nftables` `socket cgroupv2` network kill-switch rules.
+- `ultima-freezer`: `cgroup v2` freezer daemon dropping idle background apps to 0% CPU while respecting audio/active focus; paired with `90-ultima-freezer-thaw` pre-sleep hook closing `systemd#37590`.
+
+### Module 4: `ultima-search/` (3 Crates — 2-Layer Pre-Computed Local Search)
+- `ultima-search-core`: Single SQLite WAL `search.db` with `FTS5` (`unicode61 remove_diacritics 2`), sanitized query escaping, `file_id_by_path`, optional `sqlite-vec` `vec0` (256d cosine) + fallback `chunk_embeddings` blob store, `xattr` + `metadata_store.db` fallback, GeoNames reverse-geocoding helper, slot parser, and Reciprocal Rank Fusion (`k = 60`).
+- `ultima-enrichd`: Startup bounded walk + live recursive `notify` watcher over `~/Documents`, `~/Downloads`, `~/Pictures`, `~/Music`, `~/Videos` with 30s save debounce, `blake3` hash deduplication, real AC power + `/proc/loadavg` checks, and sequential single-model idle queue (`Classic` → `Tier 1` vision/OCR/ASR → optional `Tier 2` vectors & doc summaries).
+- `ultima-searchd` (`org.ultima.Search`): Low-latency hybrid FTS5 + vector + slot-filtered search daemon serving categorized hits to the Start Menu and Assistant.
+
+### Module 5: `ultima-ai/` (3 Crates + 4 Binaries — Local Inference, MCP Harness & Assistant GUI)
+- `ultima-ai-dispatch`: Hardware probe selecting CUDA / Vulkan / **forced CPU-only `-ngl 0` on non-Xe `i915` Intel GPUs**, GGUF SHA256 verification against `models.sha256.json`, and `llama.cpp >= 1.1.0` version guard.
+- `ultima-ai-harness`:
+  - `mcp_tools`: Locked-down Siri-class whitelist of 8 tools across 5 OS domains (zero shell execution, zero pixel clicking), deferred tool loading (`search_tools` returns top 2–3 schemas per turn), and explicit UI confirmation gate for destructive actions (`files_trash`).
+  - `executor`, `thinking` (`<NEED_THINKING>` escalation router to local `llama-server` on `127.0.0.1:11435`), `voice` (Silero VAD + Parakeet state machine), `notification_ranker`.
+  - Binary `ultima-ai-rankerd`: Session D-Bus service (`org.ultima.AI.RankNotification`) ranking incoming notifications for `ultima-hubd`.
+- `ultima-assistant` (`org.ultima.Assistant`): `libcosmic` GUI with header (`Local · LFM3-VL 2B`, `System Ready · 0% CPU`), left sidebar (`+ New Chat`, `RECENT CHATS`, `Tools & MCP Extensions`), collapsible tool-execution trace, destructive confirmation banner, voice toggle bar, and offline privacy footer.
+
+### Module 6: `ultima-apps/` (6 Crates — Automation Contracts & Core Helpers)
+- `ultima-app-automation`: Shared `org.ultima.AppAutomation` contract.
+- `ultima-alarmd`: Persistent alarms & timers D-Bus daemon.
+- `ultima-files-xattr`: `user.ultima.*` extended attribute helpers.
+- `ultima-calendar-eds`: Evolution Data Server / RFC 5545 `.ics` read/write helpers.
+- `ultima-media-core`: Media/audio metadata helpers.
+- `ultima-store-catalog`: Curated application catalog helpers.
+
+### Module 7: `ultima-settings/` (4 Crates — Unified Settings & Declarative Extensions)
+- `ultima-settings-ext-protocol`: Declarative `org.ultima.SettingsExtension` D-Bus UI schema (`Toggle`, `Slider`, `Dropdown`, `ActionButton`, `StatusBanner`, `KeymapPreview`).
+- `ultima-settings-app` (`org.ultima.Settings`): Persistent non-jumping `210px` left sidebar with all 15 categories, horizontal switchboards, live Linux/D-Bus status actions, persisted `Clear Wall` Start Menu & `Tier 2` search flags, and dynamic `EXTENSIONS` discovery/dispatch.
+- `ultima-hid-helper`: Polkit-gated D-Bus helper enforcing strict VIA `0xFF60` interface `01` filtering.
+- `ultima-ext-tier-a` (`org.ultima.SettingsExtension.TierA`): Reference out-of-process Tier A extensions (`Printers`, `QmkVia`, `BluetoothAudio`, `VrPeripherals`).
+
+### Tooling, CI & Preview
+- `scripts/ultima-update.sh`: User-overlay tester (`--mode user-overlay`, `--dry-run`, `--skip-build`, `--verify`, `--rollback`) and atomic `bootc` updater (`--mode bootc`).
+- `scripts/build-iso.sh`: 3-gate proof ISO builder (auto-detects root vs `sudo`), Gate 1 (`Containerfile` test/build + `bootc container lint`), Gate 2 (in-container check of all 20 binaries, SVGs, wallpaper, and `0px` `active_hint` `.ron` values), Gate 3 (`bootc-image-builder --type anaconda-iso`).
+- `build-iso-windows.bat` / `build-iso-windows.ps1`: Windows WSL2 wrapper with automatic sparse VHDX enablement and `fstrim /`.
+- `.github/workflows/`:
+  - `rust-workspace-ci.yml`: Per-workspace `cargo check --workspace && cargo test --workspace` matrix.
+  - `build-ultima-image.yml`: Daily + push BlueBuild OCI build/sign to `ghcr.io` (`ultima-atomic-main`, `ultima-atomic-nvidia`).
+  - `build-ultima-iso.yml`: Manual `workflow_dispatch` 3-gate ISO builder uploading `ultima-os-45-<flavor>-x86_64.iso` + `.sha256` artifact (0 GB local disk usage).
+- `preview/ultima-desktop-preview.html`: Interactive browser preview of the desktop layout.
+
+### Complete List of 20 Verified Binaries
+`ultima-ai-dispatch`, `ultima-ai-rankerd`, `ultima-alarmd`, `ultima-applet-clock`, `ultima-applet-control-dashboard`, `ultima-applet-downloads`, `ultima-applet-hub`, `ultima-applet-start`, `ultima-applet-taskview`, `ultima-applet-trash`, `ultima-assistant`, `ultima-enrichd`, `ultima-ext-tier-a`, `ultima-freezer`, `ultima-hid-helper`, `ultima-hubd`, `ultima-perm-guard`, `ultima-searchd`, `ultima-secpakd`, `ultima-settings-app`.
+
+---
+
+## 3. Build Verification & Lessons Learned (Read Before Editing!)
+
+### What Is Proven
+- All **6 Rust workspaces (27 crates, 20 binaries)** compiled and passed `cargo test --workspace` + `cargo build --release --workspace` inside `registry.fedoraproject.org/fedora:45` (`rustc 1.100.0`, `libcosmic 1.0.0`, `iced 0.14.0`).
+- On the original dev machine, stripped Fedora 45 binaries (`~223 MB`) were backed up locally to `output/prebuilt-fedora45-bin/` (excluded from Git via `.gitignore`).
+
+### Critical Technical Gotchas Already Solved
+1. **`libcosmic 1.0.0` (`iced 0.14.0`) APIs:**
+   - `cosmic::iced_winit` is private / not re-exported. Use `cosmic::surface::action::{app_popup, destroy_popup}` dispatched with `cosmic::task::message(cosmic::Action::Surface(...))`. Passing `None` as the view closure in `app_popup::<Self>(...)` delegates rendering to `view_window(&self, id)`.
+   - `cosmic::widget::{column, row}` require 1 `IntoIterator` argument. Use `cosmic::widget::{Column, Row}` (`Column::new()`, `Row::new()`) for builder-style `.push(...)` chains.
+   - Implement `fn style(&self) -> Option<cosmic::iced::theme::Style> { Some(cosmic::applet::style()) }` on all panel applets.
+2. **Fedora 45 packages:**
+   - `quay.io/fedora-ostree-desktops/cosmic-atomic:45` is live and verified.
+   - `umu-launcher` is **not** in default Fedora 45 repositories — keep it (and `playerctl`) in a `--skip-unavailable` `dnf5` step (`skip-unavailable: true` in `common-modules.yml`).
+3. **Podman / WSL2 disk & layer commits:**
+   - Never leave Rust `target/` directories inside a container layer; Podman's `storage-untar` stalls for 45+ minutes committing 16+ GB of `.o`/`.rlib` artifacts. Always use `CARGO_TARGET_DIR=/tmp/cargo-target`, `DEBUG=0`, `STRIP=symbols`, and `rm -rf /tmp/cargo-target /root/.cargo /build/ultima-*` in the same `RUN` step.
+   - Building full `bootc` ISOs on Windows WSL2 consumes ~30–40 GB in non-sparse `ext4.vhdx`. Prefer **GitHub Actions** (`build-ultima-iso.yml`) or testing on a **non-atomic Fedora COSMIC Spin** first.
+4. **Line endings:** `.gitattributes` enforces pure LF on all shell scripts, `Containerfile`, `.ron`, `.service`, `.rules`, `.policy`, `.yml`, `.rs`, and `.md` files.
+
+---
+
+## 4. What Remains & Recommended Next Steps for Future Agents
+
+1. **Test on a non-atomic Fedora COSMIC Spin first (Fastest Iteration Loop):**
+   - Boot official Fedora COSMIC Spin (43/44 stable or 45) in a VM or test PC.
+   - Add a `--prebuilt <dir>` flag to `scripts/ultima-update.sh` (optional convenience for Fedora 45) or run `bash scripts/ultima-update.sh --mode user-overlay`.
+   - Visually inspect every surface side-by-side against the design spec: bottom `48px` panel zones, frosted glass translucency, `0px` active border, Start Menu (`Ultima` + `Clear Wall` modes, Power/Lock footer, inline search cards), Control Dashboard, Clock/Calendar popover, The Hub, Ultima Assistant, and Unified Settings (15 categories + Tier A extensions).
+   - Fix any runtime Wayland layout, popup positioning/anchor rect, icon name, or D-Bus activation issues found live.
+2. **Verify & harden GitHub Actions CI/CD:**
+   - Check `rust-workspace-ci.yml` on Ubuntu runners (`libcosmic` system deps + `cargo test` — note: add `libssl-dev` if `openssl-sys` is pulled on Ubuntu).
+   - Trigger `build-ultima-iso.yml` (`workflow_dispatch`, `flavor: main`) in GitHub Actions to produce the first cloud-built `ultima-os-45-main-x86_64.iso` + `.sha256` with 0 GB local disk overhead.
+   - Configure `SIGNING_SECRET` (cosign) for signed GHCR images in `build-ultima-image.yml`.
+   - Note: `blue-build` recipe (`common-modules.yml`) does not currently compile the 6 Rust workspaces inside BlueBuild itself (only `ultima-image/Containerfile` does) — align `build-ultima-image.yml` to either build via `Containerfile` or add a BlueBuild stage/artifact copy so GHCR images always include the 20 compiled `ultima-*` binaries.
+3. **Real AI Model Integration & 8 GB RAM Benchmark:**
+   - Populate real pinned model URLs and SHA256 hashes in `ultima-image/files/system/usr/share/ultima/ai/models.sha256.json`.
+   - Verify `ultima-llama-server.service` (`llama.cpp >= 1.1.0`), `ultima-ai-dispatch` (`-ngl 0` on non-Xe `i915`), `ultima-ai-rankerd`, and `ultima-enrichd` idle queue memory footprint stay comfortably within an 8 GB RAM VM.
+4. **Live `bootc` ISO Verification:**
+   - Boot the GitHub Actions-built `ultima-os-45-main-x86_64.iso` in QEMU/UEFI (or on bare metal), complete Anaconda install, and verify `bootc status`, read-only `/usr` compatibility (no daemon writes outside `/etc`, `/var`, or `~`), pre-sleep freezer thaw (`systemd#37590`), and `bootc rollback`.
+5. **Minor Code Hygiene Opportunities:**
+   - Add automated end-to-end D-Bus smoke test script covering `org.ultima.{Hub,Secpak,Freezer,Search,AI.RankNotification,HidHelper,SettingsExtension.TierA}`.
+   - Verify `ultima-applet-control-dashboard` and `ultima-applet-hub` refresh/poll cleanly when daemon state changes asynchronously while popups remain open.
+   - Verify `ultima-assistant`'s `ConfirmDestructive(true)` re-executes the queued destructive tool call with `user_confirmed = true` (currently clears `pending_destructive_tool` — wire full pending-call replay during live testing).
+   - Verify `ultima-applet-start` popup `anchor_rect` aligns cleanly to the bottom-left corner of the `48px` panel on real `cosmic-panel` (same for `ControlDashboard`, `DownloadsStack`, `Clock`, and `Hub` on the bottom-right wing).
