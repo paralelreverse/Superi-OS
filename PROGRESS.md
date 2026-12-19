@@ -137,7 +137,7 @@ All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented wit
 Compared against the full Master Build Plan, Phases 1–5 as first delivered left gaps. They are being closed in order.
 Code added after 2026-12-19 was written in a session **without a Rust toolchain** (Android ARM64 PRoot), so it is **not compiled or tested yet**; CI (`rust-workspace-ci.yml`) or the `Containerfile` gate must confirm it.
 
-### Step 1 — Phase 1 gaps ✅ written (2026-12-19, not yet built)
+### Step 1 — Phase 1 gaps ✅ done (2026-12-19) — Rust verified by CI (`cargo check` + `cargo test`, all 6 workspaces green on branch `phase1-welcome-safety-nets`); image files not yet built (BlueBuild signing blocked, see below)
 - **greenboot**: `greenboot` + `greenboot-default-health-checks` packages; units enabled if present (covers both bash greenboot and greenboot-rs unit names). Required check `etc/greenboot/check/required.d/50-ultima-core.sh` (COSMIC + core Ultima binaries, D-Bus, logind, writable `/var`) → 3 failed boots roll back. Wanted check reports cups/pcscd/hibernation.
 - **Clipboard persistence**: `COSMIC_DATA_CONTROL_ENABLED=1` (appended to `/etc/environment` + `environment.d`) and `ultima-clipboard-persist.service` (user unit, runs `wl-clip-persist` only if installed; package is `--skip-unavailable`). ⚠️ Verify live that cosmic-comp exposes data-control with this variable and that `wl-clip-persist` is packaged for Fedora 45.
 - **Suspend-then-Hibernate**: `ultima-hibernate-setup.service` → `/usr/libexec/ultima/ultima-hibernate-setup` creates a RAM-sized swapfile in `/var/swap` (btrfs `mkswapfile`, SELinux `swapfile_t`, fstab `pri=0` so zram stays primary) and only then writes a logind drop-in to `/etc/systemd/logind.conf.d/`. Skips cleanly (plain suspend) under Secure Boot lockdown, without a `disk` sleep state, or without RAM + 5 GiB free; writes a plain-language reason to `/var/lib/ultima/hibernate-status`. `sleep.conf.d` sets `HibernateDelaySec=2h`.
@@ -151,6 +151,12 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 2. **Phase 2 apps** — Ultima Clock (+ `ultima-alarmd`), Calendar (EDS), Files (xattr Inspector), Music, Player, Photos, Store, Backup & Recovery. Only helper crates exist today.
 3. **Phase 3 gaps** — secpakd storage-scope presets (Music / Media / custom) + 1-click `--persist` reset; perm-guard WirePlumber ACL wiring; explicit per-app Background Access toggles in freezer + Settings permission matrix.
 4. **Phase 5 gaps** — two-way cloud folder sync (rclone), KDE Connect / scrcpy, malcontent parental controls, Remote Help (RemoteDesktop portal + libei), Accessibility push-to-talk dictation & live captions.
+5. **Apps/surfaces only in the UI mockups** (see `docs/ui-mockups.md`): Ultima Contacts (faces), Remote Help, Sync & Devices, Family & Parental Controls, Bottles & Gaming, Accessibility & Voice, Clipboard History panel applet, Live Captions overlay, Task View workspace strip. Unified Settings category names must be aligned with mockups 370/390/391.
+
+### Known blockers
+- `build-ultima-image.yml` fails on `main`: BlueBuild needs `cosign.pub` in the repo root + `COSIGN_PRIVATE_KEY` secret (or `--no-sign`); the log also shows `RECIPE_PATH: ./recipes/ultima-image/recipes/recipe-main.yml`, so recipe/files paths must be relocated or the workflow's recipe path fixed.
+- Rust CI only runs on PRs/pushes to `main`; for other branches use `gh workflow run rust-workspace-ci.yml --ref <branch>`.
+- UI mockups: Welcome layout cards still lack preview screenshots; the Bottles option is a toggler (checkbox API not yet used in the repo).
 
 ## 4. What Remains & Recommended Next Steps for Future Agents
 
