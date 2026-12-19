@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.ultima.HidHelper
+Exec=/usr/bin/false
+User=root
+SystemdService=ultima-hid-helper.service
