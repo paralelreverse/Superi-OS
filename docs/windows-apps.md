@@ -65,7 +65,7 @@ Profile, deny by default:
 | Area | Default | When granted |
 |---|---|---|
 | System | `/usr` and `/etc` read-only, private `/proc`, minimal `/dev`, empty `/tmp` | — |
-| Home folder | Empty (tmpfs). Only this app's own bottle folder is mounted read-write. Bottles' runners and components are read-only. Other bottles are hidden. | Each granted folder is bound in and shows up in the app as a drive letter (`D:`, `E:` …). The presets match Flatpak's: Music, Pictures and Videos, a custom folder, or the full home folder with a warning badge. |
+| Home folder | Empty (tmpfs). Only this app's own folder (section 4) is mounted read-write. Bottles' runners and components are read-only. Other apps' folders are not mounted. | Each granted folder is bound in and shows up in the app as a drive letter (`D:`, `E:` …). The presets match Flatpak's: Music, Pictures and Videos, a custom folder, or the full home folder with a warning badge. |
 | Network | On for Store-recipe installs that need it; **off for unknown installers** | Live toggle through the existing nftables cgroup rule. "Never" uses `--unshare-net`. |
 | Camera | No `/dev/video*` | Bind the camera device nodes |
 | Microphone | PipeWire socket present (sound needs it); capture muted by `perm-guard` per scope, as for Flatpaks | Unmuted per the 3-state policy (deny, while open, focused only) |
@@ -117,7 +117,54 @@ The policy store in `secpakd` stays the single source of truth for both kinds of
 
 **Portable `.exe`** (no installer): "Run once" in a throwaway sandbox, or "Keep as app".
 
-### 4. Catalogs and hosting
+The same handler is the default opener for `.exe` and `.msi` files everywhere: in Files, from
+browser downloads, and in the Downloads applet.
+
+### 4. Menu entries, Bottles and uninstall
+
+**One folder per app.** Each Windows app gets its own data root,
+`~/.local/share/ultima/winapps/<id>/`. Winbox sets `XDG_DATA_HOME` to that folder inside the
+sandbox, and Bottles keeps all its data under `XDG_DATA_HOME` (`bottles/backend/globals.py`).
+So the app's bottle, prefix and logs all live in that one folder. Wine runners are shared,
+read-only.
+
+This has three effects:
+- An app never sees another app's prefix.
+- Uninstalling removes one folder, with no leftovers.
+- Ultima-managed apps don't show up in the Bottles window. Launching one from Bottles would skip
+  Ultima's sandbox. Bottles itself stays available as an advanced tool for bottles you build by hand.
+
+**Start menu.** At install, winbox writes a normal desktop entry to
+`~/.local/share/applications/ultima-winapp-<id>.desktop`:
+- the icon comes from the `.exe`, extracted by Bottles' `extract_icon`
+- `Exec=ultima-winbox run <id>`
+- `X-Ultima-AppId=bottle:<id>`
+
+The Start menu already reads that folder (`ultima-shell-common/src/desktop_entries.rs`), so the app
+appears next to Flatpak apps, with a small Windows badge. Installers can't add their own menu
+entries: Bottles disables Wine's `winemenubuilder`, and the sandbox's home folder is empty anyway.
+
+**Uninstall: one service, three buttons.** `secpakd` gets an `Uninstall(app_id, keep_data)` D-Bus
+method that handles both kinds of app:
+
+| App kind | What it removes |
+|---|---|
+| Flatpak (`org.x.App`) | `flatpak uninstall`; app data in `~/.var/app/<id>` too unless "Keep app data" is ticked |
+| Windows (`bottle:<id>`) | Stops the app's scope, then deletes its folder, desktop entry and icon |
+| Both | The permission policy, nftables rule and freezer state |
+
+Files in folders you granted to an app are your files and are never deleted.
+
+The service is reachable from three places, all asking the same question ("Uninstall *App*? □ Keep
+app data"):
+1. **Start menu**: right-click an app → Uninstall, App settings, Pin.
+2. **Settings → Apps & Handlers**: one page per app with its permissions and an Uninstall button.
+3. **Store**: the Installed tab lists Windows apps too, through a new `bottle` backend in the Store
+   fork.
+
+Apps that ship with the system image (RPMs in `/usr/share/applications`) show no Uninstall button.
+
+### 5. Catalogs and hosting
 
 Two data sources, both served with the Store and verified before use:
 
@@ -148,7 +195,7 @@ Publishing works like this:
 Don't mirror proprietary installers. Recipes point at vendor downloads, and that avoids
 redistribution licensing. Only freeware whose license allows redistribution may be mirrored.
 
-### 5. Games
+### 6. Games
 
 Bottles now has its own UMU support (the `bottles-cli umu` command). Games can use the same
 winbox profile with `~/Games` bound in. That replaces the missing `org.ultima.UmuRunner` and keeps
@@ -171,12 +218,14 @@ It doesn't:
 
 | Step | Work | Where |
 |---|---|---|
-| W1 | `ultima-winbox`: build the bwrap profile from the policy (with unit tests on the generated arguments), make secpakd's launchers use it, keep Bottles' own sandbox off | `ultima-security` |
-| W2 | Settings permission page for `bottle:` apps | `ultima-settings` |
-| W3 | Zorin redirect plus the `.exe`/`.msi` handler | Store fork, Files fork |
-| W4 | Catalog repository, recipe schema, signed index, the first ~20 recipes | new public repository |
-| W5 | Store "Windows apps" section, one-click install, updates when a recipe's version changes | Store fork |
-| W6 | Games on Bottles UMU inside winbox; remove `org.ultima.UmuRunner` | `ultima-security` |
+| W1 | `ultima-winbox`: build the bwrap profile from the policy (with unit tests on the generated arguments), give each app its own data root, write its desktop entry, make secpakd's launchers use it, keep Bottles' own sandbox off | `ultima-security` |
+| W2 | `secpakd` `Uninstall(app_id, keep_data)` for Flatpak and Windows apps | `ultima-security` |
+| W3 | Settings → Apps: per-app page with permissions and Uninstall, for both kinds of app | `ultima-settings` |
+| W4 | Start menu right-click menu: Uninstall, App settings, Pin; Windows badge | `ultima-shell` |
+| W5 | `.exe`/`.msi` handler (default opener) with the Zorin redirect, the catalog match and the strict unknown-installer path | new small app, Files fork |
+| W6 | Catalog repository, recipe schema, signed index, the first ~20 recipes | new public repository |
+| W7 | Store "Windows apps" section, one-click install, `bottle` backend for the Installed tab and Uninstall, updates when a recipe's version changes | Store fork |
+| W8 | Games on Bottles UMU inside winbox; remove `org.ultima.UmuRunner` | `ultima-security` |
 
 ## Open decisions
 
