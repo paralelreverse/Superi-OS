@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Calendar
+Comment=A calendar application for the COSMIC desktop
+Type=Application
+Icon=dev.edfloreshz.Calendar
+Exec=cosmic-ext-calendar %F
+Terminal=false
+StartupNotify=true
+Categories=Office;Calendar;
+Keywords=Calendar;Events;Schedule;COSMIC;
