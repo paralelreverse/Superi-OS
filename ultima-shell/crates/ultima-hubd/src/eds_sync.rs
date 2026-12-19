@@ -327,7 +327,7 @@ pub fn split_vevent_blocks(raw: &str) -> Vec<String> {
     blocks
 }
 
-fn block_uid(block: &str) -> Option<String> {
+pub fn block_uid(block: &str) -> Option<String> {
     unfold(block).into_iter().find_map(|l| {
         let (name, _, value) = split_property(&l)?;
         (name == "UID").then(|| value.to_string())
