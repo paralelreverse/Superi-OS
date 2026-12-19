@@ -31,6 +31,9 @@ jobs:
           sudo apt-get install -y podman
 
       - name: Run 3-Gate Proof & Build Bootable PC Installer ISO
+        env:
+          # Installed systems track this image for updates (bootc upgrade).
+          IMAGE_REF: ghcr.io/${{ github.repository_owner }}/ultima-atomic-${{ inputs.flavor || 'main' }}:latest
         run: bash scripts/build-iso.sh "${{ inputs.flavor || 'main' }}"
 
       - name: Upload verified PC installer ISO & SHA256

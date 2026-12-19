@@ -18,7 +18,10 @@ if [[ "$FLAVOR" != "main" && "$FLAVOR" != "nvidia" ]]; then
 fi
 
 TARGET="ultima-atomic-${FLAVOR}"
-IMAGE_TAG="localhost/${TARGET}:45"
+# IMAGE_REF names the image the installed system updates from (the ISO
+# workflow sets ghcr.io/<owner>/<target>:latest). Local builds default to localhost.
+IMAGE_TAG="${IMAGE_REF:-localhost/${TARGET}:45}"
+IMAGE_TAG="${IMAGE_TAG,,}"
 OUT_DIR="${REPO_ROOT}/output/${TARGET}"
 ISO_FINAL="${OUT_DIR}/ultima-os-45-${FLAVOR}-x86_64.iso"
 
