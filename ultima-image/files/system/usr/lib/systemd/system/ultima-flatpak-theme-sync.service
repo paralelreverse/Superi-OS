@@ -1,0 +1,15 @@
+[Unit]
+Description=Ultima OS Flatpak GTK3 theme sync (adw-gtk3-dark)
+ConditionPathExists=!/var/lib/ultima/flatpak-theme-sync.done
+Wants=network-online.target
+After=network-online.target flatpak-system-helper.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/ultima/ultima-flatpak-theme-sync
+# Offline on first boot is normal: try again on the next boot.
+SuccessExitStatus=0
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

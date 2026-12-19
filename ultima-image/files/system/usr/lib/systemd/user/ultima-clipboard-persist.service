@@ -1,0 +1,15 @@
+[Unit]
+Description=Ultima OS clipboard persistence (copied text survives closing the app)
+ConditionPathExists=/usr/bin/wl-clip-persist
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/wl-clip-persist --clipboard regular
+Restart=on-failure
+RestartSec=3
+MemoryMax=48M
+
+[Install]
+WantedBy=graphical-session.target

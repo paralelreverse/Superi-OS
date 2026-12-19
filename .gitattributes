@@ -23,3 +23,6 @@ Containerfile text eol=lf
 # Windows scripts keep CRLF
 *.bat text eol=crlf
 *.ps1 text eol=crlf
+
+# Extensionless scripts baked into the image
+ultima-image/files/system/usr/libexec/ultima/* text eol=lf

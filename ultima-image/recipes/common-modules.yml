@@ -37,6 +37,17 @@ modules:
         - adw-gtk3-theme
         # Native browser (layered in OCI image to preserve user-namespace sandboxing)
         - firefox
+        # Automatic boot health checks -> hands-free rollback after a bad update
+        - greenboot
+        - greenboot-default-health-checks
+        # eID / smart-card support for the native browser
+        - pcsc-lite
+        - pcsc-lite-ccid
+        - opensc
+        - p11-kit
+        # Hibernation swapfile provisioning (btrfs mkswapfile + SELinux labels)
+        - btrfs-progs
+        - policycoreutils-python-utils
 
   - type: dnf
     install:
@@ -44,10 +55,14 @@ modules:
       packages:
         - playerctl
         - umu-launcher
+        - wl-clip-persist
 
   - type: script
     snippets:
       - "glib-compile-schemas /usr/share/glib-2.0/schemas"
+      - "chmod +x /usr/lib/systemd/system-sleep/90-ultima-freezer-thaw /usr/libexec/ultima/ultima-hibernate-setup /usr/libexec/ultima/ultima-flatpak-theme-sync /etc/greenboot/check/required.d/50-ultima-core.sh /etc/greenboot/check/wanted.d/60-ultima-services.sh"
+      - "grep -q '^COSMIC_DATA_CONTROL_ENABLED=' /etc/environment || echo 'COSMIC_DATA_CONTROL_ENABLED=1' >> /etc/environment"
+      - "for unit in greenboot-healthcheck.service greenboot-set-rollback-trigger.service greenboot-task-runner.service greenboot-grub2-set-counter.service greenboot-grub2-set-success.service greenboot-status.service redboot-auto-reboot.service redboot-task-runner.service; do if [ -e /usr/lib/systemd/system/$unit ]; then systemctl enable $unit; fi; done"
 
   - type: systemd
     system:
@@ -55,3 +70,18 @@ modules:
         - cups.socket
         - ipp-usb.service
         - podman.socket
+        - pcscd.socket
+        - ultima-hibernate-setup.service
+        - ultima-flatpak-theme-sync.service
+    user:
+      enabled:
+        - ultima-hubd.service
+        - ultima-secpakd.service
+        - ultima-perm-guard.service
+        - ultima-freezer.service
+        - ultima-searchd.service
+        - ultima-enrichd.service
+        - ultima-ai-rankerd.service
+        - ultima-alarmd.service
+        - ultima-ext-tier-a.service
+        - ultima-clipboard-persist.service

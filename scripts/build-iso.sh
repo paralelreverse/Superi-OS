@@ -60,7 +60,8 @@ echo "=== [PROOF GATE 2/3] Verifying binaries, desktop assets, wallpaper & .ron 
     ultima-alarmd \
     ultima-settings-app \
     ultima-hid-helper \
-    ultima-ext-tier-a; do
+    ultima-ext-tier-a \
+    ultima-welcome; do
     test -x "/usr/bin/${bin}" || { echo "MISSING BINARY: /usr/bin/${bin}"; exit 1; }
   done
   test -f /usr/share/icons/hicolor/scalable/apps/ultima-start-symbolic.svg
@@ -69,7 +70,13 @@ echo "=== [PROOF GATE 2/3] Verifying binaries, desktop assets, wallpaper & .ron 
   test -f /usr/share/cosmic/com.system76.CosmicPanel.Panel/v1/plugins_wings
   grep -qx "false" /usr/share/cosmic/com.system76.CosmicComp/v1/active_hint
   grep -qx "0" /usr/share/cosmic/com.system76.CosmicTheme.Dark/v1/active_hint
-  echo "All 20 Ultima binaries and visual/theme assets verified inside ${IMAGE_TAG}."
+  test -x /usr/libexec/ultima/ultima-hibernate-setup
+  test -x /etc/greenboot/check/required.d/50-ultima-core.sh
+  test -f /etc/xdg/autostart/org.ultima.Welcome.desktop
+  grep -q "^COSMIC_DATA_CONTROL_ENABLED=1" /etc/environment
+  systemctl is-enabled --quiet pcscd.socket
+  systemctl is-enabled --quiet ultima-hibernate-setup.service
+  echo "All 21 Ultima binaries and visual/theme assets verified inside ${IMAGE_TAG}."
 '
 
 echo "=== [PROOF GATE 3/3] Packaging bootable PC installer ISO via bootc-image-builder ==="
