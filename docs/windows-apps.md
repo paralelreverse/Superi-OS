@@ -1,6 +1,6 @@
 # Windows apps in Ultima: design
 
-Status: proposal, December 2026. Part of Phase 2 (Store), with the sandbox work in `ultima-security`.
+Status: agreed 2026-12-20, scheduled for Phase 3 (after the Phase 2 apps). The `.exe` handler moved up from Phase 6. The work lands in `ultima-security`, `ultima-settings`, `ultima-shell` and the Store and Files forks.
 
 ## Goal
 

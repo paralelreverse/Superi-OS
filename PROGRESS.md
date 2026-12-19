@@ -1,7 +1,8 @@
 # Ultima OS (`Superi-OS`) — Engineering Progress & Agent Handoff
 
-> **Last updated:** 2026-12-19  
+> **Last updated:** 2026-12-20  
 > **Repository:** `paralelreverse/Superi-OS` (private)  
+> **Plan:** `docs/master-plan.md` (the owner's master plan + decisions log). Windows apps: `docs/windows-apps.md`.  
 > **Target base OS:** Fedora COSMIC Atomic 45 (`quay.io/fedora-ostree-desktops/cosmic-atomic:45`, `bootc`)  
 > **Current state:** Phases 1–5 implemented across 7 decoupled modules (27 Rust crates, 20 binaries). **All 6 Rust workspaces passed `cargo test --workspace` and `cargo build --release --workspace` on Fedora 45 (`rustc 1.100.0`, `libcosmic 1.0.0`, `iced 0.14.0`).** Full live Wayland desktop testing, cloud ISO packaging, and real GGUF/ONNX model pinning are the next milestones.
 
@@ -22,7 +23,7 @@ Ultima OS is an opinionated, privacy-first, modular Linux desktop distribution b
 
 ### Explicitly Excluded / Deferred Scope (Do Not Build in Core Phases 1–5)
 - Deep structural themes or compositor shaders (Windows XP/Aero chrome, macOS X menu bars, GLSL fire shaders).
-- Windows dual-boot partition shrinker, `.exe` hijacker, or native-swap migration tooling.
+- Windows dual-boot partition shrinker or native-swap migration tooling. (The `.exe` install handler moved to Phase 3 on 2026-12-20; see `docs/windows-apps.md`.)
 - WinBoat / Windows KVM virtualization (permanently dropped from core scope).
 - Visual Computer Use (PipeWire ScreenCast + `libei` pixel clicking).
 - Android App Support / Waydroid / Android Translation Layer (`ATL`).
@@ -149,7 +150,7 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 
 ### Remaining steps (in order)
 2. **Phase 2 apps** — Ultima Clock (+ `ultima-alarmd`), Calendar (EDS), Files (xattr Inspector), Music, Player, Photos, Store, Backup & Recovery. Only helper crates exist today.
-3. **Phase 3 gaps** — secpakd storage-scope presets (Music / Media / custom) + 1-click `--persist` reset; perm-guard WirePlumber ACL wiring; explicit per-app Background Access toggles in freezer + Settings permission matrix.
+3. **Phase 3 gaps** — secpakd storage-scope presets (Music / Media / custom) + 1-click `--persist` reset; perm-guard WirePlumber ACL wiring; explicit per-app Background Access toggles in freezer + Settings permission matrix. Plus Windows apps: per-app sandbox, uninstall service, `.exe` handler and the signed recipe catalog (W1–W8 in `docs/windows-apps.md`).
 4. **Phase 5 gaps** — two-way cloud folder sync (rclone), KDE Connect / scrcpy, malcontent parental controls, Remote Help (RemoteDesktop portal + libei), Accessibility push-to-talk dictation & live captions.
 5. **Apps/surfaces only in the UI mockups** (see `docs/ui-mockups.md`): Ultima Contacts (faces), Remote Help, Sync & Devices, Family & Parental Controls, Bottles & Gaming, Accessibility & Voice, Clipboard History panel applet, Live Captions overlay, Task View workspace strip. Unified Settings category names must be aligned with mockups 370/390/391.
 
