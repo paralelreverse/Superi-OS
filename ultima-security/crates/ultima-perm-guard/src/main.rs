@@ -13,14 +13,21 @@ use ultima_perm_guard::enforcer::{
     probe_live_app_scopes, set_portal_device_permission, user_app_slice_dir,
 };
 use ultima_perm_guard::mic_cam::{
-    evaluate_capture_permission, reconcile_toplevel_with_systemd_scopes, CaptureEnforcement,
+    evaluate_with_focus_availability, reconcile_toplevel_with_systemd_scopes, CaptureEnforcement,
     ToplevelAppState,
 };
 use ultima_perm_guard::network_kill::{render_nft_kill_script, BlockedCgroupScope};
 use ultima_security_core::policy::MicCamState;
+use ultima_security_core::sys::current_uid;
+use ultima_security_core::validate::{
+    is_safe_cgroup_rel_path, is_valid_flatpak_app_id, is_valid_policy_app_id,
+};
 use zbus::{interface, ConnectionBuilder};
 
 struct PermGuardState {
+    /// Set once a compositor bridge has called `NotifyFocusChanged`. Until then only
+    /// `deny` mic policies are enforced (see `evaluate_with_focus_availability`).
+    focus_tracking_online: bool,
     mic_policies: HashMap<String, MicCamState>,
     cam_policies: HashMap<String, MicCamState>,
     toplevels: Vec<ToplevelAppState>,
@@ -36,7 +43,11 @@ struct PermGuardService {
 #[interface(name = "org.ultima.PermGuard")]
 impl PermGuardService {
     fn notify_focus_changed(&self, app_id: &str, systemd_scope: &str, activated: bool) -> bool {
+        if !is_valid_policy_app_id(app_id) {
+            return false;
+        }
         let mut guard = self.state.lock().expect("perm guard lock");
+        guard.focus_tracking_online = true;
         let now = Instant::now();
         if let Some(tl) = guard.toplevels.iter_mut().find(|t| t.app_id == app_id) {
             tl.systemd_scope = systemd_scope.to_string();
@@ -56,6 +67,11 @@ impl PermGuardService {
     }
 
     async fn set_mic_policy(&self, app_id: &str, mode: &str) -> bool {
+        // An empty or malformed ID would match every capture stream's scope.
+        if !is_valid_policy_app_id(app_id) {
+            tracing::warn!(?app_id, "Rejected invalid app ID");
+            return false;
+        }
         let parsed = match mode {
             "deny" => MicCamState::Deny,
             "while_open" => MicCamState::WhileOpen,
@@ -76,6 +92,11 @@ impl PermGuardService {
     }
 
     async fn set_camera_policy(&self, app_id: &str, mode: &str) -> bool {
+        // An empty or malformed ID would match every capture stream's scope.
+        if !is_valid_policy_app_id(app_id) {
+            tracing::warn!(?app_id, "Rejected invalid app ID");
+            return false;
+        }
         let parsed = match mode {
             "deny" => MicCamState::Deny,
             "while_open" => MicCamState::WhileOpen,
@@ -92,7 +113,21 @@ impl PermGuardService {
         true
     }
 
-    fn set_network_enabled(&self, app_id: &str, cgroup_rel_path: &str, enabled: bool) -> String {
+    fn set_network_enabled(
+        &self,
+        app_id: &str,
+        cgroup_rel_path: &str,
+        enabled: bool,
+    ) -> zbus::fdo::Result<String> {
+        // Both values are written into an nft script that may be applied as root via pkexec.
+        if !is_valid_policy_app_id(app_id) {
+            return Err(zbus::fdo::Error::InvalidArgs(format!("invalid app ID: {app_id:?}")));
+        }
+        if !enabled && !is_safe_cgroup_rel_path(cgroup_rel_path) {
+            return Err(zbus::fdo::Error::InvalidArgs(format!(
+                "invalid cgroup path: {cgroup_rel_path:?}"
+            )));
+        }
         let (nft_script, runtime_dir) = {
             let mut guard = self.state.lock().expect("perm guard lock");
             if enabled {
@@ -113,11 +148,11 @@ impl PermGuardService {
 
         // Apply live nftables socket cgroupv2 kill switch + Flatpak override if app_id is a Flatpak
         let _ = apply_nft_ruleset_atomic(&runtime_dir, &nft_script);
-        if app_id.contains('.') && !app_id.starts_with("bottle:") {
+        if is_valid_flatpak_app_id(app_id) {
             let args = build_flatpak_network_override_args(app_id, enabled);
             let _ = Command::new("flatpak").args(args).status();
         }
-        nft_script
+        Ok(nft_script)
     }
 }
 
@@ -127,16 +162,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_env_filter("ultima_perm_guard=info")
         .init();
 
-    let uid = std::env::var("UID")
-        .ok()
-        .and_then(|s| s.parse::<u32>().ok())
-        .unwrap_or(1000);
+    let uid = current_uid().unwrap_or_else(|| {
+        tracing::warn!("Could not read UID from /proc/self/status; assuming 1000");
+        1000
+    });
     let runtime_dir = std::env::var("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from(format!("/run/user/{uid}")));
     let app_slice = user_app_slice_dir(uid);
 
     let state = Arc::new(Mutex::new(PermGuardState {
+        focus_tracking_online: false,
         mic_policies: HashMap::new(),
         cam_policies: HashMap::new(),
         toplevels: Vec::new(),
@@ -152,6 +188,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     tracing::info!("ultima-perm-guard listening on org.ultima.PermGuard (500ms cosmic-comp#2856 loop)");
+    tracing::info!(
+        "Focus tracking is offline until NotifyFocusChanged is called; only `deny` mic policies are enforced until then"
+    );
 
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
@@ -160,6 +199,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let now = Instant::now();
         let mut guard = state.lock().expect("perm guard lock");
         let reconciled = reconcile_toplevel_with_systemd_scopes(&guard.toplevels, &live_scopes);
+        let focus_online = guard.focus_tracking_online;
         let policies: Vec<(String, MicCamState)> = guard
             .mic_policies
             .iter()
@@ -168,7 +208,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         for (app_id, policy) in policies {
             let tl = reconciled.iter().find(|t| t.app_id == app_id);
-            let desired = evaluate_capture_permission(policy, false, tl, now);
+            let desired = evaluate_with_focus_availability(policy, focus_online, tl, now);
             let prev = guard.last_enforcement.get(&app_id).copied();
             if prev != Some(desired) {
                 enforce_wireplumber_capture(&app_id, desired == CaptureEnforcement::AllowCapture);

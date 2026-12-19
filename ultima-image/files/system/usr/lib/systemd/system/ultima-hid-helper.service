@@ -1,0 +1,31 @@
+[Unit]
+Description=Ultima OS QMK/VIA raw HID helper (polkit-gated, D-Bus activated)
+
+[Service]
+Type=dbus
+BusName=org.ultima.HidHelper
+ExecStart=/usr/bin/ultima-hid-helper
+# Runs as root only to open root-owned /dev/hidraw* nodes for polkit-authorized callers.
+# No capabilities, no network, and no device access beyond hidraw.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+DevicePolicy=closed
+DeviceAllow=char-hidraw rw
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

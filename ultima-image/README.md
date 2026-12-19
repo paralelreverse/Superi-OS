@@ -1,6 +1,6 @@
 # `ultima-image`
 
-Immutable OCI desktop image definitions for **Ultima OS**, built on **Fedora COSMIC Atomic 45 (`bootc`)** with **BlueBuild** and zero client-side `rpm-ostree` package layering.
+Immutable OCI desktop image definitions for **Ultima OS**, built on **Fedora COSMIC Atomic 45 (`bootc`)** from one multi-stage `Containerfile` (built by CI and by the ISO workflow) with zero client-side `rpm-ostree` package layering.
 
 ## Image Flavors
 

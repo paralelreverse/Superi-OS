@@ -39,7 +39,7 @@ All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented wit
     - Stage 1 (`rust-builder`, `registry.fedoraproject.org/fedora:45`): installs Rust/Cargo/Clang/Wayland/xkbcommon/dbus/sqlite/openssl headers, shares `CARGO_TARGET_DIR=/tmp/cargo-target`, disables dev/test debug symbols (`CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0`), strips release symbols (`CARGO_PROFILE_RELEASE_STRIP=symbols`), runs `cargo test --workspace` + `cargo build --release --workspace` for all 6 workspaces, copies all 20 `ultima-*` executables into `/out/usr/bin/`, and deletes `/tmp/cargo-target /root/.cargo /build/ultima-*` before committing the layer.
     - Stage 2 (`ultima-base`, `quay.io/fedora-ostree-desktops/cosmic-atomic:45`): copies binaries and `ultima-image/files/system/`, installs core Mesa/Vulkan/PipeWire/CUPS/SANE/Bottles/Podman/Bubblewrap/Flatpak/nftables/EDS/Firefox packages via `dnf5`, runs an optional `dnf5 install -y --skip-unavailable playerctl umu-launcher || true`, cleans dnf caches/tmp, compiles GLib schemas, sets executable bit on `90-ultima-freezer-thaw`, enables `cups.socket` & `podman.socket`, and runs `systemctl --global enable` for all 9 user daemons.
     - Targets: `ultima-atomic-main` (AMD/Intel open Mesa) and `ultima-atomic-nvidia` (adds `akmod-nvidia-open`, `xorg-x11-drv-nvidia-cuda`, `nvidia-vaapi-driver`, D3 PM modprobe/udev rules). Both end with `bootc container lint`.
-  - BlueBuild recipes: `ultima-image/recipes/{recipe-main.yml,recipe-nvidia.yml,common-modules.yml}`.
+  - BlueBuild recipes: removed 2026-12-20. The `Containerfile` is the only image definition, built by `build-ultima-image.yml` and `build-ultima-iso.yml`.
   - ISO config: `ultima-image/iso/config.toml` (`anaconda-iso`, interactive Fedora Anaconda installer).
 - **COSMIC `.ron` defaults (`ultima-image/files/system/usr/share/cosmic/`):**
   - `com.system76.CosmicComp/v1/active_hint` (`false`), `CosmicTheme.Dark/v1/{active_hint,is_frosted}` (`0`, `true`), `CosmicTheme.Dark.Builder/v1/*` (`#D4A853` warm gold accent, dark charcoal glass, `0` border), `CosmicTheme.Mode/v1/is_dark`, `CosmicTk/v1/apply_theme_global`.
@@ -48,7 +48,7 @@ All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented wit
   - `com.system76.CosmicAppList/v1/favorites`.
 - **Assets, Policies & Units:**
   - `ultima-start-symbolic.svg`, `ultima-amber-canopy.svg`, Firefox enterprise policy (`etc/firefox/policies/policies.json`), Bluetooth DeviceID (`etc/bluetooth/main.conf` for `librepods-rs`), `tmpfiles.d/ultima-flatpak.conf`, `90-ultima-theme.gschema.override`, `models.sha256.json`, `global-overrides`.
-  - `70-ultima-via-hid.rules` & `org.ultima.hid-helper.policy` (strict VIA `0xFF60` interface `01` rule — **zero `0666` `/dev/hidraw*`**, closing `vial-qmk#979`).
+  - `org.ultima.hid-helper.policy` + `org.ultima.HidHelper` system D-Bus policy/activation + `ultima-hid-helper.service` (hardened, `DeviceAllow=char-hidraw`). **No udev rule grants any `/dev/hidraw*` access** (closing `vial-qmk#979`); raw HID is reached only through the polkit-gated helper.
   - `90-ultima-freezer-thaw` pre-sleep hook (mandatory cgroup thaw before suspend, closing `systemd#37590`).
   - 9 `.desktop` manifests (`7` `X-CosmicApplet=true` applets + `org.ultima.Assistant` + `org.ultima.Settings`).
   - System unit: `ultima-llama-server.service` (`DynamicUser=yes`, `ProtectSystem=strict`).
@@ -93,7 +93,7 @@ All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented wit
 ### Module 7: `ultima-settings/` (4 Crates — Unified Settings & Declarative Extensions)
 - `ultima-settings-ext-protocol`: Declarative `org.ultima.SettingsExtension` D-Bus UI schema (`Toggle`, `Slider`, `Dropdown`, `ActionButton`, `StatusBanner`, `KeymapPreview`).
 - `ultima-settings-app` (`org.ultima.Settings`): Persistent non-jumping `210px` left sidebar with all 15 categories, horizontal switchboards, live Linux/D-Bus status actions, persisted `Clear Wall` Start Menu & `Tier 2` search flags, and dynamic `EXTENSIONS` discovery/dispatch.
-- `ultima-hid-helper`: Polkit-gated D-Bus helper enforcing strict VIA `0xFF60` interface `01` filtering.
+- `ultima-hid-helper`: root system service. `OpenViaDevice` returns an fd for one `/dev/hidrawN` only after a runtime polkit check of the caller (`org.ultima.hid-helper.configure-via`) and a sysfs check that the node is USB interface `01` whose report descriptor names **only** usage page `0xFF60` (keyboard/mouse/composite interfaces rejected). `ListViaHidrawDevices` lists matching nodes without granting access.
 - `ultima-ext-tier-a` (`org.ultima.SettingsExtension.TierA`): Reference out-of-process Tier A extensions (`Printers`, `QmkVia`, `BluetoothAudio`, `VrPeripherals`).
 
 ### Tooling, CI & Preview
@@ -102,7 +102,7 @@ All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented wit
 - `build-iso-windows.bat` / `build-iso-windows.ps1`: Windows WSL2 wrapper with automatic sparse VHDX enablement and `fstrim /`.
 - `.github/workflows/`:
   - `rust-workspace-ci.yml`: Per-workspace `cargo check --workspace && cargo test --workspace` matrix.
-  - `build-ultima-image.yml`: Daily + push BlueBuild OCI build/sign to `ghcr.io` (`ultima-atomic-main`, `ultima-atomic-nvidia`).
+  - `build-ultima-image.yml`: builds `ultima-image/Containerfile`. PRs: build only. `main`, daily and manual runs: push to `ghcr.io` and cosign-sign, only when the `SIGNING_SECRET` secret is set. `ultima-atomic-nvidia` is not built yet.
   - `build-ultima-iso.yml`: Manual `workflow_dispatch` 3-gate ISO builder uploading `ultima-os-45-<flavor>-x86_64.iso` + `.sha256` artifact (0 GB local disk usage).
 - `preview/ultima-desktop-preview.html`: Interactive browser preview of the desktop layout.
 
@@ -124,13 +124,39 @@ All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented wit
    - Implement `fn style(&self) -> Option<cosmic::iced::theme::Style> { Some(cosmic::applet::style()) }` on all panel applets.
 2. **Fedora 45 packages:**
    - `quay.io/fedora-ostree-desktops/cosmic-atomic:45` is live and verified.
-   - `umu-launcher` is **not** in default Fedora 45 repositories — keep it (and `playerctl`) in a `--skip-unavailable` `dnf5` step (`skip-unavailable: true` in `common-modules.yml`).
+   - `umu-launcher` is **not** in default Fedora 45 repositories — keep it (and `playerctl`) in a `--skip-unavailable` `dnf5` step.
 3. **Podman / WSL2 disk & layer commits:**
    - Never leave Rust `target/` directories inside a container layer; Podman's `storage-untar` stalls for 45+ minutes committing 16+ GB of `.o`/`.rlib` artifacts. Always use `CARGO_TARGET_DIR=/tmp/cargo-target`, `DEBUG=0`, `STRIP=symbols`, and `rm -rf /tmp/cargo-target /root/.cargo /build/ultima-*` in the same `RUN` step.
    - Building full `bootc` ISOs on Windows WSL2 consumes ~30–40 GB in non-sparse `ext4.vhdx`. Prefer **GitHub Actions** (`build-ultima-iso.yml`) or testing on a **non-atomic Fedora COSMIC Spin** first.
 4. **Line endings:** `.gitattributes` enforces pure LF on all shell scripts, `Containerfile`, `.ron`, `.service`, `.rules`, `.policy`, `.yml`, `.rs`, and `.md` files.
 
 ---
+
+## 3b. Master Plan Gap Tracker (step-by-step completion of the full build plan)
+
+Compared against the full Master Build Plan, Phases 1–5 as first delivered left gaps. They are being closed in order.
+Code added after 2026-12-19 was written in a session **without a Rust toolchain** (Android ARM64 PRoot), so it is **not compiled or tested yet**; CI (`rust-workspace-ci.yml`) or the `Containerfile` gate must confirm it.
+
+### Step 1 — Phase 1 gaps ✅ done (2026-12-19) — Rust verified by CI (`cargo check` + `cargo test`, all 6 workspaces green on branch `phase1-welcome-safety-nets`); image not built yet (see Known blockers)
+- **greenboot**: `greenboot` + `greenboot-default-health-checks` packages; units enabled if present (covers both bash greenboot and greenboot-rs unit names). Required check `etc/greenboot/check/required.d/50-ultima-core.sh` (COSMIC + core Ultima binaries, D-Bus, logind, writable `/var`) → 3 failed boots roll back. Wanted check reports cups/pcscd/hibernation.
+- **Clipboard persistence**: `COSMIC_DATA_CONTROL_ENABLED=1` (appended to `/etc/environment` + `environment.d`) and `ultima-clipboard-persist.service` (user unit, runs `wl-clip-persist` only if installed; package is `--skip-unavailable`). ⚠️ Verify live that cosmic-comp exposes data-control with this variable and that `wl-clip-persist` is packaged for Fedora 45.
+- **Suspend-then-Hibernate**: `ultima-hibernate-setup.service` → `/usr/libexec/ultima/ultima-hibernate-setup` creates a RAM-sized swapfile in `/var/swap` (btrfs `mkswapfile`, SELinux `swapfile_t`, fstab `pri=0` so zram stays primary) and only then writes a logind drop-in to `/etc/systemd/logind.conf.d/`. Skips cleanly (plain suspend) under Secure Boot lockdown, without a `disk` sleep state, or without RAM + 5 GiB free; writes a plain-language reason to `/var/lib/ultima/hibernate-status`. `sleep.conf.d` sets `HibernateDelaySec=2h`.
+- **Cross-toolkit theme sync**: `ultima-flatpak-theme-sync.service` installs `org.gtk.Gtk3theme.adw-gtk3{,-dark}` from Flathub on first online boot and sets the global Flatpak `GTK_THEME` override.
+- **Smart cards / eID**: `pcsc-lite`, `pcsc-lite-ccid`, `opensc`, `p11-kit`; `pcscd.socket` enabled; Firefox policy loads `p11-kit-proxy.so`.
+- **Recipe parity** (superseded 2026-12-20: the BlueBuild recipes were removed): `common-modules.yml` now enables the 9 Ultima user daemons (previously only the `Containerfile` did), plus all of the above; `Containerfile` now enables `ipp-usb.service` like the recipe.
+- **Ultima Welcome** (`ultima-shell/crates/ultima-welcome`, binary #21 `ultima-welcome`, `org.ultima.Welcome`): 4-step wizard — Desktop Layout (Ultima / Clear Wall / FruitOS-like, written as per-user `~/.config/cosmic` panel overrides; Ultima/Clear Wall remove them), Drivers & Hardware (GPU detection from `/sys/class/drm`, `pkexec bootc switch` to the `-nvidia` image of the same registry, Bottles "Windows Apps" bottle + `~/Games`), Cloud Accounts (choices saved to `settings.json` `cloud_providers` for the Phase 5 sync service), Safety Nets (`bootc-fetch-apply-updates.timer` toggle, rollback + hibernation status). Autostarts via `/etc/xdg/autostart` with `--first-run`, exits once `~/.config/ultima/welcome-done` exists. `UltimaUserSettings` gained `desktop_layout` + `cloud_providers` with `#[serde(default)]` (old files still load).
+- `scripts/build-iso.sh` Gate 2 now checks 21 binaries and the new Phase 1 files.
+
+### Remaining steps (in order)
+2. **Phase 2 apps** — Ultima Clock (+ `ultima-alarmd`), Calendar (EDS), Files (xattr Inspector), Music, Player, Photos, Store, Backup & Recovery. Only helper crates exist today.
+3. **Phase 3 gaps** — secpakd storage-scope presets (Music / Media / custom) + 1-click `--persist` reset; perm-guard WirePlumber ACL wiring; explicit per-app Background Access toggles in freezer + Settings permission matrix.
+4. **Phase 5 gaps** — two-way cloud folder sync (rclone), KDE Connect / scrcpy, malcontent parental controls, Remote Help (RemoteDesktop portal + libei), Accessibility push-to-talk dictation & live captions.
+5. **Apps/surfaces only in the UI mockups** (see `docs/ui-mockups.md`): Ultima Contacts (faces), Remote Help, Sync & Devices, Family & Parental Controls, Bottles & Gaming, Accessibility & Voice, Clipboard History panel applet, Live Captions overlay, Task View workspace strip. Unified Settings category names must be aligned with mockups 370/390/391.
+
+### Known blockers
+- Signed images: `build-ultima-image.yml` builds the `Containerfile` and pushes and signs only when the `SIGNING_SECRET` secret is set. The owner creates the key and commits `cosign.pub` to the repo root. Installed systems can only pull updates once the GHCR package (or the repo) is public. Signature enforcement on clients (`/etc/containers/policy.json`) is added once `cosign.pub` exists. `ultima-atomic-nvidia` needs prebuilt, signed NVIDIA kernel modules and RPM Fusion before it can build.
+- Rust CI only runs on PRs/pushes to `main`; for other branches use `gh workflow run rust-workspace-ci.yml --ref <branch>`.
+- UI mockups: Welcome layout cards still lack preview screenshots; the Bottles option is a toggler (checkbox API not yet used in the repo).
 
 ## 4. What Remains & Recommended Next Steps for Future Agents
 
@@ -143,7 +169,7 @@ All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented wit
    - Check `rust-workspace-ci.yml` on Ubuntu runners (`libcosmic` system deps + `cargo test` — note: add `libssl-dev` if `openssl-sys` is pulled on Ubuntu).
    - Trigger `build-ultima-iso.yml` (`workflow_dispatch`, `flavor: main`) in GitHub Actions to produce the first cloud-built `ultima-os-45-main-x86_64.iso` + `.sha256` with 0 GB local disk overhead.
    - Configure `SIGNING_SECRET` (cosign) for signed GHCR images in `build-ultima-image.yml`.
-   - Note: `blue-build` recipe (`common-modules.yml`) does not currently compile the 6 Rust workspaces inside BlueBuild itself (only `ultima-image/Containerfile` does) — align `build-ultima-image.yml` to either build via `Containerfile` or add a BlueBuild stage/artifact copy so GHCR images always include the 20 compiled `ultima-*` binaries.
+   - Done 2026-12-20: `build-ultima-image.yml` builds via the `Containerfile`, and the BlueBuild recipes were removed.
 3. **Real AI Model Integration & 8 GB RAM Benchmark:**
    - Populate real pinned model URLs and SHA256 hashes in `ultima-image/files/system/usr/share/ultima/ai/models.sha256.json`.
    - Verify `ultima-llama-server.service` (`llama.cpp >= 1.1.0`), `ultima-ai-dispatch` (`-ngl 0` on non-Xe `i915`), `ultima-ai-rankerd`, and `ultima-enrichd` idle queue memory footprint stay comfortably within an 8 GB RAM VM.

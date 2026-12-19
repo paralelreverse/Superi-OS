@@ -1,7 +1,8 @@
 //! Flatpak manifest parser & per-app override generator closing `flatpak#4654` & `#4151`.
 
 use std::collections::BTreeSet;
-use ultima_security_core::policy::{AppPermissionPolicy, StoragePreset};
+use ultima_security_core::policy::{AppPermissionPolicy, MicCamState, StoragePreset};
+use ultima_security_core::validate::is_safe_flatpak_fs_entry;
 
 /// Baseline sensitive paths always stripped in per-app overrides unless FullHome is explicitly granted.
 const BASELINE_STRIPPED_FS: &[&str] = &[
@@ -14,8 +15,14 @@ const BASELINE_STRIPPED_FS: &[&str] = &[
     "~/.aws",
 ];
 
-/// Extract all `filesystems=` entries from `flatpak info --show-metadata` INI text.
-pub fn parse_manifest_filesystems(metadata_ini: &str) -> Vec<String> {
+/// First line of every override file written by `ultima-secpakd`. Files that do not start
+/// with it belong to the user (or another tool) and are never overwritten silently.
+pub const MANAGED_HEADER: &str = "# Managed by ultima-secpakd";
+
+/// Extract all entries of a `[Context]` list key (`filesystems`, `sockets`, `devices`, ...)
+/// from `flatpak info --show-metadata` INI text.
+pub fn parse_context_list(metadata_ini: &str, key: &str) -> Vec<String> {
+    let prefix = format!("{key}=");
     let mut in_context = false;
     let mut entries = Vec::new();
     for raw in metadata_ini.lines() {
@@ -25,7 +32,7 @@ pub fn parse_manifest_filesystems(metadata_ini: &str) -> Vec<String> {
             continue;
         }
         if in_context {
-            if let Some(rest) = line.strip_prefix("filesystems=") {
+            if let Some(rest) = line.strip_prefix(prefix.as_str()) {
                 for item in rest.split(';').map(str::trim).filter(|s| !s.is_empty()) {
                     entries.push(item.to_string());
                 }
@@ -33,6 +40,11 @@ pub fn parse_manifest_filesystems(metadata_ini: &str) -> Vec<String> {
         }
     }
     entries
+}
+
+/// Extract all `filesystems=` entries from `flatpak info --show-metadata` INI text.
+pub fn parse_manifest_filesystems(metadata_ini: &str) -> Vec<String> {
+    parse_context_list(metadata_ini, "filesystems")
 }
 
 /// Strip `:ro` / `:rw` / `:create` mode suffix to obtain the raw path token for negation.
@@ -87,7 +99,13 @@ pub fn generate_per_app_override(
             preset_grants.push("xdg-pictures:ro".into());
             preset_grants.push("xdg-videos:ro".into());
         }
-        StoragePreset::CustomFolder(path) => preset_grants.push(path.clone()),
+        StoragePreset::CustomFolder(path) => {
+            // Dropped (not escaped) if unsafe: a `;` or newline here would inject extra
+            // filesystem grants or whole new INI keys into the override.
+            if is_safe_flatpak_fs_entry(path) {
+                preset_grants.push(path.clone());
+            }
+        }
         StoragePreset::FullHome => preset_grants.push("home".into()),
     }
 
@@ -99,14 +117,23 @@ pub fn generate_per_app_override(
     ordered_fs.extend(preset_grants);
 
     let mut out = String::new();
-    out.push_str("# Managed by ultima-secpakd (per-app override closing flatpak#4654 & #4151)\n");
+    out.push_str(MANAGED_HEADER);
+    out.push_str(" (per-app override closing flatpak#4654 & #4151)\n");
     out.push_str("[Context]\n");
     if !policy.network_enabled {
         out.push_str("shared=!network;\n");
     }
-    // Flatpak 1.17+ conditional hardening flags
-    out.push_str("sockets=!x11;wayland;\n");
-    out.push_str("devices=!all;\n");
+    // Only drop X11 when the app also speaks Wayland; X11-only apps would lose their display.
+    let sockets = parse_context_list(metadata_ini, "sockets");
+    if sockets.iter().any(|s| s == "x11") && sockets.iter().any(|s| s == "wayland") {
+        out.push_str("sockets=!x11;\n");
+    }
+    // `devices=all` covers cameras, but also the GPU: keep `dri` so apps stay hardware
+    // accelerated. Leave `all` alone when the user has allowed the camera.
+    let devices = parse_context_list(metadata_ini, "devices");
+    if devices.iter().any(|d| d == "all") && policy.camera_policy == MicCamState::Deny {
+        out.push_str("devices=!all;dri;\n");
+    }
     out.push_str(&format!("filesystems={};\n", ordered_fs.join(";")));
 
     if policy.persist_compat_reset {
@@ -145,5 +172,39 @@ filesystems=home;~/.ssh:ro;~/.config/chromium:rw;xdg-documents:rw;
         assert!(ov.contains("shared=!network;"));
         assert!(ov.contains("persistent=.;"));
         assert!(ov.contains("xdg-config/gtk-3.0:ro"));
+    }
+
+    #[test]
+    fn keeps_x11_only_apps_working_and_keeps_gpu_access() {
+        let pol = AppPermissionPolicy::default_hardened("org.example.Legacy", AppRuntimeKind::Flatpak);
+
+        let x11_only = "[Context]\nsockets=x11;pulseaudio;\ndevices=dri;\n";
+        let ov = generate_per_app_override(x11_only, &pol);
+        assert!(ov.starts_with(MANAGED_HEADER));
+        assert!(!ov.contains("sockets="), "X11-only app must keep its X11 socket");
+        assert!(!ov.contains("devices="), "dri-only app needs no device override");
+
+        let both = "[Context]\nsockets=x11;wayland;\ndevices=all;\n";
+        let ov = generate_per_app_override(both, &pol);
+        assert!(ov.contains("sockets=!x11;\n"));
+        assert!(ov.contains("devices=!all;dri;\n"), "GPU access must survive dropping devices=all");
+
+        let mut cam_allowed = pol.clone();
+        cam_allowed.camera_policy = ultima_security_core::policy::MicCamState::WhileOpen;
+        let ov = generate_per_app_override(both, &cam_allowed);
+        assert!(!ov.contains("devices="), "camera-allowed apps keep devices=all");
+    }
+
+    #[test]
+    fn drops_custom_folder_that_would_inject_override_keys() {
+        let mut pol = AppPermissionPolicy::default_hardened("org.example.App", AppRuntimeKind::Flatpak);
+        pol.storage_preset = StoragePreset::CustomFolder("~/Games\n[Environment]\nLD_PRELOAD=/tmp/x.so".into());
+        let ov = generate_per_app_override("", &pol);
+        assert!(!ov.contains("[Environment]"));
+        assert!(!ov.contains("LD_PRELOAD"));
+
+        pol.storage_preset = StoragePreset::CustomFolder("~/Games".into());
+        let ov = generate_per_app_override("", &pol);
+        assert!(ov.contains(";~/Games;"));
     }
 }
