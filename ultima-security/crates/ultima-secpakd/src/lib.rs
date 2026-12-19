@@ -3,5 +3,6 @@
 //! that negate every broad or sensitive subpath declared in an app's manifest.
 
 pub mod auditor;
+pub mod overrides;
 pub mod store;
 pub mod watcher;
