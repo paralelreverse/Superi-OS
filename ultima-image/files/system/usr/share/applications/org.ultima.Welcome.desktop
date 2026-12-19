@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ultima Welcome
+Comment=Set up your desktop layout, drivers, cloud accounts and safety nets
+Exec=ultima-welcome
+Icon=ultima-start-symbolic
+Terminal=false
+Categories=Settings;System;
+Keywords=setup;onboarding;first run;layout;drivers;

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ultima Welcome
+Comment=First-run setup (exits immediately once completed)
+Exec=ultima-welcome --first-run
+Icon=ultima-start-symbolic
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-Phase=Applications
