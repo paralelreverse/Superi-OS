@@ -1,0 +1,822 @@
+//! The Ultima Photos window (mockup 376): a 210px sidebar with Timeline, Favorites,
+//! People & Faces, Places, Albums and Object Tags, and a chronological, location-grouped grid.
+
+use crate::automation::{self, ActiveAppContext, AutomationResult, Reply, Request};
+use crate::thumbs;
+use cosmic::app::{Core, Task};
+use cosmic::iced::widget::container as iced_container;
+use cosmic::iced::{Alignment, Background, Border, Color, ContentFit, Length, Subscription};
+use cosmic::widget::{
+    button, container, divider, flex_row, image, scrollable, search_input, text, tooltip, Column,
+    Row, Space,
+};
+use cosmic::Element;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use ultima_photos_core::exif_info::DateSource;
+use ultima_photos_core::favorites::FavoritesStore;
+use ultima_photos_core::import::{import_destination, import_folder};
+use ultima_photos_core::scan::{default_roots, scan_library};
+use ultima_photos_core::thumbnails::file_uri;
+use ultima_photos_core::{group_photos, Granularity, Library, Photo, View};
+
+pub const APP_ID: &str = "org.ultima.Photos";
+pub const SIDEBAR_WIDTH: f32 = 210.0;
+/// Ultima's accent, `#D4A853`.
+pub const GOLD: Color = Color {
+    r: 0xD4 as f32 / 255.0,
+    g: 0xA8 as f32 / 255.0,
+    b: 0x53 as f32 / 255.0,
+    a: 1.0,
+};
+const TILE: f32 = 156.0;
+/// Photos rendered before "Show more", so huge libraries stay responsive.
+const PAGE: usize = 600;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Section {
+    People,
+    Places,
+    Albums,
+    Objects,
+}
+
+#[derive(Debug, Clone)]
+pub enum Message {
+    Select(View),
+    Search(String),
+    ClearSearch,
+    SetGranularity(Granularity),
+    ToggleSection(Section),
+    LibraryLoaded(Library),
+    Rescan,
+    ThumbnailsReady(Vec<(PathBuf, Option<PathBuf>)>, Vec<PathBuf>),
+    ClickPhoto(PathBuf),
+    ToggleFavorite,
+    OpenSelected,
+    ShowInFolder,
+    ShowMore,
+    Import,
+    ImportFinished(Result<String, String>),
+    Automation(Request, Reply),
+}
+
+pub struct PhotosApp {
+    core: Core,
+    library: Library,
+    loading: bool,
+    view: View,
+    query: String,
+    granularity: Granularity,
+    expanded: HashSet<Section>,
+    /// Thumbnail per photo; `None` once tried and failed (placeholder tile).
+    thumbs: HashMap<PathBuf, Option<image::Handle>>,
+    selected: Option<PathBuf>,
+    favorites: FavoritesStore,
+    limit: usize,
+    status: Option<String>,
+}
+
+fn scan_task() -> Task<Message> {
+    Task::perform(
+        async {
+            tokio::task::spawn_blocking(|| scan_library(&default_roots()))
+                .await
+                .unwrap_or_default()
+        },
+        |lib| cosmic::Action::App(Message::LibraryLoaded(lib)),
+    )
+}
+
+fn thumb_task(mut pending: Vec<PathBuf>) -> Task<Message> {
+    if pending.is_empty() {
+        return Task::none();
+    }
+    let rest = pending.split_off(pending.len().min(thumbs::BATCH));
+    Task::perform(thumbs::resolve_batch(pending), move |done| {
+        cosmic::Action::App(Message::ThumbnailsReady(done, rest.clone()))
+    })
+}
+
+fn open_with_default_app(path: &Path) -> std::io::Result<()> {
+    std::process::Command::new("xdg-open").arg(path).spawn().map(|_| ())
+}
+
+impl PhotosApp {
+    fn visible(&self) -> Vec<&Photo> {
+        self.library.filter(&self.view, &self.query)
+    }
+
+    /// Thumbnails still to resolve, in grid order.
+    fn pending_thumbs(&self) -> Vec<PathBuf> {
+        self.visible()
+            .into_iter()
+            .take(self.limit)
+            .filter(|p| !self.thumbs.contains_key(&p.path))
+            .map(|p| p.path.clone())
+            .collect()
+    }
+
+    fn select_view(&mut self, view: View) -> Task<Message> {
+        match &view {
+            View::People | View::Person(_) => {
+                self.expanded.insert(Section::People);
+            }
+            View::Places | View::Place(_) => {
+                self.expanded.insert(Section::Places);
+            }
+            _ => {}
+        }
+        self.view = view;
+        self.limit = PAGE;
+        thumb_task(self.pending_thumbs())
+    }
+
+    fn set_favorite(&mut self, path: &Path, favorite: bool) -> Result<(), String> {
+        if self.library.find(path).is_none() {
+            return Err(format!("{} is not in the library", path.display()));
+        }
+        self.favorites
+            .set(path, favorite)
+            .map_err(|e| format!("Could not save the favourite: {e}"))?;
+        self.library.set_favorite(path, favorite);
+        Ok(())
+    }
+
+    fn active_context(&self) -> ActiveAppContext {
+        let view_uri = format!(
+            "ultima-photos://view/{}",
+            serde_json::to_string(&self.view).unwrap_or_default()
+        );
+        ActiveAppContext {
+            app_id: APP_ID.into(),
+            active_uri: Some(
+                self.selected
+                    .as_deref()
+                    .map(file_uri)
+                    .unwrap_or(view_uri),
+            ),
+            selection: self
+                .selected
+                .iter()
+                .map(|p| p.to_string_lossy().to_string())
+                .collect(),
+        }
+    }
+
+    fn execute(&mut self, action_id: &str, params_json: &str) -> (AutomationResult, Task<Message>) {
+        let params = automation::parse_params(params_json);
+        let target = params
+            .path
+            .as_deref()
+            .map(PathBuf::from)
+            .or_else(|| self.selected.clone());
+        match action_id {
+            "show_view" => match serde_json::from_str::<View>(params_json) {
+                Ok(view) => {
+                    let title = view.title();
+                    let task = self.select_view(view);
+                    let count = self.visible().len();
+                    (AutomationResult::ok(format!("Showing {title} ({count} photos)"), None), task)
+                }
+                Err(e) => (AutomationResult::err(format!("Unknown view: {e}")), Task::none()),
+            },
+            "search" => {
+                self.query = params.query.unwrap_or_default();
+                self.limit = PAGE;
+                let hits: Vec<String> = self
+                    .visible()
+                    .iter()
+                    .take(200)
+                    .map(|p| p.path.to_string_lossy().to_string())
+                    .collect();
+                let total = self.visible().len();
+                (
+                    AutomationResult::ok(
+                        format!("{total} photos match"),
+                        Some(serde_json::json!({ "total": total, "paths": hits })),
+                    ),
+                    thumb_task(self.pending_thumbs()),
+                )
+            }
+            "set_grouping" => match params.granularity.as_deref().and_then(Granularity::parse) {
+                Some(g) => {
+                    self.granularity = g;
+                    (AutomationResult::ok(format!("Grouping by {}", g.label()), None), Task::none())
+                }
+                None => (AutomationResult::err("granularity must be years, months or days"), Task::none()),
+            },
+            "list_tags" => (
+                AutomationResult::ok(
+                    "Library counts",
+                    Some(serde_json::json!({
+                        "photos": self.library.len(),
+                        "favorites": self.library.favorites_count(),
+                        "indexed": self.library.indexed_count(),
+                        "objects": self.library.object_counts(),
+                        "people": self.library.people_counts(),
+                        "places": self.library.place_counts(),
+                        "albums": self.library.albums(),
+                    })),
+                ),
+                Task::none(),
+            ),
+            "select_photo" => match target {
+                Some(p) if self.library.find(&p).is_some() => {
+                    self.selected = Some(p.clone());
+                    (AutomationResult::ok(format!("Selected {}", p.display()), None), Task::none())
+                }
+                _ => (AutomationResult::err("No such photo in the library"), Task::none()),
+            },
+            "open_photo" => match target {
+                Some(p) if self.library.find(&p).is_some() => match open_with_default_app(&p) {
+                    Ok(()) => (AutomationResult::ok(format!("Opened {}", p.display()), None), Task::none()),
+                    Err(e) => (AutomationResult::err(format!("Could not open: {e}")), Task::none()),
+                },
+                _ => (AutomationResult::err("No photo given or selected"), Task::none()),
+            },
+            "set_favorite" => match target {
+                Some(p) => {
+                    let favorite = params.favorite.unwrap_or(true);
+                    match self.set_favorite(&p, favorite) {
+                        Ok(()) => (
+                            AutomationResult::ok(
+                                format!("{} {}", if favorite { "Marked" } else { "Unmarked" }, p.display()),
+                                None,
+                            ),
+                            Task::none(),
+                        ),
+                        Err(e) => (AutomationResult::err(e), Task::none()),
+                    }
+                }
+                None => (AutomationResult::err("No photo given or selected"), Task::none()),
+            },
+            "rescan" => {
+                self.loading = true;
+                (AutomationResult::ok("Rescanning the photo folders", None), scan_task())
+            }
+            other => (AutomationResult::err(format!("Unknown action {other}")), Task::none()),
+        }
+    }
+
+    // ---- view helpers ----
+
+    fn gold_bar(active: bool) -> Element<'static, Message> {
+        let bar = container(Space::new().width(Length::Fixed(3.0)).height(Length::Fixed(18.0)));
+        if active {
+            bar.class(cosmic::theme::Container::custom(|_| iced_container::Style {
+                background: Some(Background::Color(GOLD)),
+                border: Border {
+                    radius: 2.0.into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }))
+            .into()
+        } else {
+            bar.into()
+        }
+    }
+
+    fn nav_item<'a>(
+        label: String,
+        count: Option<usize>,
+        depth: usize,
+        active: bool,
+        on_press: Message,
+    ) -> Element<'a, Message> {
+        let mut label_text = text::body(label).width(Length::Fill);
+        if active {
+            label_text = label_text.class(cosmic::theme::Text::Color(GOLD));
+        }
+        let mut content = Row::new()
+            .spacing(6)
+            .align_y(Alignment::Center)
+            .push(Space::new().width(Length::Fixed(12.0 * depth as f32)))
+            .push(label_text);
+        if let Some(n) = count {
+            content = content.push(text::caption(format!("({n})")));
+        }
+        Row::new()
+            .spacing(4)
+            .align_y(Alignment::Center)
+            .push(Self::gold_bar(active))
+            .push(
+                button::custom(content)
+                    .class(cosmic::theme::Button::Text)
+                    .selected(active)
+                    .padding([4, 8])
+                    .width(Length::Fill)
+                    .on_press(on_press),
+            )
+            .into()
+    }
+
+    fn section_header<'a>(
+        label: &str,
+        count: Option<usize>,
+        section: Section,
+        expanded: bool,
+        active: bool,
+        view: View,
+    ) -> Element<'a, Message> {
+        let arrow = if expanded { "▾" } else { "▸" };
+        Row::new()
+            .align_y(Alignment::Center)
+            .push(Self::nav_item(label.to_string(), count, 0, active, Message::Select(view)))
+            .push(
+                button::custom(text::body(arrow))
+                    .class(cosmic::theme::Button::Text)
+                    .padding([4, 6])
+                    .on_press(Message::ToggleSection(section)),
+            )
+            .into()
+    }
+
+    fn sidebar(&self) -> Element<'_, Message> {
+        let lib = &self.library;
+        let mut items = Column::new().spacing(2).width(Length::Fill);
+
+        items = items
+            .push(
+                search_input("Search people, places, tags…", &self.query)
+                    .on_input(Message::Search)
+                    .on_clear(Message::ClearSearch),
+            )
+            .push(Space::new().height(Length::Fixed(8.0)));
+
+        items = items
+            .push(Self::nav_item(
+                "Timeline".into(),
+                Some(lib.len()),
+                0,
+                self.view == View::Timeline,
+                Message::Select(View::Timeline),
+            ))
+            .push(Self::nav_item(
+                "Favorites".into(),
+                Some(lib.favorites_count()),
+                0,
+                self.view == View::Favorites,
+                Message::Select(View::Favorites),
+            ));
+
+        // People & Faces
+        let people = lib.people_counts();
+        let people_open = self.expanded.contains(&Section::People);
+        items = items.push(Self::section_header(
+            "People & Faces",
+            Some(people.len()),
+            Section::People,
+            people_open,
+            self.view == View::People,
+            View::People,
+        ));
+        if people_open {
+            for c in people {
+                let v = View::Person(c.label.clone());
+                let active = self.view == v;
+                items = items.push(Self::nav_item(c.label, Some(c.count), 1, active, Message::Select(v)));
+            }
+        }
+
+        // Places (Map)
+        let places = lib.place_counts();
+        let places_open = self.expanded.contains(&Section::Places);
+        items = items.push(Self::section_header(
+            "Places (Map)",
+            Some(places.len()),
+            Section::Places,
+            places_open,
+            self.view == View::Places,
+            View::Places,
+        ));
+        if places_open {
+            for c in places {
+                let v = View::Place(c.label.clone());
+                let active = self.view == v;
+                items = items.push(Self::nav_item(c.label, Some(c.count), 1, active, Message::Select(v)));
+            }
+        }
+
+        // Albums: the folder tree (plain folders until the indexer offers real albums).
+        let albums_open = self.expanded.contains(&Section::Albums);
+        let albums = lib.albums();
+        items = items.push(Self::section_header(
+            "Albums",
+            Some(albums.iter().filter(|a| a.depth == 0).count()),
+            Section::Albums,
+            albums_open,
+            self.view == View::Albums,
+            View::Albums,
+        ));
+        if albums_open {
+            for a in albums {
+                let v = View::Album(a.path.clone());
+                let active = self.view == v;
+                items = items.push(Self::nav_item(a.name, Some(a.count), 1 + a.depth, active, Message::Select(v)));
+            }
+        }
+
+        // Object Tags (YOLO)
+        let objects = lib.object_counts();
+        let objects_open = self.expanded.contains(&Section::Objects);
+        items = items
+            .push(Space::new().height(Length::Fixed(6.0)))
+            .push(
+                Row::new()
+                    .align_y(Alignment::Center)
+                    .push(Space::new().width(Length::Fixed(15.0)))
+                    .push(text::caption("OBJECT TAGS").width(Length::Fill))
+                    .push(
+                        button::custom(text::body(if objects_open { "▾" } else { "▸" }))
+                            .class(cosmic::theme::Button::Text)
+                            .padding([4, 6])
+                            .on_press(Message::ToggleSection(Section::Objects)),
+                    ),
+            );
+        if objects_open {
+            if objects.is_empty() {
+                items = items.push(
+                    Row::new()
+                        .push(Space::new().width(Length::Fixed(15.0)))
+                        .push(text::caption("Appear after Ultima Search indexes your photos")),
+                );
+            }
+            for c in objects {
+                let v = View::Object(c.label.clone());
+                let active = self.view == v;
+                items = items.push(Self::nav_item(c.label, Some(c.count), 1, active, Message::Select(v)));
+            }
+        }
+
+        container(scrollable(items).height(Length::Fill))
+            .padding([12, 8])
+            .width(Length::Fixed(SIDEBAR_WIDTH))
+            .height(Length::Fill)
+            .into()
+    }
+
+    fn header(&self, count: usize) -> Element<'_, Message> {
+        let mut row = Row::new()
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .push(
+                Column::new()
+                    .push(text::title3(self.view.title()))
+                    .push(text::caption(format!("{count} photos"))),
+            )
+            .push(Space::new().width(Length::Fill));
+
+        if let Some(sel) = &self.selected {
+            let fav = self
+                .library
+                .find(sel)
+                .map(|p| p.meta.favorite)
+                .unwrap_or(false);
+            row = row
+                .push(
+                    button::standard(if fav { "★ Favorite" } else { "☆ Favorite" })
+                        .on_press(Message::ToggleFavorite),
+                )
+                .push(button::standard("Open").on_press(Message::OpenSelected))
+                .push(button::standard("Show in Folder").on_press(Message::ShowInFolder))
+                .push(Space::new().width(Length::Fixed(12.0)));
+        }
+
+        for g in Granularity::ALL {
+            let label = if g == self.granularity {
+                format!("{} ✓", g.label())
+            } else {
+                g.label().to_string()
+            };
+            let b = if g == self.granularity {
+                button::suggested(label)
+            } else {
+                button::standard(label)
+            };
+            row = row.push(b.on_press(Message::SetGranularity(g)));
+        }
+        row.push(button::suggested("Import Photos").on_press(Message::Import))
+            .into()
+    }
+
+    fn tile<'a>(&'a self, photo: &'a Photo) -> Element<'a, Message> {
+        let selected = self.selected.as_deref() == Some(photo.path.as_path());
+        let content: Element<'a, Message> = match self.thumbs.get(&photo.path) {
+            Some(Some(handle)) => image(handle.clone())
+                .width(Length::Fixed(TILE))
+                .height(Length::Fixed(TILE))
+                .content_fit(ContentFit::Cover)
+                .into(),
+            _ => container(text::caption(photo.file_name.clone()))
+                .width(Length::Fixed(TILE))
+                .height(Length::Fixed(TILE))
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center)
+                .class(cosmic::theme::Container::Card)
+                .into(),
+        };
+        let tile = button::custom(content)
+            .class(cosmic::theme::Button::Image)
+            .selected(selected)
+            .padding(0)
+            .on_press(Message::ClickPhoto(photo.path.clone()));
+        tooltip(tile, Self::tooltip_body(photo), tooltip::Position::Bottom).into()
+    }
+
+    /// Hover card: tags, people, location, camera and date.
+    fn tooltip_body(photo: &Photo) -> Element<'static, Message> {
+        let mut col = Column::new().spacing(2).max_width(280);
+        col = col.push(text::body(photo.file_name.clone()));
+        let date = match photo.date_source {
+            DateSource::Exif => photo.taken.format("%-d %B %Y, %H:%M").to_string(),
+            DateSource::FileName => format!("{} (from file name)", photo.taken.format("%-d %B %Y, %H:%M")),
+            DateSource::Modified => format!("{} (file date)", photo.taken.format("%-d %B %Y")),
+        };
+        col = col.push(text::caption(date));
+        if !photo.meta.people.is_empty() {
+            col = col.push(text::caption(format!("People: {}", photo.meta.people.join(", "))));
+        }
+        if let Some(loc) = &photo.meta.location {
+            col = col.push(text::caption(format!("Location: {loc}")));
+        } else if let Some((lat, lon)) = photo.gps {
+            col = col.push(text::caption(format!("GPS: {lat:.4}, {lon:.4}")));
+        }
+        let mut tags: Vec<String> = photo.meta.objects.clone();
+        for t in &photo.meta.tags {
+            if !tags.iter().any(|x| x.eq_ignore_ascii_case(t)) {
+                tags.push(t.clone());
+            }
+        }
+        if !tags.is_empty() {
+            col = col.push(text::caption(format!("Tags: {}", tags.join(", "))));
+        }
+        if let Some(cam) = &photo.camera {
+            col = col.push(text::caption(format!("Camera: {cam}")));
+        }
+        if let Some(album) = &photo.album {
+            col = col.push(text::caption(format!("Folder: {album}")));
+        }
+        col.into()
+    }
+
+    fn grid(&self) -> Element<'_, Message> {
+        let visible = self.visible();
+        let total = visible.len();
+        let shown: Vec<&Photo> = visible.into_iter().take(self.limit).collect();
+
+        let mut page = Column::new().spacing(14).padding([0, 18, 18, 18]).width(Length::Fill);
+
+        if self.loading && self.library.is_empty() {
+            page = page.push(text::body("Scanning your photo folders…"));
+        } else if self.library.is_empty() {
+            let roots: Vec<String> = default_roots().iter().map(|r| r.display().to_string()).collect();
+            page = page.push(text::body(format!(
+                "No photos found in {}. Use Import Photos to copy some in.",
+                roots.join(", ")
+            )));
+        } else if shown.is_empty() {
+            page = page.push(text::body("No photos here."));
+        } else if self.library.indexed_count() == 0 {
+            page = page.push(text::caption(
+                "Faces, objects and places appear once Ultima Search has indexed your photos. \
+                 Until then, photos are grouped by EXIF date and folder.",
+            ));
+        }
+
+        for group in group_photos(&shown, self.granularity) {
+            let tiles: Vec<Element<'_, Message>> = group
+                .items
+                .iter()
+                .map(|&i| self.tile(shown[i]))
+                .collect();
+            page = page
+                .push(text::heading(group.title.clone()))
+                .push(flex_row(tiles).column_spacing(6).row_spacing(6));
+        }
+
+        if total > shown.len() {
+            page = page.push(
+                button::standard(format!("Show more ({} more)", total - shown.len()))
+                    .on_press(Message::ShowMore),
+            );
+        }
+
+        scrollable(page).height(Length::Fill).into()
+    }
+}
+
+impl cosmic::Application for PhotosApp {
+    type Executor = cosmic::executor::Default;
+    type Flags = ();
+    type Message = Message;
+    const APP_ID: &'static str = APP_ID;
+
+    fn core(&self) -> &Core {
+        &self.core
+    }
+
+    fn core_mut(&mut self) -> &mut Core {
+        &mut self.core
+    }
+
+    fn init(core: Core, _flags: Self::Flags) -> (Self, Task<Self::Message>) {
+        let mut expanded = HashSet::new();
+        expanded.insert(Section::Albums);
+        expanded.insert(Section::Objects);
+        let app = Self {
+            core,
+            library: Library::default(),
+            loading: true,
+            view: View::Timeline,
+            query: String::new(),
+            granularity: Granularity::Months,
+            expanded,
+            thumbs: HashMap::new(),
+            selected: None,
+            favorites: FavoritesStore::load_default(),
+            limit: PAGE,
+            status: None,
+        };
+        (app, scan_task())
+    }
+
+    fn subscription(&self) -> Subscription<Self::Message> {
+        automation::subscription()
+    }
+
+    fn view(&self) -> Element<'_, Self::Message> {
+        let count = self.visible().len();
+        let mut content = Column::new()
+            .spacing(10)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .push(container(self.header(count)).padding([12, 18, 0, 18]));
+        if let Some(status) = &self.status {
+            content = content.push(container(text::caption(status.clone())).padding([0, 18]));
+        }
+        content = content.push(self.grid());
+
+        Row::new()
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .push(self.sidebar())
+            .push(divider::vertical::default())
+            .push(content)
+            .into()
+    }
+
+    fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
+        match message {
+            Message::Select(view) => {
+                self.status = None;
+                self.select_view(view)
+            }
+            Message::Search(q) => {
+                self.query = q;
+                self.limit = PAGE;
+                thumb_task(self.pending_thumbs())
+            }
+            Message::ClearSearch => {
+                self.query.clear();
+                thumb_task(self.pending_thumbs())
+            }
+            Message::SetGranularity(g) => {
+                self.granularity = g;
+                Task::none()
+            }
+            Message::ToggleSection(s) => {
+                if !self.expanded.remove(&s) {
+                    self.expanded.insert(s);
+                }
+                Task::none()
+            }
+            Message::LibraryLoaded(lib) => {
+                self.loading = false;
+                self.library = lib;
+                if let Some(sel) = &self.selected {
+                    if self.library.find(sel).is_none() {
+                        self.selected = None;
+                    }
+                }
+                thumb_task(self.pending_thumbs())
+            }
+            Message::Rescan => {
+                self.loading = true;
+                scan_task()
+            }
+            Message::ThumbnailsReady(done, rest) => {
+                for (photo, thumb) in done {
+                    self.thumbs
+                        .insert(photo, thumb.map(image::Handle::from_path));
+                }
+                // Skip anything resolved meanwhile (a view change may have queued it too).
+                let rest: Vec<PathBuf> = rest
+                    .into_iter()
+                    .filter(|p| !self.thumbs.contains_key(p))
+                    .collect();
+                thumb_task(rest)
+            }
+            Message::ClickPhoto(path) => {
+                if self.selected.as_ref() == Some(&path) {
+                    if let Err(e) = open_with_default_app(&path) {
+                        self.status = Some(format!("Could not open the photo: {e}"));
+                    }
+                } else {
+                    self.selected = Some(path);
+                }
+                Task::none()
+            }
+            Message::ToggleFavorite => {
+                if let Some(path) = self.selected.clone() {
+                    let fav = self.library.find(&path).map(|p| p.meta.favorite).unwrap_or(false);
+                    if let Err(e) = self.set_favorite(&path, !fav) {
+                        self.status = Some(e);
+                    }
+                }
+                Task::none()
+            }
+            Message::OpenSelected => {
+                if let Some(path) = &self.selected {
+                    if let Err(e) = open_with_default_app(path) {
+                        self.status = Some(format!("Could not open the photo: {e}"));
+                    }
+                }
+                Task::none()
+            }
+            Message::ShowInFolder => {
+                if let Some(dir) = self.selected.as_deref().and_then(Path::parent) {
+                    if let Err(e) = open_with_default_app(dir) {
+                        self.status = Some(format!("Could not open the folder: {e}"));
+                    }
+                }
+                Task::none()
+            }
+            Message::ShowMore => {
+                self.limit += PAGE;
+                thumb_task(self.pending_thumbs())
+            }
+            Message::Import => {
+                let root = default_roots().into_iter().next();
+                Task::perform(
+                    async move {
+                        let Some(root) = root else {
+                            return Err("No Pictures folder".to_string());
+                        };
+                        let response = cosmic::dialog::file_chooser::open::Dialog::new()
+                            .title("Import Photos")
+                            .open_folder()
+                            .await
+                            .map_err(|e| format!("{e:?}"))?;
+                        let source = response
+                            .url()
+                            .to_file_path()
+                            .map_err(|_| "Choose a local folder".to_string())?;
+                        let dest = import_destination(&root, chrono::Local::now().date_naive());
+                        let report = tokio::task::spawn_blocking(move || import_folder(&source, &dest))
+                            .await
+                            .map_err(|e| e.to_string())?
+                            .map_err(|e| e.to_string())?;
+                        Ok(format!(
+                            "Imported {} photos into {} ({} already there, {} failed)",
+                            report.copied,
+                            report.destination.display(),
+                            report.skipped,
+                            report.failed
+                        ))
+                    },
+                    |r| cosmic::Action::App(Message::ImportFinished(r)),
+                )
+            }
+            Message::ImportFinished(result) => match result {
+                Ok(msg) => {
+                    self.status = Some(msg);
+                    self.loading = true;
+                    scan_task()
+                }
+                Err(e) => {
+                    // A cancelled dialog is not worth a message.
+                    if !e.to_lowercase().contains("cancel") {
+                        self.status = Some(format!("Import failed: {e}"));
+                    }
+                    Task::none()
+                }
+            },
+            Message::Automation(request, reply) => match request {
+                Request::ActiveContext => {
+                    reply.send(serde_json::to_string(&self.active_context()).unwrap_or_default());
+                    Task::none()
+                }
+                Request::Execute {
+                    action_id,
+                    params_json,
+                } => {
+                    let (result, task) = self.execute(&action_id, &params_json);
+                    reply.send(result.to_json());
+                    task
+                }
+            },
+        }
+    }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "ultima-photos"
+description = "Ultima Photos: offline-first photo manager reading user.ultima.* metadata"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ultima-photos"
+path = "src/main.rs"
+
+[dependencies]
+ultima-photos-core = { path = "../ultima-photos-core" }
+libcosmic.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zbus.workspace = true
+# Thumbnail decoding; libcosmic already builds image 0.25 with jpeg and png.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "tiff", "bmp"] }
