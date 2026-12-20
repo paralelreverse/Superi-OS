@@ -5,6 +5,10 @@ members = [
     "crates/ultima-settings-app",
     "crates/ultima-hid-helper",
     "crates/ultima-ext-tier-a",
+    "crates/ultima-themer",
+    "crates/ultima-winmigrate",
+    "crates/ultima-android-atl",
+    "crates/ultima-ext-phase6",
 ]
 
 [workspace.package]
