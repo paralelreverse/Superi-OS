@@ -2040,9 +2040,7 @@ mod tests {
             display_name: "Ultima Clock".into(),
             capabilities: vec![AppCapability {
                 action_id: "alarms.add".into(),
-                label: "Add Alarm".into(),
                 description: "Add an alarm".into(),
-                params_schema: json!({"type": "object"}),
                 requires_confirmation: false,
             }],
         }];
