@@ -1,0 +1,13 @@
+[package]
+name = "ultima-backup-helper"
+description = "Root helper for Ultima Backup & Recovery, started through pkexec"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ultima-backup-helper"
+path = "src/main.rs"
+
+[dependencies]
+ultima-backup-core.workspace = true
