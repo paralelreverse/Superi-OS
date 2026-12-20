@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.ultima.Music</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Ultima Music</name>
+  <summary>Local music player with live synced lyrics and spoken transcripts</summary>
+  <description>
+    <p>Ultima Music plays your local library: albums, artists, playlists and any local audio.
+    Lyrics from .lrc files and transcripts from Ultima's local speech recognition scroll in sync
+    with playback. It publishes itself over MPRIS2, so the Control Dashboard can control it.</p>
+  </description>
+  <launchable type="desktop-id">org.ultima.Music.desktop</launchable>
+  <provides><binary>ultima-music</binary></provides>
+  <categories><category>AudioVideo</category><category>Audio</category></categories>
+  <content_rating type="oars-1.1"/>
+</component>

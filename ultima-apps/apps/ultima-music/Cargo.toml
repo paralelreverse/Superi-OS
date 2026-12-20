@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+
+[package]
+name = "ultima-music"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Ultima Music: local library, MPRIS2 player and live lyrics & spoken transcript panel"
+
+[dependencies]
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", rev = "b126d48f19c658ee51058606ef1d65f783c9e74d", default-features = false, features = ["tokio", "wayland"] }
+gstreamer = "0.25"
+lofty = "0.24"
+mpris-server = { version = "0.10", features = ["tokio"] }
+zbus = { version = "4.4", default-features = false, features = ["tokio"] }
+tokio = { version = "1.40", features = ["rt", "sync", "time"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+dirs = "5.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ultima-app-automation = { path = "../../crates/ultima-app-automation" }
+ultima-media-core = { path = "../../crates/ultima-media-core" }
+
+[target.'cfg(unix)'.dependencies]
+xattr = "1.3"
