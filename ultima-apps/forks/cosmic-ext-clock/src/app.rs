@@ -12,6 +12,10 @@ use crate::{
     preview::preview_data,
     stopwatch::Stopwatch,
     timers::{Timer, TimerId, TimerStatus},
+    ultima::{
+        alarmd::{self as ultima_alarmd, DaemonEvent, DaemonState},
+        automation::{self as ultima_automation, Command as AutomationCommand},
+    },
     world_clocks::{
         WorldClock, city_catalog, format_utc_offset, initial_world_clocks, preview_timestamp,
         relative_day_offset, relative_offset_minutes,
@@ -47,12 +51,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-const REPOSITORY_URL: &str = "https://github.com/cosmic-utils/cosmic-ext-clock";
+// Ultima: alarm daemon mirror, pill tabs and mockup details live in app/ultima_view.rs.
+mod ultima_view;
+
+const REPOSITORY_URL: &str = "https://github.com/paralelreverse/Superi-OS";
 const SUPPORT_URL: &str = "https://github.com/cosmic-utils/cosmic-ext-clock/issues";
 const WEBSITE_URL: &str = "https://cosmic-utils.org";
 const TIME_CONFIG_ID: &str = "com.system76.CosmicAppletTime";
-const APP_ICON: &[u8] =
-    include_bytes!("../resources/icons/hicolor/256x256/apps/org.cosmic_utils.clock.png");
+const APP_ICON: &[u8] = include_bytes!("../ultima/icons/org.ultima.Clock.svg");
 
 #[derive(Clone, CosmicConfigEntry, Debug, Default, Eq, PartialEq)]
 #[version = 1]
@@ -206,6 +212,11 @@ pub enum Message {
     ToggleStopwatch,
     ResetStopwatch,
     AddLap,
+    // Ultima
+    Daemon(DaemonEvent),
+    DaemonCallDone(Result<(), String>),
+    SelectTab(nav_bar::Id),
+    Automation(AutomationCommand),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -250,7 +261,7 @@ impl menu::action::MenuAction for AlarmRepeatAction {
 fn about_widget() -> About {
     About::default()
         .name(fl!("clock"))
-        .icon(icon::from_raster_bytes(APP_ICON))
+        .icon(icon::from_svg_bytes(APP_ICON))
         .version(env!("GIT_VERSION"))
         .author("Frederic Laing")
         .comments(fl!("desktop-comment"))
@@ -300,6 +311,7 @@ pub struct ClockApp {
     next_timer_id: u64,
     hovered_collection_tile: Option<CollectionTile>,
     stopwatch: Stopwatch,
+    daemon: DaemonState,
 }
 
 impl ClockApp {
@@ -668,10 +680,12 @@ impl ClockApp {
             widget::button::suggested(fl!("add-alarm")).on_press(Message::OpenAlarmForm);
         if self.alarms.is_empty() && !self.alarm_form_open && self.ringing_alarm.is_none() {
             return page_container(
-                widget::container(add_button)
-                    .width(Length::Fill)
-                    .align_x(Alignment::End)
-                    .padding(32),
+                column![
+                    row![self.ultima_alarms_heading(), add_button].align_y(Alignment::Center),
+                    widget::text(fl!("alarm-empty")),
+                    self.ultima_alarms_footer(),
+                ]
+                .spacing(20),
             );
         }
 
@@ -681,11 +695,7 @@ impl ClockApp {
             let is_snoozed = self
                 .snoozed_alarm
                 .is_some_and(|(snoozed_index, _)| snoozed_index == index);
-            let details = column![
-                widget::text(alarm_entry_summary(alarm, &self.locale, self.military_time,))
-                    .size(36)
-            ]
-            .width(Length::Fill);
+            let details = self.ultima_alarm_details(index, alarm);
             let mut controls = row![
                 widget::toggler(alarm.enabled)
                     .on_toggle(move |enabled| Message::ToggleAlarm(index, enabled))
@@ -729,11 +739,7 @@ impl ClockApp {
             page = page.push(self.alarm_form_view());
         } else {
             page = page.push(
-                row![
-                    widget::text::heading(fl!("alarms")).width(Length::Fill),
-                    add_button,
-                ]
-                .align_y(Alignment::Center),
+                row![self.ultima_alarms_heading(), add_button].align_y(Alignment::Center),
             );
         }
 
@@ -773,6 +779,7 @@ impl ClockApp {
         }
         if show_collection_list(self.alarms.len(), self.editing_alarm.is_some()) {
             page = page.push(list);
+            page = page.push(self.ultima_alarms_footer());
         }
         page_container(page)
     }
@@ -972,7 +979,7 @@ impl Application for ClockApp {
     type Flags = Flags;
     type Message = Message;
 
-    const APP_ID: &'static str = "org.cosmic_utils.clock";
+    const APP_ID: &'static str = crate::ultima::APP_ID;
 
     fn core(&self) -> &Core {
         &self.core
@@ -1004,26 +1011,27 @@ impl Application for ClockApp {
             state.alarms.clone_from(&preview.alarms);
         }
 
+        // Ultima: shown as top pill tabs (Alarms, World Clock, Timer, Stopwatch).
         let mut nav_model = nav_bar::Model::default();
         nav_model
             .insert()
-            .icon(symbolic("preferences-time-and-language-symbolic"))
-            .text(fl!("world-clocks"))
-            .data(Page::WorldClocks);
-        nav_model
-            .insert()
             .icon(symbolic("alarm-symbolic"))
-            .text(fl!("alarms"))
+            .text(fl!("tab-alarms"))
             .data(Page::Alarms);
         nav_model
             .insert()
+            .icon(symbolic("preferences-time-and-language-symbolic"))
+            .text(fl!("tab-world-clock"))
+            .data(Page::WorldClocks);
+        nav_model
+            .insert()
             .icon(symbolic("accessories-clock-symbolic"))
-            .text(fl!("timers"))
+            .text(fl!("tab-timer"))
             .data(Page::Timers);
         nav_model
             .insert()
             .icon(symbolic("appointment-soon-symbolic"))
-            .text(fl!("stopwatch"))
+            .text(fl!("tab-stopwatch"))
             .data(Page::Stopwatch);
         nav_model.activate_position(flags.initial_page.min(3));
 
@@ -1096,13 +1104,15 @@ impl Application for ClockApp {
                 hovered_collection_tile: None,
                 stopwatch: preview_data
                     .map_or_else(Stopwatch::default, |preview| preview.stopwatch),
+                daemon: DaemonState::default(),
             },
             theme_task,
         )
     }
 
     fn nav_model(&self) -> Option<&nav_bar::Model> {
-        Some(&self.nav_model)
+        // Ultima: the pages are top pill tabs (see ultima_frame), not a sidebar.
+        None
     }
 
     fn on_nav_select(&mut self, id: nav_bar::Id) -> cosmic::app::Task<Self::Message> {
@@ -1126,6 +1136,8 @@ impl Application for ClockApp {
         let interval = active_tick_interval(self.stopwatch.is_running(), timer_running);
         let mut subscriptions = vec![cosmic::iced::time::every(interval).map(|_| Message::Tick)];
         subscriptions.push(alert_action_subscription().map(Message::AlertSubscription));
+        subscriptions.push(ultima_alarmd::subscription().map(Message::Daemon));
+        subscriptions.push(ultima_automation::subscription().map(Message::Automation));
         subscriptions.push(
             self.core()
                 .watch_config::<TimeConfig>(TIME_CONFIG_ID)
@@ -1159,11 +1171,17 @@ impl Application for ClockApp {
     }
 
     fn update(&mut self, message: Self::Message) -> cosmic::app::Task<Self::Message> {
+        if let Some(task) = self.ultima_before_update(&message) {
+            return task;
+        }
         match message {
             Message::Tick => {
                 let now_local = Local::now();
                 let mut alert_events = Vec::new();
-                if self.ringing_alarm.is_none()
+                // Ultima: while ultima-alarmd runs, it rings the alarms.
+                let local_alarms = !self.daemon.online();
+                if local_alarms
+                    && self.ringing_alarm.is_none()
                     && let Some((index, due)) = self.snoozed_alarm
                     && now_local >= due
                 {
@@ -1178,7 +1196,7 @@ impl Application for ClockApp {
                         ));
                     }
                 }
-                if self.ringing_alarm.is_none() {
+                if local_alarms && self.ringing_alarm.is_none() {
                     let due_alarm = self
                         .alarms
                         .iter()
@@ -1554,9 +1572,15 @@ impl Application for ClockApp {
             }
             Message::ResetStopwatch => self.stopwatch.reset(),
             Message::AddLap => self.stopwatch.lap(self.now_instant),
+            // Handled in ultima_before_update.
+            Message::Daemon(_)
+            | Message::DaemonCallDone(_)
+            | Message::SelectTab(_)
+            | Message::Automation(_) => {}
         }
-        let alert_active =
-            self.ringing_alarm.is_some() || self.timers.iter().any(Timer::is_ringing);
+        // Ultima: the daemon plays the alarm sound when it is running.
+        let alert_active = (self.ringing_alarm.is_some() && !self.daemon.online())
+            || self.timers.iter().any(Timer::is_ringing);
         if alert_active {
             if let Err(error) = self.alert_sound.start() {
                 tracing::warn!(%error, "failed to play alert sound");
@@ -1564,7 +1588,7 @@ impl Application for ClockApp {
         } else {
             self.alert_sound.stop();
         }
-        cosmic::app::Task::none()
+        self.ultima_after_update()
     }
 
     fn context_drawer(&self) -> ContextDrawer<'_, Message> {
@@ -1603,12 +1627,12 @@ impl Application for ClockApp {
     }
 
     fn view(&self) -> Element<'_, Self::Message> {
-        match self.page() {
+        self.ultima_frame(match self.page() {
             Page::WorldClocks => self.world_clocks_view(),
             Page::Alarms => self.alarms_view(),
             Page::Timers => self.timers_view(),
             Page::Stopwatch => self.stopwatch_view(),
-        }
+        })
     }
 }
 

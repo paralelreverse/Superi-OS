@@ -1,6 +1,6 @@
-clock = Clock
+clock = Ultima Clock
 menu-settings = Settings...
-menu-about = About Clock...
+menu-about = About Ultima Clock...
 settings-title = Settings
 settings-appearance = Appearance
 settings-theme = Theme
@@ -101,3 +101,20 @@ metainfo-caption-timers-desktop = Ready, paused, and running timers on a desktop
 metainfo-caption-timers-phone = Ready, paused, and running timers on a Linux phone
 metainfo-caption-stopwatch-desktop = A stopwatch with recorded laps on a desktop
 metainfo-caption-stopwatch-phone = A stopwatch with recorded laps on a Linux phone
+
+# Ultima Clock
+tab-alarms = Alarms
+tab-world-clock = World Clock
+tab-timer = Timer
+tab-stopwatch = Stopwatch
+daemon-active = Daemon Active · ultima-alarmd
+daemon-wakes = Wakes the PC from sleep
+daemon-offline = Daemon offline · alarms ring only while Clock is open
+alarm-default-label = Alarm
+alarm-ringtone-default = Default tone
+alarm-fires-in = Fires via background daemon in { $hours } hours { $minutes } mins
+alarm-fires-in-minutes = Fires via background daemon in { $minutes } mins
+alarm-snoozed-until = Snoozed until { $time }
+alarm-next-upcoming = Next upcoming: { $label } in { $hours } hours { $minutes } mins
+alarm-next-upcoming-minutes = Next upcoming: { $label } in { $minutes } mins
+local-time = Local

@@ -25,7 +25,7 @@ CLOCK="${CLOCK_BIN:-}"
 if [[ -z "$CLOCK" ]]; then
     log "Building Clock (release-fast)"
     (cd "$REPO_DIR" && cargo build --locked --profile release-fast)
-    CLOCK="${CARGO_TARGET_DIR:-$REPO_DIR/target}/release-fast/clock"
+    CLOCK="${CARGO_TARGET_DIR:-$REPO_DIR/target}/release-fast/ultima-clock"
 fi
 [[ -x "$CLOCK" ]] || die "Clock binary is not executable: $CLOCK"
 mkdir -p "$OUT_DIR/variants"
