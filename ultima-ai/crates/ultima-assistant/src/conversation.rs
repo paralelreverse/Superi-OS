@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use ultima_ai_harness::executor::{QuickActionSpec, ToolExecutionContext};
 use ultima_ai_harness::thinking::SuspendedToolLoop;
+use ultima_ai_harness::web_search::WebSource;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuickAction {
@@ -54,6 +55,10 @@ pub struct ConversationMessage {
     pub text: String,
     pub trace: Option<ToolTrace>,
     pub actions: Vec<QuickAction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<WebSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,12 +147,20 @@ mod tests {
                 action_id: None,
                 params_json: String::new(),
             }],
+            sources: vec![WebSource {
+                index: 1,
+                title: "FreeCAD Docs".into(),
+                url: "https://wiki.freecad.org".into(),
+            }],
+            images: vec![PathBuf::from("/tmp/chart.png")],
         });
         save_threads(&path, &[t]).unwrap();
         let loaded = load_threads(&path);
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].title, "Assembly Draft");
         assert_eq!(loaded[0].messages[0].actions[0].label, "Open in FreeCAD");
+        assert_eq!(loaded[0].messages[0].sources.len(), 1);
+        assert_eq!(loaded[0].messages[0].images.len(), 1);
         let _ = fs::remove_file(&path);
     }
 
@@ -167,5 +180,7 @@ mod tests {
         let parsed: Vec<ChatThread> = serde_json::from_str(legacy).unwrap();
         assert_eq!(parsed[0].messages[0].actions[0].label, "Show in Files");
         assert_eq!(parsed[0].messages[0].actions[0].kind, "");
+        assert!(parsed[0].messages[0].sources.is_empty());
+        assert!(parsed[0].messages[0].images.is_empty());
     }
 }

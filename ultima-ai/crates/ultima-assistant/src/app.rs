@@ -14,8 +14,10 @@ use crate::conversation::{
     PendingDestructiveCall, QuickAction, ToolTrace,
 };
 use cosmic::app::{Core, Task};
-use cosmic::iced::{Alignment, Length, Subscription};
-use cosmic::widget::{button, container, divider, icon, scrollable, text, text_input, Column, Row};
+use cosmic::iced::{Alignment, ContentFit, Length, Subscription};
+use cosmic::widget::{
+    button, container, divider, icon, image, scrollable, text, text_input, Column, Row,
+};
 use cosmic::Element;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -26,6 +28,9 @@ use std::time::{Duration, Instant};
 use ultima_ai_harness::app_automation::{
     discover_running_ultima_apps, invoke_app_automation, select_dynamic_app_tools_for_query,
 };
+use ultima_ai_harness::attachments::{
+    build_attachment_prompt_context, load_attachment, pick_files_via_portal, LoadedAttachment,
+};
 use ultima_ai_harness::desktop_apps::{find_desktop_app, launch_desktop_app, scan_installed_apps};
 use ultima_ai_harness::executor::ToolExecutionContext;
 use ultima_ai_harness::mcp_stdio::{
@@ -33,10 +38,12 @@ use ultima_ai_harness::mcp_stdio::{
     to_openai_tool as mcp_to_openai_tool, McpServersConfig,
 };
 use ultima_ai_harness::mcp_tools::{
-    default_settings_path, load_enabled_tool_domains, read_confirm_state_changes_setting,
-    save_enabled_tool_domains, search_tools_filtered, to_openai_tool_schema, tools_in_domain,
-    ToolDomain,
+    default_settings_path, is_assistant_online_enabled, is_code_execution_enabled,
+    load_enabled_tool_domains, read_code_confirm_each_run_from,
+    read_confirm_state_changes_setting_from, save_enabled_tool_domains, search_tools_for_turn,
+    to_openai_tool_schema, tools_in_domain, ToolDomain,
 };
+use ultima_ai_harness::memory::default_memory_path;
 use ultima_ai_harness::thinking::{
     resume_after_confirmation, run_tool_calling_loop, AgentLoopOutcome, ChatMessage,
     HarnessToolRunner, LocalInferenceClient,
@@ -44,6 +51,7 @@ use ultima_ai_harness::thinking::{
 use ultima_ai_harness::voice::{
     record_wav_16k, transcribe_wav_local, VoicePipelineConfig, VoiceState,
 };
+use ultima_ai_harness::web_search::WebSource;
 
 pub const APP_ID: &str = "org.ultima.Assistant";
 
@@ -71,6 +79,8 @@ pub enum TurnResult {
         steps: Vec<String>,
         elapsed: String,
         actions: Vec<QuickAction>,
+        sources: Vec<WebSource>,
+        images: Vec<PathBuf>,
     },
     NeedsConfirmation {
         pending: PendingDestructiveCall,
@@ -84,6 +94,10 @@ pub enum Message {
     SelectThread(usize),
     InputChanged(String),
     SubmitPrompt,
+    AttachFiles,
+    FilesPicked(Result<Vec<LoadedAttachment>, String>),
+    RemoveAttachment(String),
+    OpenWebSource(String),
     PollExternalPrompt,
     ToggleVoice,
     VoiceTranscribed(String),
@@ -102,9 +116,13 @@ pub struct UltimaAssistantApp {
     threads_path: PathBuf,
     active_thread: usize,
     input_draft: String,
+    attachments: Vec<LoadedAttachment>,
+    next_attachment_seq: usize,
     voice_state: VoiceState,
     pending_destructive: Option<PendingDestructiveCall>,
     enabled_domains: Vec<ToolDomain>,
+    online_enabled: bool,
+    code_enabled: bool,
     mcp_config: McpServersConfig,
     status_notice: Option<String>,
     ai_endpoint: String,
@@ -115,11 +133,21 @@ impl UltimaAssistantApp {
         let _ = save_threads(&self.threads_path, &self.threads);
     }
 
+    fn refresh_settings_flags(&mut self) {
+        let settings_path = default_settings_path();
+        self.online_enabled = is_assistant_online_enabled(&settings_path);
+        self.code_enabled = is_code_execution_enabled(&settings_path);
+    }
+
     fn dispatch_prompt(&mut self, prompt: String) -> Task<Message> {
-        let prompt = prompt.trim().to_string();
+        let mut prompt = prompt.trim().to_string();
         if prompt.is_empty() {
-            return Task::none();
+            if self.attachments.is_empty() {
+                return Task::none();
+            }
+            prompt = "Inspect the attached file(s).".to_string();
         }
+        self.refresh_settings_flags();
         self.pending_destructive = None;
         self.status_notice = None;
         let thread = &mut self.threads[self.active_thread];
@@ -131,19 +159,26 @@ impl UltimaAssistantApp {
             text: prompt.clone(),
             trace: None,
             actions: Vec::new(),
+            sources: Vec::new(),
+            images: Vec::new(),
         });
 
-        let base_history: Vec<ChatMessage> = thread
-            .messages
-            .iter()
-            .map(|m| {
-                if m.is_user {
-                    ChatMessage::user(m.text.clone())
+        let msg_count = thread.messages.len();
+        let attachments = self.attachments.clone();
+        let mut base_history: Vec<ChatMessage> = Vec::with_capacity(msg_count);
+        for (idx, m) in thread.messages.iter().enumerate() {
+            if m.is_user {
+                if idx + 1 == msg_count && !attachments.is_empty() {
+                    let (att_ctx, image_urls) = build_attachment_prompt_context(&attachments);
+                    let combined = format!("{}\n{}", m.text, att_ctx);
+                    base_history.push(ChatMessage::user_with_images(combined, &image_urls));
                 } else {
-                    ChatMessage::assistant(m.text.clone())
+                    base_history.push(ChatMessage::user(m.text.clone()));
                 }
-            })
-            .collect();
+            } else {
+                base_history.push(ChatMessage::assistant(m.text.clone()));
+            }
+        }
         let endpoint = self.ai_endpoint.clone();
         let enabled_domains = self.enabled_domains.clone();
         let mcp_config = self.mcp_config.clone();
@@ -152,13 +187,25 @@ impl UltimaAssistantApp {
         Task::perform(
             async move {
                 let t0 = Instant::now();
-                let confirm_state_changes = read_confirm_state_changes_setting();
+                let settings_path = default_settings_path();
+                let online_enabled = is_assistant_online_enabled(&settings_path);
+                let code_execution_enabled = is_code_execution_enabled(&settings_path);
+                let code_confirm_each_run = read_code_confirm_each_run_from(&settings_path);
+                let confirm_state_changes = read_confirm_state_changes_setting_from(&settings_path);
 
-                // 1. Shortlist built-in tool schemas ONLY (never execute before the model asks).
-                let mut tool_schemas: Vec<Value> = search_tools_filtered(&prompt, &enabled_domains, 5)
-                    .into_iter()
-                    .map(to_openai_tool_schema)
-                    .collect();
+                // 1. Shortlist built-in tool schemas ONLY (never execute before the model asks;
+                //    strictly omits online tools when offline and `run_code` when disabled).
+                let mut tool_schemas: Vec<Value> = search_tools_for_turn(
+                    &prompt,
+                    &enabled_domains,
+                    online_enabled,
+                    code_execution_enabled,
+                    !attachments.is_empty(),
+                    6,
+                )
+                .into_iter()
+                .map(to_openai_tool_schema)
+                .collect();
 
                 // 2. Discover running org.ultima.* AppAutomation capabilities if enabled.
                 let discovered_apps = if enabled_domains.contains(&ToolDomain::Applications) {
@@ -190,10 +237,18 @@ impl UltimaAssistantApp {
 
                 let ctx = ToolExecutionContext {
                     enabled_domains,
+                    online_enabled,
+                    code_execution_enabled,
+                    code_confirm_each_run,
                     confirm_state_changes,
+                    user_prompt: prompt.clone(),
+                    attachments,
                     discovered_apps,
                     mcp_config,
                     mcp_tools,
+                    settings_path,
+                    memory_path: default_memory_path(),
+                    ai_endpoint: endpoint.clone(),
                 };
                 let runner = HarnessToolRunner { ctx: ctx.clone() };
                 let client = LocalInferenceClient::new(endpoint);
@@ -208,12 +263,16 @@ impl UltimaAssistantApp {
                         content,
                         steps,
                         actions,
+                        sources,
+                        generated_images,
                         ..
                     } => TurnResult::Finished {
                         content,
                         steps: steps.iter().map(|s| s.format_line()).collect(),
                         elapsed,
                         actions: actions.into_iter().map(QuickAction::from_spec).collect(),
+                        sources,
+                        images: generated_images,
                     },
                     AgentLoopOutcome::NeedsConfirmation(suspended) => {
                         let tool_name = suspended.pending_call.function.name.clone();
@@ -258,7 +317,12 @@ impl UltimaAssistantApp {
 
         for &domain in ToolDomain::ALL {
             let enabled = self.enabled_domains.contains(&domain);
-            let badge = if enabled { "On" } else { "Off" };
+            let badge = match domain {
+                ToolDomain::WebAndOnline if !self.online_enabled => "Off (Settings)",
+                ToolDomain::CodeSandbox if !self.code_enabled => "Off (Settings)",
+                _ if enabled => "On",
+                _ => "Off",
+            };
             let tool_summary = if domain == ToolDomain::McpExtensions {
                 if self.mcp_config.servers.is_empty() {
                     "0 local stdio servers".to_string()
@@ -341,13 +405,21 @@ impl UltimaAssistantApp {
 
             let mut block = Column::new().spacing(8).width(Length::Fill);
             if let Some(trace) = &msg.trace {
-                let header = format!("✦ Running local tools... ({})", trace.duration_display);
+                let used_online = trace.steps.iter().any(|s| s.starts_with("🌐 "));
+                let header = if used_online {
+                    format!("✦ Running local & online tools... ({})", trace.duration_display)
+                } else {
+                    format!("✦ Running local tools... ({})", trace.duration_display)
+                };
                 let mut trace_col = Column::new()
                     .spacing(4)
                     .push(button::text(header).on_press(Message::ToggleTrace(idx)));
                 if trace.expanded {
                     for step in &trace.steps {
-                        let line = if step.starts_with("✓ ") || step.starts_with("✗ ") {
+                        let line = if step.starts_with("✓ ")
+                            || step.starts_with("✗ ")
+                            || step.starts_with("🌐 ")
+                        {
                             step.clone()
                         } else {
                             format!("✓ {step}")
@@ -359,6 +431,33 @@ impl UltimaAssistantApp {
             }
 
             block = block.push(text(msg.text.clone()).size(13));
+
+            if !msg.images.is_empty() {
+                for img_path in &msg.images {
+                    if img_path.is_file() {
+                        block = block.push(
+                            image(image::Handle::from_path(img_path.clone()))
+                                .width(Length::Fixed(420.0))
+                                .height(Length::Fixed(280.0))
+                                .content_fit(ContentFit::Contain),
+                        );
+                    }
+                }
+            }
+
+            if !msg.sources.is_empty() {
+                let mut src_col = Column::new()
+                    .spacing(4)
+                    .push(text("Sources").size(11));
+                for src in &msg.sources {
+                    let short_title: String = src.title.chars().take(64).collect();
+                    let label = format!("🌐 [{}] {}", src.index, short_title);
+                    src_col = src_col.push(
+                        button::text(label).on_press(Message::OpenWebSource(src.url.clone())),
+                    );
+                }
+                block = block.push(container(src_col).padding(6).width(Length::Fill));
+            }
 
             if !msg.actions.is_empty() {
                 let mut act_row = Row::new().spacing(8);
@@ -411,6 +510,20 @@ impl UltimaAssistantApp {
             );
         }
 
+        if !self.attachments.is_empty() {
+            let mut chip_row = Row::new()
+                .spacing(6)
+                .align_y(Alignment::Center)
+                .push(text("Attached:").size(11));
+            for att in &self.attachments {
+                chip_row = chip_row.push(
+                    button::standard(format!("{} ×", att.filename))
+                        .on_press(Message::RemoveAttachment(att.id.clone())),
+                );
+            }
+            main_col = main_col.push(chip_row);
+        }
+
         let mic_icon = match self.voice_state {
             VoiceState::Idle => "audio-input-microphone-symbolic",
             VoiceState::Listening | VoiceState::Transcribing => "media-record-symbolic",
@@ -426,11 +539,19 @@ impl UltimaAssistantApp {
                     .on_submit(|_| Message::SubmitPrompt)
                     .width(Length::Fill),
             )
+            .push(
+                button::icon(icon::from_name("mail-attachment-symbolic"))
+                    .on_press(Message::AttachFiles),
+            )
             .push(button::text("Send").on_press(Message::SubmitPrompt));
 
-        main_col = main_col
-            .push(input_row)
-            .push(text("LFM3-VL · 100% offline & private · Model running locally").size(11));
+        let footer = if self.online_enabled {
+            "LFM3-VL · Local model · Online tools enabled"
+        } else {
+            "LFM3-VL · 100% offline & private · Model running locally"
+        };
+
+        main_col = main_col.push(input_row).push(text(footer).size(11));
 
         main_col.into()
     }
@@ -453,7 +574,10 @@ impl cosmic::Application for UltimaAssistantApp {
     fn init(core: Core, initial_prompt: Self::Flags) -> (Self, Task<Self::Message>) {
         let threads_path = default_threads_path();
         let threads = load_threads(&threads_path);
-        let enabled_domains = load_enabled_tool_domains(&default_settings_path());
+        let settings_path = default_settings_path();
+        let enabled_domains = load_enabled_tool_domains(&settings_path);
+        let online_enabled = is_assistant_online_enabled(&settings_path);
+        let code_enabled = is_code_execution_enabled(&settings_path);
         let mcp_config = load_mcp_config(&default_mcp_config_path());
         let ai_endpoint = std::env::var("ULTIMA_AI_ENDPOINT")
             .unwrap_or_else(|_| "http://127.0.0.1:11435".into());
@@ -464,9 +588,13 @@ impl cosmic::Application for UltimaAssistantApp {
             threads_path,
             active_thread: 0,
             input_draft: String::new(),
+            attachments: Vec::new(),
+            next_attachment_seq: 1,
             voice_state: VoiceState::Idle,
             pending_destructive: None,
             enabled_domains,
+            online_enabled,
+            code_enabled,
             mcp_config,
             status_notice: None,
             ai_endpoint,
@@ -524,6 +652,8 @@ impl cosmic::Application for UltimaAssistantApp {
                 self.threads.insert(0, ChatThread::new_empty(id));
                 self.active_thread = 0;
                 self.pending_destructive = None;
+                self.attachments.clear();
+                self.refresh_settings_flags();
                 self.persist();
                 Task::none()
             }
@@ -531,6 +661,7 @@ impl cosmic::Application for UltimaAssistantApp {
                 if idx < self.threads.len() {
                     self.active_thread = idx;
                 }
+                self.refresh_settings_flags();
                 Task::none()
             }
             Message::InputChanged(v) => {
@@ -540,6 +671,63 @@ impl cosmic::Application for UltimaAssistantApp {
             Message::SubmitPrompt => {
                 let prompt = std::mem::take(&mut self.input_draft);
                 self.dispatch_prompt(prompt)
+            }
+            Message::AttachFiles => {
+                let start_seq = self.next_attachment_seq;
+                Task::perform(
+                    async move {
+                        let paths = pick_files_via_portal().await?;
+                        let mut loaded = Vec::new();
+                        for (idx, p) in paths.into_iter().enumerate() {
+                            let id = format!("att-{}", start_seq + idx);
+                            loaded.push(load_attachment(id, &p)?);
+                        }
+                        Ok(loaded)
+                    },
+                    |res| cosmic::Action::App(Message::FilesPicked(res)),
+                )
+            }
+            Message::FilesPicked(res) => {
+                match res {
+                    Ok(mut items) => {
+                        if !items.is_empty() {
+                            self.next_attachment_seq += items.len();
+                            let names: Vec<String> =
+                                items.iter().map(|a| a.filename.clone()).collect();
+                            self.attachments.append(&mut items);
+                            self.status_notice =
+                                Some(format!("Attached: {}", names.join(", ")));
+                        }
+                    }
+                    Err(e) => {
+                        self.status_notice = Some(format!("Could not attach file: {e}"));
+                    }
+                }
+                Task::none()
+            }
+            Message::RemoveAttachment(id) => {
+                self.attachments.retain(|a| a.id != id);
+                Task::none()
+            }
+            Message::OpenWebSource(url) => {
+                if !(url.starts_with("https://") || url.starts_with("http://")) {
+                    self.status_notice = Some("Refused non-http(s) source URL.".into());
+                    return Task::none();
+                }
+                Task::perform(
+                    async move {
+                        let out = Command::new("xdg-open")
+                            .arg(&url)
+                            .output()
+                            .map_err(|e| format!("Failed running xdg-open: {e}"))?;
+                        if !out.status.success() {
+                            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                            return Err(format!("xdg-open failed ({}): {stderr}", out.status));
+                        }
+                        Ok(format!("Opened {url}"))
+                    },
+                    |res| cosmic::Action::App(Message::QuickActionFinished(res)),
+                )
             }
             Message::PollExternalPrompt => {
                 if let Some(prompt) = pop_external_prompt() {
@@ -551,10 +739,22 @@ impl cosmic::Application for UltimaAssistantApp {
                 Task::none()
             }
             Message::ToggleToolDomain(domain) => {
+                self.refresh_settings_flags();
                 if let Some(pos) = self.enabled_domains.iter().position(|d| *d == domain) {
                     self.enabled_domains.remove(pos);
                 } else {
                     self.enabled_domains.push(domain);
+                    if domain == ToolDomain::WebAndOnline && !self.online_enabled {
+                        self.status_notice = Some(
+                            "Enable 'Let Assistant use the internet' in Settings → Local AI & Search to allow online tools."
+                                .into(),
+                        );
+                    } else if domain == ToolDomain::CodeSandbox && !self.code_enabled {
+                        self.status_notice = Some(
+                            "Enable 'Allow Sandboxed Python (run_code)' in Settings → Local AI & Search to allow code execution."
+                                .into(),
+                        );
+                    }
                 }
                 let _ = save_enabled_tool_domains(&default_settings_path(), &self.enabled_domains);
                 if domain == ToolDomain::McpExtensions {
@@ -578,6 +778,7 @@ impl cosmic::Application for UltimaAssistantApp {
                 Task::none()
             }
             Message::TurnCompleted(res) => {
+                self.refresh_settings_flags();
                 let thread = &mut self.threads[self.active_thread];
                 match res {
                     Ok(TurnResult::Finished {
@@ -585,6 +786,8 @@ impl cosmic::Application for UltimaAssistantApp {
                         steps,
                         elapsed,
                         actions,
+                        sources,
+                        images,
                     }) => {
                         self.pending_destructive = None;
                         let trace = if steps.is_empty() {
@@ -601,6 +804,8 @@ impl cosmic::Application for UltimaAssistantApp {
                             text: content,
                             trace,
                             actions,
+                            sources,
+                            images,
                         });
                     }
                     Ok(TurnResult::NeedsConfirmation { pending, elapsed }) => {
@@ -617,6 +822,8 @@ impl cosmic::Application for UltimaAssistantApp {
                             text: format!("Local inference service unavailable: {err}"),
                             trace: None,
                             actions: Vec::new(),
+                            sources: Vec::new(),
+                            images: Vec::new(),
                         });
                     }
                 }
@@ -783,12 +990,16 @@ impl cosmic::Application for UltimaAssistantApp {
                                 content,
                                 steps,
                                 actions,
+                                sources,
+                                generated_images,
                                 ..
                             } => TurnResult::Finished {
                                 content,
                                 steps: steps.iter().map(|s| s.format_line()).collect(),
                                 elapsed,
                                 actions: actions.into_iter().map(QuickAction::from_spec).collect(),
+                                sources,
+                                images: generated_images,
                             },
                             AgentLoopOutcome::NeedsConfirmation(suspended) => {
                                 let tool_name = suspended.pending_call.function.name.clone();

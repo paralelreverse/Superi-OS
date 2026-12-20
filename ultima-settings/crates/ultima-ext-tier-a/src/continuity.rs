@@ -482,6 +482,7 @@ pub fn remote_help_schema() -> ExtensionPageSchema {
 
 pub fn accessibility_voice_schema() -> ExtensionPageSchema {
     let ai_enabled = read_settings_bool("ai_master_enabled", true);
+    let assistant_internet = read_settings_bool("assistant_internet_enabled", false);
     let confirm_state_changes = read_settings_bool("assistant_confirm_state_changes", true);
     ExtensionPageSchema {
         meta: ExtensionMetadata {
@@ -496,8 +497,14 @@ pub fn accessibility_voice_schema() -> ExtensionPageSchema {
                 DeclarativeWidget::Toggle {
                     id: "ai_master_enabled".into(),
                     label: "Master Local AI Switch".into(),
-                    description: Some("Off disables llama-server, Tier 1/2 enrichment, and voice ASR.".into()),
+                    description: Some("Off disables llama-server, Tier 1/2 enrichment, voice ASR, and Assistant internet.".into()),
                     value: ai_enabled,
+                },
+                DeclarativeWidget::Toggle {
+                    id: "assistant_internet_enabled".into(),
+                    label: "Let Assistant use the internet".into(),
+                    description: Some("Off by default. Enables web search, Open-Meteo weather, and ECB currency conversion; overrides app-ultima-assistant.scope firewall.".into()),
+                    value: assistant_internet,
                 },
                 DeclarativeWidget::Toggle {
                     id: "assistant_confirm_state_changes".into(),
@@ -562,12 +569,50 @@ pub fn build_scrcpy_wireless_args(endpoint: &str) -> Vec<String> {
     }
 }
 
+fn sync_assistant_network_rule(online: bool) {
+    let uid: u32 = fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|raw| {
+            raw.lines()
+                .find_map(|l| l.strip_prefix("Uid:"))
+                .and_then(|rest| rest.split_whitespace().next())
+                .and_then(|n| n.parse::<u32>().ok())
+        })
+        .unwrap_or(1000);
+    let scope = format!(
+        "user.slice/user-{uid}.slice/user@{uid}.service/app.slice/app-ultima-assistant.scope"
+    );
+    let _ = Command::new("busctl")
+        .args([
+            "--user",
+            "call",
+            "org.ultima.PermGuard",
+            "/org/ultima/PermGuard",
+            "org.ultima.PermGuard",
+            "SetNetworkEnabled",
+            "ssb",
+            "org.ultima.Assistant",
+            &scope,
+            if online { "true" } else { "false" },
+        ])
+        .status();
+}
+
 pub fn handle_continuity_widget(ext_id: &str, widget_id: &str, val: &str) {
     let trimmed = val.trim().trim_matches('"');
     match (ext_id, widget_id) {
         ("accessibility-voice", "ai_master_enabled") => {
             if let Ok(b) = trimmed.parse::<bool>() {
                 let _ = write_settings_bool("ai_master_enabled", b);
+                let effective = b && read_settings_bool("assistant_internet_enabled", false);
+                sync_assistant_network_rule(effective);
+            }
+        }
+        ("accessibility-voice", "assistant_internet_enabled") => {
+            if let Ok(b) = trimmed.parse::<bool>() {
+                let _ = write_settings_bool("assistant_internet_enabled", b);
+                let effective = b && read_settings_bool("ai_master_enabled", true);
+                sync_assistant_network_rule(effective);
             }
         }
         ("accessibility-voice", "assistant_confirm_state_changes") => {

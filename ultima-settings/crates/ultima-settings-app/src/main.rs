@@ -4,9 +4,11 @@
 //! - Persisted `~/.config/ultima/settings.json` (`Clear Wall` Start Menu & Tier 2 search)
 //! - Live `org.ultima.SettingsExtension.TierA` discovery & D-Bus action dispatch under `EXTENSIONS`.
 
+mod ai_settings_page;
 mod apps_page;
 mod categories;
 
+use ai_settings_page::{AiSettingsMessage, AiSettingsPageState};
 use apps_page::{load_apps_task, AppsMessage, AppsPageState};
 use categories::{switchboard_tabs, SettingsCategory, ALL_15_CATEGORIES};
 use cosmic::app::{Core, Task};
@@ -57,25 +59,19 @@ fn settings_json_path() -> PathBuf {
         .join("ultima/settings.json")
 }
 
-fn load_persisted_flags() -> (bool, bool) {
+fn load_clear_wall_flag() -> bool {
     let Ok(raw) = fs::read_to_string(settings_json_path()) else {
-        return (false, false);
+        return false;
     };
     let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return (false, false);
+        return false;
     };
-    let clear_wall = val
-        .get("clear_wall_start_menu")
+    val.get("clear_wall_start_menu")
         .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    let tier2 = val
-        .get("tier2_multimodal_search")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    (clear_wall, tier2)
+        .unwrap_or(false)
 }
 
-fn save_persisted_flags(clear_wall: bool, tier2: bool) {
+fn save_clear_wall_flag(clear_wall: bool) {
     let path = settings_json_path();
     let mut val = fs::read_to_string(&path)
         .ok()
@@ -83,7 +79,6 @@ fn save_persisted_flags(clear_wall: bool, tier2: bool) {
         .unwrap_or_else(|| serde_json::json!({}));
     if let Some(obj) = val.as_object_mut() {
         obj.insert("clear_wall_start_menu".into(), serde_json::json!(clear_wall));
-        obj.insert("tier2_multimodal_search".into(), serde_json::json!(tier2));
     }
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
@@ -113,7 +108,6 @@ pub enum Message {
     SelectNav(ActiveNav),
     SelectSwitchboardTab(usize),
     ToggleClearWallMode(bool),
-    ToggleTier2Search(bool),
     ExtensionsLoaded(Vec<(String, ExtensionPageSchema)>),
     RunSystemAction(&'static str),
     StatusOutput(String),
@@ -121,6 +115,7 @@ pub enum Message {
     ExtensionSlider { path: String, widget_id: String, val: f32 },
     ExtensionAction { path: String, action_id: String },
     Apps(AppsMessage),
+    AiSettings(AiSettingsMessage),
 }
 
 pub struct UltimaSettingsApp {
@@ -128,10 +123,10 @@ pub struct UltimaSettingsApp {
     active_nav: ActiveNav,
     active_switchboard_tab: usize,
     clear_wall_start_menu: bool,
-    tier2_multimodal_search: bool,
     status_output: String,
     extensions: Vec<(String, ExtensionPageSchema)>,
     apps_page: AppsPageState,
+    ai_settings_page: AiSettingsPageState,
 }
 
 impl UltimaSettingsApp {
@@ -215,6 +210,15 @@ impl UltimaSettingsApp {
             return page.height(Length::Fill).into();
         }
 
+        if cat == SettingsCategory::LocalAiSearch {
+            page = page.push(
+                container(self.ai_settings_page.view().map(Message::AiSettings))
+                    .height(Length::Fill)
+                    .width(Length::Fill),
+            );
+            return page.height(Length::Fill).into();
+        }
+
         match cat {
             SettingsCategory::Network => {
                 page = page
@@ -262,24 +266,7 @@ impl UltimaSettingsApp {
                     .push(button::standard("Thaw All Frozen Background Apps").on_press(Message::RunSystemAction("freezer_thaw")))
                     .push(text(&self.status_output).size(12));
             }
-            SettingsCategory::LocalAiSearch => {
-                page = page
-                    .push(text("Local AI Engine: LFM3-VL 2B (sandboxed llama-server, --reasoning off default)").size(13))
-                    .push(
-                        Row::new()
-                            .spacing(12)
-                            .align_y(Alignment::Center)
-                            .push(text("Tier 2 Multimodal Search (EmbeddingGemma 2 + rare doc summaries on AC power)").width(Length::Fill))
-                            .push(toggler(self.tier2_multimodal_search).on_toggle(Message::ToggleTier2Search)),
-                    )
-                    .push(
-                        Row::new()
-                            .spacing(8)
-                            .push(button::standard("Probe AI Hardware Backend").on_press(Message::RunSystemAction("ai_probe")))
-                            .push(button::standard("Toggle Master AI Switch").on_press(Message::RunSystemAction("ai_master_toggle"))),
-                    )
-                    .push(text(&self.status_output).size(12));
-            }
+            SettingsCategory::LocalAiSearch => unreachable!(),
             SettingsCategory::PowerBattery => {
                 page = page
                     .push(button::standard("Inspect Power Profiles & Battery").on_press(Message::RunSystemAction("power")))
@@ -417,7 +404,8 @@ impl cosmic::Application for UltimaSettingsApp {
     }
 
     fn init(core: Core, initial_app: Self::Flags) -> (Self, Task<Self::Message>) {
-        let (clear_wall_start_menu, tier2_multimodal_search) = load_persisted_flags();
+        let clear_wall_start_menu = load_clear_wall_flag();
+        let ai_settings_page = AiSettingsPageState::default();
         let discover = Task::perform(
             async move {
                 let mut loaded = Vec::new();
@@ -464,10 +452,10 @@ impl cosmic::Application for UltimaSettingsApp {
                 active_nav,
                 active_switchboard_tab: 0,
                 clear_wall_start_menu,
-                tier2_multimodal_search,
                 status_output: String::new(),
                 extensions: Vec::new(),
                 apps_page,
+                ai_settings_page,
             },
             Task::batch(vec![discover, apps_task]),
         )
@@ -492,9 +480,13 @@ impl cosmic::Application for UltimaSettingsApp {
         match message {
             Message::SelectNav(nav) => {
                 let refresh_apps = nav == ActiveNav::Category(SettingsCategory::Apps);
+                let refresh_ai = nav == ActiveNav::Category(SettingsCategory::LocalAiSearch);
                 self.active_nav = nav;
                 self.active_switchboard_tab = 0;
                 self.status_output.clear();
+                if refresh_ai {
+                    self.ai_settings_page.reload();
+                }
                 if refresh_apps {
                     load_apps_task()
                 } else {
@@ -507,12 +499,7 @@ impl cosmic::Application for UltimaSettingsApp {
             }
             Message::ToggleClearWallMode(v) => {
                 self.clear_wall_start_menu = v;
-                save_persisted_flags(self.clear_wall_start_menu, self.tier2_multimodal_search);
-                Task::none()
-            }
-            Message::ToggleTier2Search(v) => {
-                self.tier2_multimodal_search = v;
-                save_persisted_flags(self.clear_wall_start_menu, self.tier2_multimodal_search);
+                save_clear_wall_flag(self.clear_wall_start_menu);
                 Task::none()
             }
             Message::ExtensionsLoaded(exts) => {
@@ -659,6 +646,7 @@ impl cosmic::Application for UltimaSettingsApp {
                 )
             }
             Message::Apps(msg) => self.apps_page.update(msg),
+            Message::AiSettings(msg) => self.ai_settings_page.update(msg),
         }
     }
 }

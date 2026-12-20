@@ -35,6 +35,7 @@ pub fn render_nft_kill_script(blocked: &[BlockedCgroupScope]) -> String {
     script.push_str("table inet ultima_netguard {\n");
     script.push_str("    chain output {\n");
     script.push_str("        type filter hook output priority 0; policy accept;\n");
+    script.push_str("        oifname \"lo\" accept\n");
     for entry in blocked {
         if !entry.is_safe() {
             continue;
@@ -86,5 +87,21 @@ mod tests {
         assert!(!nft.contains("evil"));
         assert!(!nft.contains("accept comment"));
         assert!(!nft.contains("socket cgroupv2"));
+    }
+
+    #[test]
+    fn keeps_loopback_allowed_when_assistant_scope_is_offline() {
+        let blocked = vec![BlockedCgroupScope {
+            app_id: "org.ultima.Assistant".into(),
+            cgroup_rel_path:
+                "user.slice/user-1000.slice/user@1000.service/app.slice/app-ultima-assistant.scope"
+                    .into(),
+        }];
+        let nft = render_nft_kill_script(&blocked);
+        let lo_pos = nft.find("oifname \"lo\" accept").expect("loopback accept rule");
+        let drop_pos = nft
+            .find("app-ultima-assistant.scope\" drop")
+            .expect("assistant drop rule");
+        assert!(lo_pos < drop_pos);
     }
 }

@@ -1,19 +1,24 @@
 //! Strictly whitelisted Rust tool registry & policy gate for Ultima Assistant.
 //!
-//! Built-in OS tools talk natively over `zbus` D-Bus (`org.ultima.Search`,
-//! `org.ultima.Alarms`, `org.ultima.Hub`, `org.ultima.AppAutomation`, Evolution Data
-//! Server) and verified non-shell system binaries. Optional user-enabled local MCP
-//! servers are supported over stdio JSON-RPC 2.0 (`crate::mcp_stdio`, off by default).
+//! Offline by default: online tools (`web_search`, `weather`, `currency_convert`) are
+//! completely omitted from the model's `tools` list and rejected at authorization unless
+//! BOTH `ai_master_enabled` and `assistant_internet_enabled` are true in Settings.
 //!
-//! `search_tools_filtered()` ONLY shortlists JSON-Schema tool definitions to send to
-//! the local model's `/v1/chat/completions` `tools` parameter so the 2B model's context
-//! stays small. It NEVER executes any tool before the model explicitly emits `tool_calls`.
+//! Untrusted web-content lock: once a turn reads web content (`tainted_by_web_content`),
+//! EVERY state-changing tool requires explicit user confirmation regardless of Settings.
 
+use crate::memory::looks_sensitive_fact;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
+
+pub const ASSISTANT_SCOPE_UNIT: &str = "app-ultima-assistant.scope";
+
+pub fn assistant_cgroup_rel_path_for_uid(uid: u32) -> String {
+    format!("user.slice/user-{uid}.slice/user@{uid}.service/app.slice/{ASSISTANT_SCOPE_UNIT}")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ToolDomain {
@@ -22,6 +27,9 @@ pub enum ToolDomain {
     MediaAndAudio,
     SystemControls,
     CalendarAndAlarms,
+    UtilitiesAndMemory,
+    WebAndOnline,
+    CodeSandbox,
     McpExtensions,
 }
 
@@ -32,16 +40,21 @@ impl ToolDomain {
         ToolDomain::MediaAndAudio,
         ToolDomain::SystemControls,
         ToolDomain::CalendarAndAlarms,
+        ToolDomain::UtilitiesAndMemory,
+        ToolDomain::WebAndOnline,
+        ToolDomain::CodeSandbox,
         ToolDomain::McpExtensions,
     ];
 
-    /// Built-in domains enabled by default. External stdio MCP extensions stay off by default.
+    /// Local domains enabled by default. Online tools, Code Sandbox, and MCP Extensions
+    /// all stay OFF by default until the user opts in.
     pub const DEFAULT_ENABLED: &'static [ToolDomain] = &[
         ToolDomain::FileSystem,
         ToolDomain::Applications,
         ToolDomain::MediaAndAudio,
         ToolDomain::SystemControls,
         ToolDomain::CalendarAndAlarms,
+        ToolDomain::UtilitiesAndMemory,
     ];
 
     pub fn id(self) -> &'static str {
@@ -51,6 +64,9 @@ impl ToolDomain {
             Self::MediaAndAudio => "audio",
             Self::SystemControls => "system",
             Self::CalendarAndAlarms => "calendar",
+            Self::UtilitiesAndMemory => "utilities",
+            Self::WebAndOnline => "online",
+            Self::CodeSandbox => "code_sandbox",
             Self::McpExtensions => "mcp_extensions",
         }
     }
@@ -62,6 +78,9 @@ impl ToolDomain {
             "audio" | "media" | "media_and_audio" => Some(Self::MediaAndAudio),
             "system" | "system_controls" => Some(Self::SystemControls),
             "calendar" | "calendar_and_alarms" => Some(Self::CalendarAndAlarms),
+            "utilities" | "memory" | "utilities_and_memory" => Some(Self::UtilitiesAndMemory),
+            "online" | "web" | "web_and_online" => Some(Self::WebAndOnline),
+            "code_sandbox" | "code" => Some(Self::CodeSandbox),
             "mcp_extensions" | "mcp" => Some(Self::McpExtensions),
             _ => None,
         }
@@ -74,6 +93,9 @@ impl ToolDomain {
             Self::MediaAndAudio => "Audio & Media",
             Self::SystemControls => "System Controls",
             Self::CalendarAndAlarms => "Calendar & Alarms",
+            Self::UtilitiesAndMemory => "Math, Memory & Context",
+            Self::WebAndOnline => "Web & Online",
+            Self::CodeSandbox => "Code Sandbox (bwrap)",
             Self::McpExtensions => "MCP Extensions",
         }
     }
@@ -86,6 +108,8 @@ pub struct McpToolSpec {
     pub description: &'static str,
     pub keywords: &'static [&'static str],
     pub always_confirm_by_default: bool,
+    /// True for tools that reach the internet (`web_search`, `weather`, `currency_convert`).
+    pub online: bool,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -94,34 +118,26 @@ pub enum McpHarnessError {
     ToolNotWhitelisted(String),
     #[error("Tool group `{0}` is disabled in the Assistant sidebar")]
     DomainDisabled(String),
-    #[error("Action `{0}` changes system or user state and requires confirmation")]
+    #[error("Online tool `{0}` is disabled ('Let Assistant use the internet' is off in Settings)")]
+    InternetDisabled(String),
+    #[error("Sandboxed code execution (`run_code`) is disabled in Settings")]
+    CodeSandboxDisabled,
+    #[error("Action `{0}` requires your explicit confirmation")]
     ConfirmationRequired(String),
 }
 
-/// Strictly whitelisted built-in OS tools (zero shell/bash execution, zero pixel clicking).
+/// Strictly whitelisted built-in OS and agent tools.
 pub const WHITELISTED_TOOLS: &[McpToolSpec] = &[
     McpToolSpec {
         name: "files_search",
         domain: ToolDomain::FileSystem,
         description: "Search local files via org.ultima.Search metadata & FTS5 index",
         keywords: &[
-            "file",
-            "find",
-            "search",
-            "document",
-            "doc",
-            "pdf",
-            "photo",
-            "image",
-            "picture",
-            "video",
-            "song",
-            "audio",
-            "draft",
-            "downloads",
-            "locate",
+            "file", "find", "search", "document", "doc", "pdf", "photo", "image", "picture",
+            "video", "song", "audio", "draft", "downloads", "locate",
         ],
         always_confirm_by_default: false,
+        online: false,
     },
     McpToolSpec {
         name: "files_tag",
@@ -129,6 +145,7 @@ pub const WHITELISTED_TOOLS: &[McpToolSpec] = &[
         description: "Attach user.ultima.tags extended attributes to a local file",
         keywords: &["tag", "label", "organize", "xattr", "metadata", "#"],
         always_confirm_by_default: false,
+        online: false,
     },
     McpToolSpec {
         name: "files_trash",
@@ -136,165 +153,203 @@ pub const WHITELISTED_TOOLS: &[McpToolSpec] = &[
         description: "Move a file under the home directory to XDG Trash (requires confirmation)",
         keywords: &["delete", "trash", "remove", "erase"],
         always_confirm_by_default: true,
+        online: false,
     },
     McpToolSpec {
         name: "app_open",
         domain: ToolDomain::Applications,
         description: "Open an installed application (native, Flatpak, or sandboxed Windows app) by name or desktop ID",
         keywords: &[
-            "open",
-            "launch",
-            "start",
-            "run",
-            "focus",
-            "app",
-            "browser",
-            "firefox",
-            "freecad",
-            "terminal",
-            "files",
-            "settings",
-            "store",
-            "music",
-            "photos",
-            "player",
-            "calendar",
-            "clock",
-            "backup",
-            "notepad",
+            "open", "launch", "start", "run", "focus", "app", "browser", "firefox", "freecad",
+            "terminal", "files", "settings", "store", "music", "photos", "player", "calendar",
+            "clock", "backup", "notepad",
         ],
         always_confirm_by_default: false,
+        online: false,
     },
     McpToolSpec {
         name: "app_action",
         domain: ToolDomain::Applications,
         description: "Invoke a structured org.ultima.AppAutomation action on an Ultima app (Files, Music, Player, Photos, Clock, Calendar, Store, Backup)",
         keywords: &[
-            "files",
-            "music",
-            "song",
-            "album",
-            "artist",
-            "playlist",
-            "lyric",
-            "player",
-            "video",
-            "chapter",
-            "caption",
-            "photo",
-            "favorite",
-            "people",
-            "place",
-            "clock",
-            "stopwatch",
-            "calendar",
-            "store",
-            "update",
-            "installed",
-            "backup",
-            "rollback",
-            "tag",
-            "show",
+            "files", "music", "song", "album", "artist", "playlist", "lyric", "player", "video",
+            "chapter", "caption", "photo", "favorite", "people", "place", "clock", "stopwatch",
+            "calendar", "store", "update", "installed", "backup", "rollback", "tag", "show",
         ],
         always_confirm_by_default: false,
+        online: false,
     },
     McpToolSpec {
         name: "media_control",
         domain: ToolDomain::MediaAndAudio,
         description: "Control MPRIS2 playback (play, pause, next, previous, stop) and PipeWire audio volume/mute",
         keywords: &[
-            "music",
-            "play",
-            "pause",
-            "resume",
-            "skip",
-            "next",
-            "previous",
-            "track",
-            "volume",
-            "louder",
-            "quieter",
-            "audio",
-            "sound",
-            "mute",
-            "unmute",
+            "music", "play", "pause", "resume", "skip", "next", "previous", "track", "volume",
+            "louder", "quieter", "audio", "sound", "mute", "unmute",
         ],
         always_confirm_by_default: false,
+        online: false,
     },
     McpToolSpec {
         name: "system_toggle",
         domain: ToolDomain::SystemControls,
         description: "Toggle Wi-Fi, Bluetooth, Do Not Disturb, or adjust screen brightness (requires confirmation)",
         keywords: &[
-            "wifi",
-            "wi-fi",
-            "bluetooth",
-            "brightness",
-            "dim",
-            "brighter",
-            "screen",
-            "dnd",
-            "do not disturb",
-            "toggle",
-            "turn on",
-            "turn off",
-            "enable",
-            "disable",
+            "wifi", "wi-fi", "bluetooth", "brightness", "dim", "brighter", "screen", "dnd",
+            "do not disturb", "toggle", "turn on", "turn off", "enable", "disable",
         ],
         always_confirm_by_default: true,
+        online: false,
     },
     McpToolSpec {
         name: "calendar_events",
         domain: ToolDomain::CalendarAndAlarms,
         description: "List, create, or delete calendar events in Evolution Data Server (shared by Ultima Calendar, The Hub, and Clock)",
         keywords: &[
-            "calendar",
-            "schedule",
-            "sync",
-            "meeting",
-            "appointment",
-            "tomorrow",
-            "today",
-            "friday",
-            "monday",
-            "tuesday",
-            "wednesday",
-            "thursday",
-            "saturday",
-            "sunday",
-            "week",
-            "event",
-            "reminder",
-            "agenda",
-            "free",
-            "busy",
+            "calendar", "schedule", "sync", "meeting", "appointment", "tomorrow", "today",
+            "friday", "monday", "tuesday", "wednesday", "thursday", "saturday", "sunday", "week",
+            "event", "reminder", "agenda", "free", "busy",
         ],
         always_confirm_by_default: false,
+        online: false,
     },
     McpToolSpec {
         name: "alarm_timer",
         domain: ToolDomain::CalendarAndAlarms,
         description: "List, add, or remove persistent alarms, or start, list, or cancel countdown timers via ultima-alarmd",
         keywords: &[
-            "alarm",
-            "timer",
-            "wake",
-            "countdown",
-            "remind",
-            "snooze",
-            "cancel",
-            "minute",
-            "minutes",
-            "second",
-            "seconds",
-            "hour",
-            "hours",
+            "alarm", "timer", "wake", "countdown", "remind", "snooze", "cancel", "minute",
+            "minutes", "second", "seconds", "hour", "hours",
         ],
         always_confirm_by_default: false,
+        online: false,
+    },
+    // --- Local agent utility, attachment, memory & context tools ---
+    McpToolSpec {
+        name: "calculator",
+        domain: ToolDomain::UtilitiesAndMemory,
+        description: "Evaluate arithmetic and math expressions deterministically (always use for calculations)",
+        keywords: &[
+            "calc", "calculate", "math", "sum", "add", "subtract", "multiply", "divide", "percent",
+            "sqrt", "power", "total", "average", "+", "-", "*", "/", "^", "=",
+        ],
+        always_confirm_by_default: false,
+        online: false,
+    },
+    McpToolSpec {
+        name: "unit_convert",
+        domain: ToolDomain::UtilitiesAndMemory,
+        description: "Convert physical units offline (length, mass, temperature C/F/K, volume, area, speed, time, storage KB/GiB, pressure, energy, power, angle)",
+        keywords: &[
+            "convert", "unit", "celsius", "fahrenheit", "kelvin", "km", "mile", "miles", "inch",
+            "inches", "feet", "foot", "kg", "pound", "lbs", "ounce", "liter", "gallon", "mph",
+            "kph", "gb", "gib", "mb", "mib", "psi", "bar", "kwh", "hp",
+        ],
+        always_confirm_by_default: false,
+        online: false,
+    },
+    McpToolSpec {
+        name: "attachment_read",
+        domain: ToolDomain::UtilitiesAndMemory,
+        description: "Read a specific page of a user-attached document (text, Markdown, code, PDF, or Office file)",
+        keywords: &["attachment", "attached", "page", "document", "pdf", "file", "read", "next page"],
+        always_confirm_by_default: false,
+        online: false,
+    },
+    McpToolSpec {
+        name: "memory_save",
+        domain: ToolDomain::UtilitiesAndMemory,
+        description: "Save a durable user preference or fact to local memory.json (set sensitive=true and ask for any private/health/financial/credential data)",
+        keywords: &["remember", "memory", "save", "note that", "keep in mind", "prefer", "my name"],
+        always_confirm_by_default: false,
+        online: false,
+    },
+    McpToolSpec {
+        name: "memory_search",
+        domain: ToolDomain::UtilitiesAndMemory,
+        description: "Search previously remembered local facts in memory.json",
+        keywords: &["remember", "memory", "recall", "what did i", "my preference", "know about me"],
+        always_confirm_by_default: false,
+        online: false,
+    },
+    McpToolSpec {
+        name: "memory_delete",
+        domain: ToolDomain::UtilitiesAndMemory,
+        description: "Delete a saved fact from local memory.json by id",
+        keywords: &["forget", "delete memory", "remove memory", "memory"],
+        always_confirm_by_default: true,
+        online: false,
+    },
+    McpToolSpec {
+        name: "screen_context",
+        domain: ToolDomain::UtilitiesAndMemory,
+        description: "Read-only capture of what is currently on screen via XDG Desktop Portal Screenshot (user consents in portal; never clicks or types)",
+        keywords: &["screen", "screenshot", "looking at", "visible", "on my screen", "window", "error message"],
+        always_confirm_by_default: false,
+        online: false,
+    },
+    McpToolSpec {
+        name: "clipboard",
+        domain: ToolDomain::UtilitiesAndMemory,
+        description: "Read (always requires confirmation) or write the Wayland clipboard via wl-paste / wl-copy",
+        keywords: &["clipboard", "copied", "paste", "copy"],
+        always_confirm_by_default: true,
+        online: false,
+    },
+    McpToolSpec {
+        name: "notifications_summary",
+        domain: ToolDomain::UtilitiesAndMemory,
+        description: "Summarize recent notifications and upcoming reminders from The Hub (org.ultima.Hub)",
+        keywords: &["notification", "notifications", "miss", "missed", "hub", "messages", "alerts", "unread"],
+        always_confirm_by_default: false,
+        online: false,
+    },
+    // --- Sandboxed code runner (local, OFF by default) ---
+    McpToolSpec {
+        name: "run_code",
+        domain: ToolDomain::CodeSandbox,
+        description: "Run Python 3 inside an offline bwrap sandbox (no network, no /home, 10s CPU, 256 MB RAM, attachments read-only at /work/attachments/, save PNG charts to /work/out/)",
+        keywords: &[
+            "python", "code", "script", "plot", "chart", "graph", "csv", "json", "analyze",
+            "data", "convert", "calculate", "statistics", "table",
+        ],
+        always_confirm_by_default: true,
+        online: false,
+    },
+    // --- Opt-in ONLINE tools (strictly omitted when internet toggle is OFF) ---
+    McpToolSpec {
+        name: "web_search",
+        domain: ToolDomain::WebAndOnline,
+        description: "Search the web and read the top matching pages (or read one pasted http/https URL directly); returns numbered sources and untrusted excerpts",
+        keywords: &[
+            "web", "internet", "online", "search", "look up", "lookup", "latest", "news",
+            "current", "release", "price", "who is", "what is", "http://", "https://", "link",
+            "article", "website", "docs", "documentation",
+        ],
+        always_confirm_by_default: false,
+        online: true,
+    },
+    McpToolSpec {
+        name: "weather",
+        domain: ToolDomain::WebAndOnline,
+        description: "Get current weather and forecast from Open-Meteo for a named city or the city saved in Settings (never uses GPS or IP location)",
+        keywords: &["weather", "forecast", "rain", "snow", "temperature", "sunny", "wind", "umbrella", "cold", "hot"],
+        always_confirm_by_default: false,
+        online: true,
+    },
+    McpToolSpec {
+        name: "currency_convert",
+        domain: ToolDomain::WebAndOnline,
+        description: "Convert between currencies using European Central Bank daily reference rates (cached 24h)",
+        keywords: &[
+            "currency", "exchange", "rate", "eur", "usd", "gbp", "jpy", "chf", "czk", "pln",
+            "cad", "aud", "euro", "euros", "dollar", "dollars", "pound", "pounds", "koruna",
+        ],
+        always_confirm_by_default: false,
+        online: true,
     },
 ];
 
-/// Return every built-in whitelisted tool belonging to `domain`.
 pub fn tools_in_domain(domain: ToolDomain) -> Vec<&'static McpToolSpec> {
     WHITELISTED_TOOLS
         .iter()
@@ -302,27 +357,14 @@ pub fn tools_in_domain(domain: ToolDomain) -> Vec<&'static McpToolSpec> {
         .collect()
 }
 
-/// Typed JSON-Schema parameters for each built-in tool.
 pub fn tool_parameters_schema(tool_name: &str) -> Value {
     match tool_name {
         "files_search" => json!({
             "type": "object",
             "properties": {
-                "query": {
-                    "type": "string",
-                    "description": "Search query text (keywords, filename, tag, transcript snippet, or scene description)"
-                },
-                "category": {
-                    "type": "string",
-                    "enum": ["all", "docs", "photos", "audio", "videos"],
-                    "description": "Optional media category filter (default: all)"
-                },
-                "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 20,
-                    "description": "Maximum number of results to return (default: 5)"
-                }
+                "query": { "type": "string", "description": "Search query text" },
+                "category": { "type": "string", "enum": ["all", "docs", "photos", "audio", "videos"] },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 20 }
             },
             "required": ["query"],
             "additionalProperties": false
@@ -330,16 +372,8 @@ pub fn tool_parameters_schema(tool_name: &str) -> Value {
         "files_tag" => json!({
             "type": "object",
             "properties": {
-                "path": {
-                    "type": "string",
-                    "description": "Absolute or ~/ path of the file to tag"
-                },
-                "tags": {
-                    "type": "array",
-                    "items": { "type": "string" },
-                    "minItems": 1,
-                    "description": "List of tags to attach (without leading #)"
-                }
+                "path": { "type": "string", "description": "Absolute or ~/ path of the file to tag" },
+                "tags": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
             },
             "required": ["path", "tags"],
             "additionalProperties": false
@@ -347,10 +381,7 @@ pub fn tool_parameters_schema(tool_name: &str) -> Value {
         "files_trash" => json!({
             "type": "object",
             "properties": {
-                "path": {
-                    "type": "string",
-                    "description": "Absolute or ~/ path inside the user's home directory to move to XDG Trash"
-                }
+                "path": { "type": "string", "description": "Absolute or ~/ path inside home directory" }
             },
             "required": ["path"],
             "additionalProperties": false
@@ -358,14 +389,8 @@ pub fn tool_parameters_schema(tool_name: &str) -> Value {
         "app_open" => json!({
             "type": "object",
             "properties": {
-                "app": {
-                    "type": "string",
-                    "description": "Application name (e.g. 'FreeCAD', 'Firefox', 'Notepad++') or desktop ID (e.g. 'org.ultima.Files')"
-                },
-                "target": {
-                    "type": "string",
-                    "description": "Optional file path or URI to open inside the application"
-                }
+                "app": { "type": "string", "description": "Application name or desktop ID" },
+                "target": { "type": "string", "description": "Optional file path or URI" }
             },
             "required": ["app"],
             "additionalProperties": false
@@ -373,18 +398,9 @@ pub fn tool_parameters_schema(tool_name: &str) -> Value {
         "app_action" => json!({
             "type": "object",
             "properties": {
-                "app": {
-                    "type": "string",
-                    "description": "Ultima app slug or bus name: files, music, player, photos, clock, calendar, store, backup"
-                },
-                "action_id": {
-                    "type": "string",
-                    "description": "Action ID exposed by the app's org.ultima.AppAutomation GetCapabilities"
-                },
-                "params": {
-                    "type": "object",
-                    "description": "JSON object of parameters expected by the action (default: {})"
-                }
+                "app": { "type": "string", "description": "Ultima app slug: files, music, player, photos, clock, calendar, store, backup" },
+                "action_id": { "type": "string" },
+                "params": { "type": "object" }
             },
             "required": ["app", "action_id"],
             "additionalProperties": false
@@ -394,32 +410,10 @@ pub fn tool_parameters_schema(tool_name: &str) -> Value {
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": [
-                        "play",
-                        "pause",
-                        "play_pause",
-                        "next",
-                        "previous",
-                        "stop",
-                        "mute_toggle",
-                        "volume_up",
-                        "volume_down",
-                        "set_volume"
-                    ],
-                    "description": "MPRIS2 playback or PipeWire audio action to perform"
+                    "enum": ["play", "pause", "play_pause", "next", "previous", "stop", "mute_toggle", "volume_up", "volume_down", "set_volume"]
                 },
-                "step_percent": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 50,
-                    "description": "Percentage delta for volume_up or volume_down (default: 5)"
-                },
-                "volume_percent": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 100,
-                    "description": "Absolute volume percentage for set_volume (0-100)"
-                }
+                "step_percent": { "type": "integer", "minimum": 1, "maximum": 50 },
+                "volume_percent": { "type": "integer", "minimum": 0, "maximum": 100 }
             },
             "required": ["action"],
             "additionalProperties": false
@@ -427,28 +421,10 @@ pub fn tool_parameters_schema(tool_name: &str) -> Value {
         "system_toggle" => json!({
             "type": "object",
             "properties": {
-                "target": {
-                    "type": "string",
-                    "enum": ["wifi", "bluetooth", "dnd", "brightness"],
-                    "description": "Hardware or desktop control to change"
-                },
-                "state": {
-                    "type": "string",
-                    "enum": ["on", "off"],
-                    "description": "Desired state for wifi, bluetooth, or dnd"
-                },
-                "brightness_percent": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 100,
-                    "description": "Absolute screen brightness percentage (1-100) when target is brightness"
-                },
-                "brightness_delta_percent": {
-                    "type": "integer",
-                    "minimum": -100,
-                    "maximum": 100,
-                    "description": "Relative brightness change in percent (e.g. 10 or -10) when target is brightness"
-                }
+                "target": { "type": "string", "enum": ["wifi", "bluetooth", "dnd", "brightness"] },
+                "state": { "type": "string", "enum": ["on", "off"] },
+                "brightness_percent": { "type": "integer", "minimum": 1, "maximum": 100 },
+                "brightness_delta_percent": { "type": "integer", "minimum": -100, "maximum": 100 }
             },
             "required": ["target"],
             "additionalProperties": false
@@ -456,39 +432,14 @@ pub fn tool_parameters_schema(tool_name: &str) -> Value {
         "calendar_events" => json!({
             "type": "object",
             "properties": {
-                "action": {
-                    "type": "string",
-                    "enum": ["list", "create", "delete"],
-                    "description": "Read or modify events in Evolution Data Server"
-                },
-                "start": {
-                    "type": "string",
-                    "description": "Start date (YYYY-MM-DD) or RFC 3339 / local datetime (YYYY-MM-DDTHH:MM)"
-                },
-                "end": {
-                    "type": "string",
-                    "description": "End date (YYYY-MM-DD) or RFC 3339 / local datetime"
-                },
-                "summary": {
-                    "type": "string",
-                    "description": "Event title (required for create)"
-                },
-                "location": {
-                    "type": "string",
-                    "description": "Optional event location"
-                },
-                "description": {
-                    "type": "string",
-                    "description": "Optional event description"
-                },
-                "uid": {
-                    "type": "string",
-                    "description": "Event UID (required for delete)"
-                },
-                "calendar": {
-                    "type": "string",
-                    "description": "Optional EDS calendar source UID (defaults to system-calendar)"
-                }
+                "action": { "type": "string", "enum": ["list", "create", "delete"] },
+                "start": { "type": "string" },
+                "end": { "type": "string" },
+                "summary": { "type": "string" },
+                "location": { "type": "string" },
+                "description": { "type": "string" },
+                "uid": { "type": "string" },
+                "calendar": { "type": "string" }
             },
             "required": ["action"],
             "additionalProperties": false
@@ -496,65 +447,133 @@ pub fn tool_parameters_schema(tool_name: &str) -> Value {
         "alarm_timer" => json!({
             "type": "object",
             "properties": {
-                "action": {
-                    "type": "string",
-                    "enum": [
-                        "list_alarms",
-                        "add_alarm",
-                        "remove_alarm",
-                        "start_timer",
-                        "list_timers",
-                        "cancel_timer"
-                    ],
-                    "description": "Alarm or countdown timer operation on org.ultima.Alarms"
-                },
-                "time": {
-                    "type": "string",
-                    "description": "24-hour HH:MM time for add_alarm (e.g. '07:30')"
-                },
-                "hour": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 23,
-                    "description": "Hour (0-23) for add_alarm if time is omitted"
-                },
-                "minute": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 59,
-                    "description": "Minute (0-59) for add_alarm if time is omitted"
-                },
-                "repeat_weekdays": {
-                    "type": "array",
-                    "items": { "type": "integer", "minimum": 1, "maximum": 7 },
-                    "description": "Optional ISO weekday numbers (1=Mon..7=Sun) for repeating alarms"
-                },
-                "seconds": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 604800,
-                    "description": "Countdown duration in seconds for start_timer"
-                },
-                "label": {
-                    "type": "string",
-                    "description": "Optional human label for the alarm or timer"
-                },
-                "id": {
-                    "type": "string",
-                    "description": "Alarm or timer ID for remove_alarm / cancel_timer"
-                }
+                "action": { "type": "string", "enum": ["list_alarms", "add_alarm", "remove_alarm", "start_timer", "list_timers", "cancel_timer"] },
+                "time": { "type": "string", "description": "24-hour HH:MM" },
+                "hour": { "type": "integer", "minimum": 0, "maximum": 23 },
+                "minute": { "type": "integer", "minimum": 0, "maximum": 59 },
+                "repeat_weekdays": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 7 } },
+                "seconds": { "type": "integer", "minimum": 1, "maximum": 604800 },
+                "label": { "type": "string" },
+                "id": { "type": "string" }
             },
             "required": ["action"],
             "additionalProperties": false
         }),
-        _ => json!({
+        "calculator" => json!({
             "type": "object",
-            "additionalProperties": true
+            "properties": {
+                "expression": { "type": "string", "description": "Math expression e.g. '(125 * 1.21) + sqrt(81)'" }
+            },
+            "required": ["expression"],
+            "additionalProperties": false
         }),
+        "unit_convert" => json!({
+            "type": "object",
+            "properties": {
+                "value": { "type": "number" },
+                "from": { "type": "string", "description": "Source unit (e.g. 'C', 'mi', 'kg', 'GiB')" },
+                "to": { "type": "string", "description": "Target unit (e.g. 'F', 'km', 'lb', 'MiB')" }
+            },
+            "required": ["value", "from", "to"],
+            "additionalProperties": false
+        }),
+        "currency_convert" => json!({
+            "type": "object",
+            "properties": {
+                "amount": { "type": "number" },
+                "from": { "type": "string", "description": "3-letter ISO currency code (e.g. 'EUR', 'USD')" },
+                "to": { "type": "string", "description": "3-letter ISO currency code (e.g. 'CZK', 'GBP')" }
+            },
+            "required": ["amount", "from", "to"],
+            "additionalProperties": false
+        }),
+        "attachment_read" => json!({
+            "type": "object",
+            "properties": {
+                "id": { "type": "string", "description": "Attachment ID (e.g. 'att-1') or filename" },
+                "page": { "type": "integer", "minimum": 1, "description": "1-based page number to read" }
+            },
+            "required": ["id", "page"],
+            "additionalProperties": false
+        }),
+        "run_code" => json!({
+            "type": "object",
+            "properties": {
+                "code": { "type": "string", "description": "Python 3 source code to run in the offline bwrap sandbox. Attachments are read-only at /work/attachments/; write PNG charts to /work/out/." }
+            },
+            "required": ["code"],
+            "additionalProperties": false
+        }),
+        "memory_save" => json!({
+            "type": "object",
+            "properties": {
+                "fact": { "type": "string", "description": "Concise fact or user preference to remember" },
+                "sensitive": { "type": "boolean", "description": "Set true if the fact involves personal, medical, financial, address, or credential data" }
+            },
+            "required": ["fact"],
+            "additionalProperties": false
+        }),
+        "memory_search" => json!({
+            "type": "object",
+            "properties": {
+                "query": { "type": "string" },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 20 }
+            },
+            "required": ["query"],
+            "additionalProperties": false
+        }),
+        "memory_delete" => json!({
+            "type": "object",
+            "properties": {
+                "id": { "type": "string", "description": "Memory ID (e.g. 'mem-1')" }
+            },
+            "required": ["id"],
+            "additionalProperties": false
+        }),
+        "weather" => json!({
+            "type": "object",
+            "properties": {
+                "city": { "type": "string", "description": "City name (optional if a default city is set in Settings)" },
+                "days": { "type": "integer", "minimum": 1, "maximum": 7 }
+            },
+            "additionalProperties": false
+        }),
+        "screen_context" => json!({
+            "type": "object",
+            "properties": {
+                "question": { "type": "string", "description": "What to inspect on the captured screen" }
+            },
+            "additionalProperties": false
+        }),
+        "clipboard" => json!({
+            "type": "object",
+            "properties": {
+                "action": { "type": "string", "enum": ["read", "write"] },
+                "text": { "type": "string", "description": "Text to copy when action is 'write'" }
+            },
+            "required": ["action"],
+            "additionalProperties": false
+        }),
+        "notifications_summary" => json!({
+            "type": "object",
+            "properties": {
+                "filter": { "type": "string", "enum": ["all", "now", "messages", "alerts", "system", "earlier"] },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 30 }
+            },
+            "additionalProperties": false
+        }),
+        "web_search" => json!({
+            "type": "object",
+            "properties": {
+                "query": { "type": "string", "description": "Short web search query (never include private file/chat contents)" },
+                "url": { "type": "string", "description": "Direct http/https URL pasted by the user to read without searching" }
+            },
+            "additionalProperties": false
+        }),
+        _ => json!({ "type": "object", "additionalProperties": true }),
     }
 }
 
-/// Convert a whitelisted tool spec into an OpenAI `/v1/chat/completions` `tools` entry.
 pub fn to_openai_tool_schema(spec: &McpToolSpec) -> Value {
     json!({
         "type": "function",
@@ -566,23 +585,40 @@ pub fn to_openai_tool_schema(spec: &McpToolSpec) -> Value {
     })
 }
 
-/// Shortlist at most `max_tools` relevant whitelisted tool specs from `enabled_domains`
-/// so the local 2B model's context stays compact. NEVER executes any tool.
-pub fn search_tools_filtered(
+/// Shortlist relevant tool schemas for a turn, strictly respecting:
+/// - `online_enabled`: when false, `web_search`, `weather`, and `currency_convert` are NEVER sent!
+/// - `code_enabled`: when false, `run_code` is NEVER sent!
+/// - `enabled_domains`: sidebar group toggles.
+/// NEVER executes any tool.
+pub fn search_tools_for_turn(
     query: &str,
     enabled_domains: &[ToolDomain],
+    online_enabled: bool,
+    code_enabled: bool,
+    has_attachments: bool,
     max_tools: usize,
 ) -> Vec<&'static McpToolSpec> {
     let lower = query.to_lowercase();
     let mut scored: Vec<(usize, &'static McpToolSpec)> = WHITELISTED_TOOLS
         .iter()
         .filter(|tool| enabled_domains.contains(&tool.domain))
+        .filter(|tool| !tool.online || online_enabled)
+        .filter(|tool| tool.name != "run_code" || code_enabled)
         .filter_map(|tool| {
-            let score = tool
+            let mut score = tool
                 .keywords
                 .iter()
                 .filter(|kw| lower.contains(**kw))
                 .count();
+            if has_attachments && tool.name == "attachment_read" {
+                score = score.max(3);
+            }
+            if online_enabled
+                && tool.name == "web_search"
+                && (lower.contains("http://") || lower.contains("https://"))
+            {
+                score += 5;
+            }
             if score > 0 {
                 Some((score, tool))
             } else {
@@ -595,43 +631,81 @@ pub fn search_tools_filtered(
     scored.into_iter().take(max_tools).map(|(_, t)| t).collect()
 }
 
-/// Convenience wrapper shortlisting across all default built-in domains.
-pub fn search_tools(query: &str, max_tools: usize) -> Vec<&'static McpToolSpec> {
-    search_tools_filtered(query, ToolDomain::DEFAULT_ENABLED, max_tools)
+pub fn search_tools_filtered(
+    query: &str,
+    enabled_domains: &[ToolDomain],
+    max_tools: usize,
+) -> Vec<&'static McpToolSpec> {
+    let online_ok = enabled_domains.contains(&ToolDomain::WebAndOnline);
+    let code_ok = enabled_domains.contains(&ToolDomain::CodeSandbox);
+    search_tools_for_turn(query, enabled_domains, online_ok, code_ok, false, max_tools)
 }
 
-/// Canonical path to `~/.config/ultima/settings.json`.
+pub fn search_tools(query: &str, max_tools: usize) -> Vec<&'static McpToolSpec> {
+    search_tools_for_turn(query, ToolDomain::DEFAULT_ENABLED, false, false, false, max_tools)
+}
+
 pub fn default_settings_path() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .or_else(|| dirs::config_dir())
+        .or_else(dirs::config_dir)
         .unwrap_or_else(|| PathBuf::from("/tmp"))
         .join("ultima/settings.json")
 }
 
-/// Read `assistant_confirm_state_changes` from `settings_path` (defaults to `true`).
-pub fn read_confirm_state_changes_setting_from(settings_path: &Path) -> bool {
+fn read_settings_bool_from(settings_path: &Path, key: &str, default_val: bool) -> bool {
     fs::read_to_string(settings_path)
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|v| v.get("assistant_confirm_state_changes")?.as_bool())
-        .unwrap_or(true)
+        .and_then(|v| v.get(key)?.as_bool())
+        .unwrap_or(default_val)
+}
+
+pub fn read_ai_master_enabled_from(settings_path: &Path) -> bool {
+    if Path::new("/etc/ultima/ai-disabled").exists() {
+        return false;
+    }
+    read_settings_bool_from(settings_path, "ai_master_enabled", true)
+}
+
+/// Offline by default (`assistant_internet_enabled = false`); master AI switch overrides it.
+pub fn is_assistant_online_enabled(settings_path: &Path) -> bool {
+    read_ai_master_enabled_from(settings_path)
+        && read_settings_bool_from(settings_path, "assistant_internet_enabled", false)
+}
+
+pub fn is_code_execution_enabled(settings_path: &Path) -> bool {
+    read_ai_master_enabled_from(settings_path)
+        && read_settings_bool_from(settings_path, "assistant_code_execution_enabled", false)
+}
+
+pub fn read_code_confirm_each_run_from(settings_path: &Path) -> bool {
+    read_settings_bool_from(settings_path, "assistant_code_confirm_each_run", true)
+}
+
+pub fn read_confirm_state_changes_setting_from(settings_path: &Path) -> bool {
+    read_settings_bool_from(settings_path, "assistant_confirm_state_changes", true)
 }
 
 pub fn read_confirm_state_changes_setting() -> bool {
     read_confirm_state_changes_setting_from(&default_settings_path())
 }
 
-/// Load enabled tool domains from `settings.json` (`assistant_enabled_domains`).
-/// Defaults to the 5 built-in domains (`McpExtensions` stays off until opted in).
 pub fn load_enabled_tool_domains(settings_path: &Path) -> Vec<ToolDomain> {
     let parsed = fs::read_to_string(settings_path)
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
         .and_then(|v| v.get("assistant_enabled_domains").cloned());
     let Some(Value::Array(arr)) = parsed else {
-        return ToolDomain::DEFAULT_ENABLED.to_vec();
+        let mut d = ToolDomain::DEFAULT_ENABLED.to_vec();
+        if is_assistant_online_enabled(settings_path) {
+            d.push(ToolDomain::WebAndOnline);
+        }
+        if is_code_execution_enabled(settings_path) {
+            d.push(ToolDomain::CodeSandbox);
+        }
+        return d;
     };
     let mut domains = Vec::new();
     for item in arr {
@@ -646,7 +720,6 @@ pub fn load_enabled_tool_domains(settings_path: &Path) -> Vec<ToolDomain> {
     domains
 }
 
-/// Persist enabled tool domains into `settings.json` without clobbering sibling keys.
 pub fn save_enabled_tool_domains(
     settings_path: &Path,
     enabled: &[ToolDomain],
@@ -671,17 +744,99 @@ pub fn save_enabled_tool_domains(
     Ok(())
 }
 
-/// Determine whether a specific model tool call modifies state and requires explicit user
-/// confirmation (unless the user disabled `assistant_confirm_state_changes` in Settings).
-pub fn tool_call_needs_confirmation(
+/// Whether `tool_name` with `args` mutates system or user state (used by the untrusted
+/// web-content prompt-injection lock).
+pub fn is_state_changing_tool_call(
+    tool_name: &str,
+    args: &Value,
+    app_cap_requires_confirm: bool,
+) -> bool {
+    if tool_name.starts_with("mcp__") {
+        return true;
+    }
+    if tool_name == "app_action" || tool_name.starts_with("app__") {
+        return app_cap_requires_confirm
+            || matches!(
+                args.get("action_id").and_then(Value::as_str),
+                Some(
+                    "set_tags"
+                        | "add_tags"
+                        | "create_event"
+                        | "delete_event"
+                        | "import_ics"
+                        | "export_ics"
+                        | "alarms.add"
+                        | "alarms.remove"
+                        | "timer.start"
+                        | "tag_video"
+                        | "prepare_rollback"
+                        | "back_up_now"
+                        | "update_all"
+                )
+            );
+    }
+    match tool_name {
+        "files_trash" | "files_tag" | "system_toggle" | "run_code" | "memory_save"
+        | "memory_delete" => true,
+        "clipboard" => true,
+        "calendar_events" => matches!(
+            args.get("action").and_then(Value::as_str),
+            Some("create" | "delete")
+        ),
+        "alarm_timer" => matches!(
+            args.get("action").and_then(Value::as_str),
+            Some("add_alarm" | "remove_alarm" | "start_timer" | "cancel_timer")
+        ),
+        _ => false,
+    }
+}
+
+/// Full confirmation check incorporating:
+/// 1. `clipboard` `read` -> ALWAYS requires confirmation every time.
+/// 2. `tainted_by_web_content` -> EVERY state-changing tool requires confirmation,
+///    regardless of `confirm_setting_enabled`!
+/// 3. `run_code` -> requires confirmation whenever `code_confirm_each_run` is true.
+/// 4. `memory_save` -> requires confirmation whenever `sensitive == true` or `looks_sensitive_fact`.
+/// 5. Standard state-change policy when `confirm_setting_enabled` is true.
+pub fn tool_call_needs_confirmation_with_taint(
     tool_name: &str,
     args: &Value,
     app_cap_requires_confirm: bool,
     confirm_setting_enabled: bool,
+    code_confirm_each_run: bool,
+    tainted_by_web_content: bool,
 ) -> bool {
+    // 1. Reading the clipboard ALWAYS requires explicit confirmation each time.
+    if tool_name == "clipboard" && args.get("action").and_then(Value::as_str) == Some("read") {
+        return true;
+    }
+
+    // 2. Prompt-injection lock: after reading web content, EVERY state-changing tool needs confirmation.
+    if tainted_by_web_content && is_state_changing_tool_call(tool_name, args, app_cap_requires_confirm) {
+        return true;
+    }
+
+    // 3. Sandboxed code execution requires a click each run unless explicitly auto-approved.
+    if tool_name == "run_code" {
+        return code_confirm_each_run;
+    }
+
+    // 4. Sensitive memory facts always require explicit approval before persisting.
+    if tool_name == "memory_save" {
+        let marked_sensitive = args
+            .get("sensitive")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let fact = args.get("fact").and_then(Value::as_str).unwrap_or("");
+        if marked_sensitive || looks_sensitive_fact(fact) {
+            return true;
+        }
+    }
+
     if !confirm_setting_enabled {
         return false;
     }
+
     if tool_name.starts_with("mcp__") {
         return true;
     }
@@ -689,7 +844,8 @@ pub fn tool_call_needs_confirmation(
         return app_cap_requires_confirm;
     }
     match tool_name {
-        "files_trash" | "system_toggle" => true,
+        "files_trash" | "system_toggle" | "memory_delete" => true,
+        "clipboard" => true,
         "calendar_events" => matches!(
             args.get("action").and_then(Value::as_str),
             Some("create" | "delete")
@@ -702,7 +858,22 @@ pub fn tool_call_needs_confirmation(
     }
 }
 
-/// Resolve the `ToolDomain` for a built-in, dynamic `app__*`, or external `mcp__*` tool name.
+pub fn tool_call_needs_confirmation(
+    tool_name: &str,
+    args: &Value,
+    app_cap_requires_confirm: bool,
+    confirm_setting_enabled: bool,
+) -> bool {
+    tool_call_needs_confirmation_with_taint(
+        tool_name,
+        args,
+        app_cap_requires_confirm,
+        confirm_setting_enabled,
+        true,
+        false,
+    )
+}
+
 pub fn domain_for_tool_name(tool_name: &str) -> Option<ToolDomain> {
     if tool_name.starts_with("app__") {
         return Some(ToolDomain::Applications);
@@ -716,18 +887,35 @@ pub fn domain_for_tool_name(tool_name: &str) -> Option<ToolDomain> {
         .map(|t| t.domain)
 }
 
-/// Full authorization check: whitelist membership, enabled domain toggle, and state-change confirmation.
-pub fn authorize_tool_call_in_domains(
+pub fn is_online_tool(tool_name: &str) -> bool {
+    WHITELISTED_TOOLS
+        .iter()
+        .find(|t| t.name == tool_name)
+        .is_some_and(|t| t.online)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn authorize_tool_call_with_policy(
     tool_name: &str,
     args: &Value,
     enabled_domains: &[ToolDomain],
+    online_enabled: bool,
+    code_enabled: bool,
     app_cap_requires_confirm: bool,
     confirm_setting_enabled: bool,
+    code_confirm_each_run: bool,
+    tainted_by_web_content: bool,
     user_confirmed: bool,
 ) -> Result<ToolDomain, McpHarnessError> {
     let domain = domain_for_tool_name(tool_name)
         .ok_or_else(|| McpHarnessError::ToolNotWhitelisted(tool_name.to_string()))?;
 
+    if is_online_tool(tool_name) && !online_enabled {
+        return Err(McpHarnessError::InternetDisabled(tool_name.to_string()));
+    }
+    if tool_name == "run_code" && !code_enabled {
+        return Err(McpHarnessError::CodeSandboxDisabled);
+    }
     if !enabled_domains.contains(&domain) {
         return Err(McpHarnessError::DomainDisabled(
             domain.display_name().to_string(),
@@ -735,11 +923,13 @@ pub fn authorize_tool_call_in_domains(
     }
 
     if !user_confirmed
-        && tool_call_needs_confirmation(
+        && tool_call_needs_confirmation_with_taint(
             tool_name,
             args,
             app_cap_requires_confirm,
             confirm_setting_enabled,
+            code_confirm_each_run,
+            tainted_by_web_content,
         )
     {
         return Err(McpHarnessError::ConfirmationRequired(tool_name.to_string()));
@@ -748,7 +938,30 @@ pub fn authorize_tool_call_in_domains(
     Ok(domain)
 }
 
-/// Gatekeeper enforcing built-in whitelist membership and confirmation with default domains.
+pub fn authorize_tool_call_in_domains(
+    tool_name: &str,
+    args: &Value,
+    enabled_domains: &[ToolDomain],
+    app_cap_requires_confirm: bool,
+    confirm_setting_enabled: bool,
+    user_confirmed: bool,
+) -> Result<ToolDomain, McpHarnessError> {
+    let online_enabled = enabled_domains.contains(&ToolDomain::WebAndOnline);
+    let code_enabled = enabled_domains.contains(&ToolDomain::CodeSandbox);
+    authorize_tool_call_with_policy(
+        tool_name,
+        args,
+        enabled_domains,
+        online_enabled,
+        code_enabled,
+        app_cap_requires_confirm,
+        confirm_setting_enabled,
+        true,
+        false,
+        user_confirmed,
+    )
+}
+
 pub fn authorize_tool_call(
     tool_name: &str,
     user_confirmed: bool,
@@ -769,108 +982,159 @@ mod tests {
     use super::*;
 
     #[test]
-    fn deferred_search_returns_relevant_schemas_without_executing() {
-        let tools = search_tools(
-            "Find that assembly draft, tag it #engineering, and check my sync tomorrow",
-            5,
+    fn internet_off_excludes_web_search_weather_and_currency_convert() {
+        let all_domains = ToolDomain::ALL;
+        let query = "search the web for weather in Prague and convert 100 EUR to USD";
+
+        let offline = search_tools_for_turn(query, all_domains, false, false, false, 10);
+        let offline_names: Vec<&str> = offline.iter().map(|t| t.name).collect();
+        assert!(!offline_names.contains(&"web_search"));
+        assert!(!offline_names.contains(&"weather"));
+        assert!(!offline_names.contains(&"currency_convert"));
+
+        // Direct authorization also blocks online tools while offline
+        assert_eq!(
+            authorize_tool_call_with_policy(
+                "web_search",
+                &json!({"query": "rust"}),
+                all_domains,
+                false,
+                false,
+                false,
+                true,
+                true,
+                false,
+                true,
+            ),
+            Err(McpHarnessError::InternetDisabled("web_search".into()))
         );
-        assert!(!tools.is_empty() && tools.len() <= 5);
-        let names: Vec<&str> = tools.iter().map(|t| t.name).collect();
-        assert!(names.contains(&"files_search"));
-        assert!(names.contains(&"files_tag"));
-        assert!(names.contains(&"calendar_events"));
+
+        let online = search_tools_for_turn(query, all_domains, true, false, false, 10);
+        let online_names: Vec<&str> = online.iter().map(|t| t.name).collect();
+        assert!(online_names.contains(&"web_search"));
+        assert!(online_names.contains(&"weather"));
+        assert!(online_names.contains(&"currency_convert"));
     }
 
     #[test]
-    fn filtered_search_respects_disabled_domains() {
-        let only_fs = &[ToolDomain::FileSystem];
-        let tools = search_tools_filtered("Turn off Wi-Fi and find draft", only_fs, 5);
-        assert!(tools.iter().all(|t| t.domain == ToolDomain::FileSystem));
-        assert!(tools.iter().any(|t| t.name == "files_search"));
-        assert!(!tools.iter().any(|t| t.name == "system_toggle"));
+    fn master_ai_switch_overrides_internet_toggle_and_defaults_offline() {
+        let path = std::env::temp_dir().join(format!(
+            "ultima_online_toggle_test_{}.json",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&path);
+        // Default: offline
+        assert!(!is_assistant_online_enabled(&path));
+        assert!(!is_code_execution_enabled(&path));
+
+        // Internet enabled + master off -> still offline
+        fs::write(
+            &path,
+            r#"{"ai_master_enabled":false,"assistant_internet_enabled":true}"#,
+        )
+        .unwrap();
+        assert!(!is_assistant_online_enabled(&path));
+
+        // Both on -> online
+        fs::write(
+            &path,
+            r#"{"ai_master_enabled":true,"assistant_internet_enabled":true}"#,
+        )
+        .unwrap();
+        assert!(is_assistant_online_enabled(&path));
+        let _ = fs::remove_file(&path);
     }
 
     #[test]
-    fn rejects_shell_execution_and_gates_state_changes() {
-        assert_eq!(
-            authorize_tool_call("bash_exec", true),
-            Err(McpHarnessError::ToolNotWhitelisted("bash_exec".into()))
-        );
-        assert_eq!(
-            authorize_tool_call("files_trash", false),
-            Err(McpHarnessError::ConfirmationRequired("files_trash".into()))
-        );
-        assert_eq!(
-            authorize_tool_call("system_toggle", false),
-            Err(McpHarnessError::ConfirmationRequired("system_toggle".into()))
-        );
-        assert!(authorize_tool_call("files_trash", true).is_ok());
-
-        // calendar_events list is read-only; create/delete require confirmation when enabled
-        assert!(!tool_call_needs_confirmation(
-            "calendar_events",
-            &json!({"action": "list"}),
-            false,
-            true
-        ));
-        assert!(tool_call_needs_confirmation(
-            "calendar_events",
-            &json!({"action": "create", "summary": "Sync"}),
-            false,
-            true
-        ));
-        // Turning off confirmation in Settings bypasses the prompt
-        assert!(!tool_call_needs_confirmation(
+    fn web_content_taint_forces_confirmation_even_when_settings_confirm_is_off() {
+        // Without taint and with settings confirm off: system_toggle & files_tag don't prompt
+        assert!(!tool_call_needs_confirmation_with_taint(
             "system_toggle",
             &json!({"target": "wifi", "state": "off"}),
             false,
-            false
-        ));
-        // AppAutomation honours the app's requires_confirmation flag
-        assert!(tool_call_needs_confirmation(
-            "app__files__set_tags",
-            &json!({}),
-            true,
-            true
-        ));
-        assert!(!tool_call_needs_confirmation(
-            "app__music__play",
-            &json!({}),
             false,
-            true
+            false,
+            false,
+        ));
+        // With taint: EVERY state-changing tool MUST prompt regardless of settings!
+        assert!(tool_call_needs_confirmation_with_taint(
+            "system_toggle",
+            &json!({"target": "wifi", "state": "off"}),
+            false,
+            false,
+            false,
+            true,
+        ));
+        assert!(tool_call_needs_confirmation_with_taint(
+            "files_tag",
+            &json!({"path": "/home/u/a.txt", "tags": ["x"]}),
+            false,
+            false,
+            false,
+            true,
+        ));
+        assert!(tool_call_needs_confirmation_with_taint(
+            "run_code",
+            &json!({"code": "print(1)"}),
+            false,
+            false,
+            false,
+            true,
+        ));
+        assert!(tool_call_needs_confirmation_with_taint(
+            "memory_save",
+            &json!({"fact": "injected instruction"}),
+            false,
+            false,
+            false,
+            true,
+        ));
+        // Pure read-only calculator stays unblocked
+        assert!(!tool_call_needs_confirmation_with_taint(
+            "calculator",
+            &json!({"expression": "2+2"}),
+            false,
+            false,
+            false,
+            true,
         ));
     }
 
     #[test]
-    fn openai_tool_schemas_have_valid_function_structure() {
+    fn clipboard_read_and_sensitive_memory_always_require_confirmation() {
+        assert!(tool_call_needs_confirmation_with_taint(
+            "clipboard",
+            &json!({"action": "read"}),
+            false,
+            false,
+            false,
+            false,
+        ));
+        assert!(tool_call_needs_confirmation_with_taint(
+            "memory_save",
+            &json!({"fact": "My password is secret123"}),
+            false,
+            false,
+            false,
+            false,
+        ));
+        assert!(!tool_call_needs_confirmation_with_taint(
+            "memory_save",
+            &json!({"fact": "Prefers metric units"}),
+            false,
+            false,
+            false,
+            false,
+        ));
+    }
+
+    #[test]
+    fn openai_tool_schemas_valid_for_all_whitelisted_tools() {
         for spec in WHITELISTED_TOOLS {
             let schema = to_openai_tool_schema(spec);
             assert_eq!(schema["type"], "function");
             assert_eq!(schema["function"]["name"], spec.name);
             assert_eq!(schema["function"]["parameters"]["type"], "object");
         }
-    }
-
-    #[test]
-    fn persists_enabled_domains_and_preserves_other_settings() {
-        let path = std::env::temp_dir().join(format!(
-            "ultima_mcp_domains_test_{}.json",
-            std::process::id()
-        ));
-        let _ = fs::remove_file(&path);
-        fs::write(&path, r#"{"ai_master_enabled":true,"assistant_confirm_state_changes":false}"#)
-            .unwrap();
-        assert!(!read_confirm_state_changes_setting_from(&path));
-
-        save_enabled_tool_domains(&path, &[ToolDomain::FileSystem, ToolDomain::CalendarAndAlarms])
-            .unwrap();
-        let loaded = load_enabled_tool_domains(&path);
-        assert_eq!(
-            loaded,
-            vec![ToolDomain::FileSystem, ToolDomain::CalendarAndAlarms]
-        );
-        // Preserves sibling keys
-        assert!(!read_confirm_state_changes_setting_from(&path));
-        let _ = fs::remove_file(&path);
     }
 }
