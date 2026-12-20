@@ -447,19 +447,18 @@ mod tests {
             .map(|s| s.success())
             .unwrap_or(false);
         if bwrap_works {
-            let res = run_python_in_bwrap(
-                "import os, socket\n\
-assert not os.path.exists('/home'), 'home must not exist'\n\
-try:\n\
-    s = socket.create_connection(('1.1.1.1', 80), timeout=1)\n\
-    raise SystemExit('network unexpectedly reachable')\n\
-except OSError:\n\
-    print('ISOLATED_OK')\n",
-                &[],
-                &CodeSandboxLimits::default(),
-            )
-            .await
-            .unwrap();
+            let py_check = concat!(
+                "import os, socket\n",
+                "assert not os.path.exists('/home'), 'home must not exist'\n",
+                "try:\n",
+                "    s = socket.create_connection(('1.1.1.1', 80), timeout=1)\n",
+                "    raise SystemExit('network unexpectedly reachable')\n",
+                "except OSError:\n",
+                "    print('ISOLATED_OK')\n",
+            );
+            let res = run_python_in_bwrap(py_check, &[], &CodeSandboxLimits::default())
+                .await
+                .unwrap();
             assert!(res.ok, "bwrap run failed: {:?}", res);
             assert!(res.stdout.contains("ISOLATED_OK"));
         }
