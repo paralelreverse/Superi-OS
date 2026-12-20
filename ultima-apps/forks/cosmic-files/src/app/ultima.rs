@@ -14,7 +14,8 @@ use cosmic::iced::futures::SinkExt;
 use cosmic::iced::{Alignment, Length, Subscription, stream};
 use cosmic::widget::segmented_button::{self, Entity};
 use cosmic::widget::{self, icon};
-use cosmic::{Element, Task, theme};
+use cosmic::app::Task;
+use cosmic::{Application, Element, theme};
 
 use super::{App, ContextPage, FavoriteIndex, Message, MounterData, Mode, PreviewKind};
 use crate::config::Favorite;
