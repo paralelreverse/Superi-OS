@@ -1,15 +1,44 @@
-//! Conversation state, collapsible local tool-execution trace, pending destructive-call
-//! confirmation, and persistent thread storage (`~/.local/share/ultima/assistant/threads.json`).
+//! Conversation state, collapsible local tool-execution trace, pending confirmation
+//! state, and persistent thread storage (`~/.local/share/ultima/assistant/threads.json`).
 
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+use ultima_ai_harness::executor::{QuickActionSpec, ToolExecutionContext};
+use ultima_ai_harness::thinking::SuspendedToolLoop;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuickAction {
     pub id: String,
     pub label: String,
     pub target: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_id: Option<String>,
+    #[serde(default)]
+    pub params_json: String,
+}
+
+impl QuickAction {
+    pub fn from_spec(spec: QuickActionSpec) -> Self {
+        let id = spec
+            .action_id
+            .clone()
+            .or_else(|| spec.app.clone())
+            .unwrap_or_else(|| spec.kind.clone());
+        Self {
+            id,
+            label: spec.label,
+            target: spec.target,
+            kind: spec.kind,
+            app: spec.app,
+            action_id: spec.action_id,
+            params_json: spec.params_json,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,11 +75,13 @@ impl ChatThread {
     }
 }
 
-/// Queued destructive MCP tool call awaiting explicit user approval in the UI.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Paused model-requested state-changing tool call awaiting explicit user approval in the UI.
+#[derive(Debug, Clone)]
 pub struct PendingDestructiveCall {
     pub tool_name: String,
-    pub prompt: String,
+    pub summary: String,
+    pub suspended: SuspendedToolLoop,
+    pub context: ToolExecutionContext,
 }
 
 pub fn default_threads_path() -> PathBuf {
@@ -91,7 +122,10 @@ mod tests {
 
     #[test]
     fn roundtrips_persistent_chat_threads_atomically() {
-        let path = std::env::temp_dir().join(format!("ultima_assistant_threads_{}.json", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "ultima_assistant_threads_{}.json",
+            std::process::id()
+        ));
         let _ = fs::remove_file(&path);
         let mut t = ChatThread::new_empty("thread-9");
         t.title = "Assembly Draft".into();
@@ -103,6 +137,10 @@ mod tests {
                 id: "open_freecad".into(),
                 label: "Open in FreeCAD".into(),
                 target: "/tmp/bracket.fcstd".into(),
+                kind: "open_app".into(),
+                app: Some("FreeCAD".into()),
+                action_id: None,
+                params_json: String::new(),
             }],
         });
         save_threads(&path, &[t]).unwrap();
@@ -111,5 +149,23 @@ mod tests {
         assert_eq!(loaded[0].title, "Assembly Draft");
         assert_eq!(loaded[0].messages[0].actions[0].label, "Open in FreeCAD");
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn loads_legacy_threads_without_quick_action_automation_fields() {
+        let legacy = r#"[{
+            "id": "t1",
+            "title": "Old",
+            "date_label": "Yesterday",
+            "messages": [{
+                "is_user": false,
+                "text": "Found it",
+                "trace": null,
+                "actions": [{"id": "files_search", "label": "Show in Files", "target": "/home/u"}]
+            }]
+        }]"#;
+        let parsed: Vec<ChatThread> = serde_json::from_str(legacy).unwrap();
+        assert_eq!(parsed[0].messages[0].actions[0].label, "Show in Files");
+        assert_eq!(parsed[0].messages[0].actions[0].kind, "");
     }
 }

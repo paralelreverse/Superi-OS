@@ -482,6 +482,7 @@ pub fn remote_help_schema() -> ExtensionPageSchema {
 
 pub fn accessibility_voice_schema() -> ExtensionPageSchema {
     let ai_enabled = read_settings_bool("ai_master_enabled", true);
+    let confirm_state_changes = read_settings_bool("assistant_confirm_state_changes", true);
     ExtensionPageSchema {
         meta: ExtensionMetadata {
             id: "accessibility-voice".into(),
@@ -497,6 +498,12 @@ pub fn accessibility_voice_schema() -> ExtensionPageSchema {
                     label: "Master Local AI Switch".into(),
                     description: Some("Off disables llama-server, Tier 1/2 enrichment, and voice ASR.".into()),
                     value: ai_enabled,
+                },
+                DeclarativeWidget::Toggle {
+                    id: "assistant_confirm_state_changes".into(),
+                    label: "Confirm Assistant State Changes".into(),
+                    description: Some("Ask before Ultima Assistant trashes files, flips system toggles, edits calendar events, or runs app/MCP mutations.".into()),
+                    value: confirm_state_changes,
                 },
                 DeclarativeWidget::Toggle {
                     id: "live_captions_enabled".into(),
@@ -561,6 +568,11 @@ pub fn handle_continuity_widget(ext_id: &str, widget_id: &str, val: &str) {
         ("accessibility-voice", "ai_master_enabled") => {
             if let Ok(b) = trimmed.parse::<bool>() {
                 let _ = write_settings_bool("ai_master_enabled", b);
+            }
+        }
+        ("accessibility-voice", "assistant_confirm_state_changes") => {
+            if let Ok(b) = trimmed.parse::<bool>() {
+                let _ = write_settings_bool("assistant_confirm_state_changes", b);
             }
         }
         ("accessibility-voice", "live_captions_enabled") => {

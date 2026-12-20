@@ -54,6 +54,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let report = serde_json::json!({
             "ai_master_enabled": ai_master_enabled,
             "backend": backend,
+            "base_args": ultima_ai_dispatch::base_llama_server_args(&model_path),
             "llama_args": backend.llama_server_args(),
             "gpus": gpus,
             "cpu": cpu,
@@ -114,22 +115,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manifest: ModelHashManifest = serde_json::from_str(&fs::read_to_string(&manifest_path)?)?;
     verify_gguf_against_manifest(&model_path, &manifest)?;
 
-    // 3. Exec llama-server on loopback with --reasoning off default
+    // 3. Exec llama-server on loopback with --jinja (for OpenAI tool_calls) and --reasoning off default
     let mut cmd = Command::new(&llama_bin);
-    cmd.args([
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "11435",
-        "--model",
-        &model_path.to_string_lossy(),
-        "--alias",
-        "lfm3-vl",
-        "--ctx-size",
-        "4096",
-        "--reasoning",
-        "off",
-    ]);
+    cmd.args(ultima_ai_dispatch::base_llama_server_args(&model_path));
     cmd.args(backend.llama_server_args());
     for (k, v) in backend.env_overrides() {
         cmd.env(k, v);
