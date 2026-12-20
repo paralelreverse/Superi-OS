@@ -134,9 +134,13 @@ impl UltimaAssistantApp {
     }
 
     fn refresh_settings_flags(&mut self) {
-        let settings_path = default_settings_path();
-        self.online_enabled = is_assistant_online_enabled(&settings_path);
-        self.code_enabled = is_code_execution_enabled(&settings_path);
+        if let Ok(settings_path) = default_settings_path() {
+            self.online_enabled = is_assistant_online_enabled(&settings_path);
+            self.code_enabled = is_code_execution_enabled(&settings_path);
+        } else {
+            self.online_enabled = false;
+            self.code_enabled = false;
+        }
     }
 
     fn dispatch_prompt(&mut self, prompt: String) -> Task<Message> {
@@ -187,7 +191,8 @@ impl UltimaAssistantApp {
         Task::perform(
             async move {
                 let t0 = Instant::now();
-                let settings_path = default_settings_path();
+                let settings_path = default_settings_path()?;
+                let memory_path = default_memory_path()?;
                 let online_enabled = is_assistant_online_enabled(&settings_path);
                 let code_execution_enabled = is_code_execution_enabled(&settings_path);
                 let code_confirm_each_run = read_code_confirm_each_run_from(&settings_path);
@@ -247,7 +252,7 @@ impl UltimaAssistantApp {
                     mcp_config,
                     mcp_tools,
                     settings_path,
-                    memory_path: default_memory_path(),
+                    memory_path,
                     ai_endpoint: endpoint.clone(),
                 };
                 let runner = HarnessToolRunner { ctx: ctx.clone() };
@@ -574,10 +579,14 @@ impl cosmic::Application for UltimaAssistantApp {
     fn init(core: Core, initial_prompt: Self::Flags) -> (Self, Task<Self::Message>) {
         let threads_path = default_threads_path();
         let threads = load_threads(&threads_path);
-        let settings_path = default_settings_path();
-        let enabled_domains = load_enabled_tool_domains(&settings_path);
-        let online_enabled = is_assistant_online_enabled(&settings_path);
-        let code_enabled = is_code_execution_enabled(&settings_path);
+        let (enabled_domains, online_enabled, code_enabled) = match default_settings_path() {
+            Ok(settings_path) => (
+                load_enabled_tool_domains(&settings_path),
+                is_assistant_online_enabled(&settings_path),
+                is_code_execution_enabled(&settings_path),
+            ),
+            Err(_) => (ToolDomain::DEFAULT_ENABLED.to_vec(), false, false),
+        };
         let mcp_config = load_mcp_config(&default_mcp_config_path());
         let ai_endpoint = std::env::var("ULTIMA_AI_ENDPOINT")
             .unwrap_or_else(|_| "http://127.0.0.1:11435".into());
@@ -756,7 +765,9 @@ impl cosmic::Application for UltimaAssistantApp {
                         );
                     }
                 }
-                let _ = save_enabled_tool_domains(&default_settings_path(), &self.enabled_domains);
+                if let Ok(settings_path) = default_settings_path() {
+                    let _ = save_enabled_tool_domains(&settings_path, &self.enabled_domains);
+                }
                 if domain == ToolDomain::McpExtensions {
                     self.mcp_config.enabled =
                         self.enabled_domains.contains(&ToolDomain::McpExtensions);

@@ -531,7 +531,8 @@ async fn continue_tool_loop(
     loop {
         while let Some(tc) = remaining_calls.pop_front() {
             match runner.run_tool(&tc, false, security).await {
-                Ok(res) => {
+                Ok(mut res) => {
+                    let direct_reply = res.direct_user_reply.take();
                     absorb_tool_result(
                         &tc,
                         res,
@@ -542,6 +543,16 @@ async fn continue_tool_loop(
                         &mut generated_images,
                         &mut security,
                     );
+                    if let Some(reply) = direct_reply {
+                        return Ok(AgentLoopOutcome::Finished {
+                            content: reply,
+                            escalated_to_thinking,
+                            steps,
+                            actions,
+                            sources,
+                            generated_images,
+                        });
+                    }
                 }
                 Err(McpHarnessError::ConfirmationRequired(_)) => {
                     return Ok(AgentLoopOutcome::NeedsConfirmation(SuspendedToolLoop {
@@ -657,7 +668,8 @@ pub async fn resume_after_confirmation(
     let tc = suspended.pending_call;
     if approved {
         match runner.run_tool(&tc, true, suspended.security).await {
-            Ok(res) => {
+            Ok(mut res) => {
+                let direct_reply = res.direct_user_reply.take();
                 absorb_tool_result(
                     &tc,
                     res,
@@ -668,6 +680,16 @@ pub async fn resume_after_confirmation(
                     &mut suspended.generated_images,
                     &mut suspended.security,
                 );
+                if let Some(reply) = direct_reply {
+                    return Ok(AgentLoopOutcome::Finished {
+                        content: reply,
+                        escalated_to_thinking: suspended.escalated_to_thinking,
+                        steps: suspended.steps,
+                        actions: suspended.actions,
+                        sources: suspended.sources,
+                        generated_images: suspended.generated_images,
+                    });
+                }
             }
             Err(err) => {
                 let msg = err.to_string();

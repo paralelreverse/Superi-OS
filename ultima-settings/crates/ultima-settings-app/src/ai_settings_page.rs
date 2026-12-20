@@ -66,22 +66,26 @@ impl Default for AiSettingsData {
     }
 }
 
-pub fn settings_json_path() -> PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
+pub fn settings_json_path() -> Result<PathBuf, String> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-        .join("ultima/settings.json")
+        .ok_or_else(|| {
+            "Could not determine user config directory (XDG_CONFIG_HOME/HOME unset)".to_string()
+        })?;
+    Ok(base.join("ultima/settings.json"))
 }
 
-pub fn memory_json_path() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
+pub fn memory_json_path() -> Result<PathBuf, String> {
+    let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-        .join("ultima/assistant/memory.json")
+        .ok_or_else(|| {
+            "Could not determine user data directory (XDG_DATA_HOME/HOME unset)".to_string()
+        })?;
+    Ok(base.join("ultima/assistant/memory.json"))
 }
 
 pub fn current_uid() -> u32 {
@@ -218,10 +222,29 @@ pub fn load_memories_from(path: &Path) -> Vec<MemoryEntry> {
 pub fn save_memories_to(path: &Path, entries: &[MemoryEntry]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+        }
     }
     let tmp = path.with_extension("json.tmp");
     let json = serde_json::to_string_pretty(entries).unwrap_or_else(|_| "[]".into());
-    fs::write(&tmp, json)?;
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts.open(&tmp)?;
+    file.write_all(json.as_bytes())?;
+    drop(file);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
+    }
     fs::rename(&tmp, path)?;
     Ok(())
 }
@@ -273,6 +296,22 @@ pub fn add_memory_fact(path: &Path, fact: &str) -> Result<Vec<MemoryEntry>, Stri
     });
     save_memories_to(path, &entries).map_err(|e| format!("Failed saving memory.json: {e}"))?;
     Ok(entries)
+}
+
+fn has_secret_key(provider: &str) -> bool {
+    Command::new("secret-tool")
+        .args([
+            "lookup",
+            "service",
+            "ultima-assistant",
+            "provider",
+            provider,
+        ])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| !String::from_utf8_lossy(&o.stdout).trim().is_empty())
+        .unwrap_or(false)
 }
 
 fn store_secret_key(provider: &str, api_key: &str) -> Result<(), String> {
@@ -381,12 +420,14 @@ pub enum AiSettingsMessage {
     SaveMemory(String),
     DeleteMemory(String),
     ClearAllMemories,
+    KeyringActionCompleted(bool, String),
     StatusMessage(String),
 }
 
 pub struct AiSettingsPageState {
     pub data: AiSettingsData,
     pub api_key_draft: String,
+    pub provider_key_configured: bool,
     pub memories: Vec<MemoryEntry>,
     pub memory_drafts: BTreeMap<String, String>,
     pub new_memory_draft: String,
@@ -398,6 +439,7 @@ impl Default for AiSettingsPageState {
         let mut s = Self {
             data: AiSettingsData::default(),
             api_key_draft: String::new(),
+            provider_key_configured: false,
             memories: Vec::new(),
             memory_drafts: BTreeMap::new(),
             new_memory_draft: String::new(),
@@ -409,13 +451,32 @@ impl Default for AiSettingsPageState {
 }
 
 impl AiSettingsPageState {
+    pub fn is_web_search_ready(&self) -> bool {
+        if self.data.assistant_search_provider == "searxng" {
+            !self.data.assistant_searxng_url.trim().is_empty()
+        } else {
+            self.provider_key_configured
+        }
+    }
+
     pub fn reload(&mut self) {
-        self.data = load_ai_settings_from(&settings_json_path());
+        if let Ok(path) = settings_json_path() {
+            self.data = load_ai_settings_from(&path);
+        }
+        self.provider_key_configured = if self.data.assistant_search_provider == "searxng" {
+            false
+        } else {
+            has_secret_key(&self.data.assistant_search_provider)
+        };
         self.reload_memories();
     }
 
     pub fn reload_memories(&mut self) {
-        self.memories = load_memories_from(&memory_json_path());
+        if let Ok(path) = memory_json_path() {
+            self.memories = load_memories_from(&path);
+        } else {
+            self.memories.clear();
+        }
         self.memory_drafts = self
             .memories
             .iter()
@@ -424,8 +485,13 @@ impl AiSettingsPageState {
     }
 
     fn persist_settings(&mut self) {
-        if let Err(e) = save_ai_settings_to(&settings_json_path(), &self.data) {
-            self.status = format!("Failed saving settings.json: {e}");
+        match settings_json_path() {
+            Ok(path) => {
+                if let Err(e) = save_ai_settings_to(&path, &self.data) {
+                    self.status = format!("Failed saving settings.json: {e}");
+                }
+            }
+            Err(e) => self.status = e,
         }
     }
 
@@ -490,6 +556,8 @@ impl AiSettingsPageState {
             AiSettingsMessage::SelectSearchProvider(provider) => {
                 self.data.assistant_search_provider = provider.clone();
                 self.api_key_draft.clear();
+                self.provider_key_configured =
+                    provider != "searxng" && has_secret_key(&provider);
                 self.persist_settings();
                 self.status = format!("Web search provider set to `{provider}`.");
                 Task::none()
@@ -520,13 +588,20 @@ impl AiSettingsPageState {
                 Task::perform(
                     async move {
                         match store_secret_key(&provider, &secret) {
-                            Ok(()) => format!(
-                                "Stored `{provider}` API key in system keyring (libsecret). Not written to settings.json."
+                            Ok(()) => (
+                                true,
+                                format!(
+                                    "Stored `{provider}` API key in system keyring (libsecret). Not written to settings.json."
+                                ),
                             ),
-                            Err(e) => e,
+                            Err(e) => (false, e),
                         }
                     },
-                    |s| cosmic::Action::App(crate::Message::AiSettings(AiSettingsMessage::StatusMessage(s))),
+                    |(ok, s)| {
+                        cosmic::Action::App(crate::Message::AiSettings(
+                            AiSettingsMessage::KeyringActionCompleted(ok, s),
+                        ))
+                    },
                 )
             }
             AiSettingsMessage::ClearApiKeyFromKeyring => {
@@ -535,12 +610,24 @@ impl AiSettingsPageState {
                 Task::perform(
                     async move {
                         match clear_secret_key(&provider) {
-                            Ok(()) => format!("Removed `{provider}` API key from system keyring."),
-                            Err(e) => e,
+                            Ok(()) => (
+                                false,
+                                format!("Removed `{provider}` API key from system keyring."),
+                            ),
+                            Err(e) => (false, e),
                         }
                     },
-                    |s| cosmic::Action::App(crate::Message::AiSettings(AiSettingsMessage::StatusMessage(s))),
+                    |(ok, s)| {
+                        cosmic::Action::App(crate::Message::AiSettings(
+                            AiSettingsMessage::KeyringActionCompleted(ok, s),
+                        ))
+                    },
                 )
+            }
+            AiSettingsMessage::KeyringActionCompleted(configured, msg) => {
+                self.provider_key_configured = configured;
+                self.status = msg;
+                Task::none()
             }
             AiSettingsMessage::WeatherCityChanged(v) => {
                 self.data.assistant_weather_city = v;
@@ -582,7 +669,7 @@ impl AiSettingsPageState {
             }
             AiSettingsMessage::AddMemory => {
                 let fact = std::mem::take(&mut self.new_memory_draft);
-                match add_memory_fact(&memory_json_path(), &fact) {
+                match memory_json_path().and_then(|p| add_memory_fact(&p, &fact)) {
                     Ok(entries) => {
                         self.memories = entries;
                         self.memory_drafts = self
@@ -602,7 +689,7 @@ impl AiSettingsPageState {
             }
             AiSettingsMessage::SaveMemory(id) => {
                 let updated = self.memory_drafts.get(&id).cloned().unwrap_or_default();
-                match update_memory_fact(&memory_json_path(), &id, &updated) {
+                match memory_json_path().and_then(|p| update_memory_fact(&p, &id, &updated)) {
                     Ok(entries) => {
                         self.memories = entries;
                         self.status = format!("Updated memory `{id}`.");
@@ -612,7 +699,7 @@ impl AiSettingsPageState {
                 Task::none()
             }
             AiSettingsMessage::DeleteMemory(id) => {
-                match delete_memory_by_id(&memory_json_path(), &id) {
+                match memory_json_path().and_then(|p| delete_memory_by_id(&p, &id)) {
                     Ok(entries) => {
                         self.memories = entries;
                         self.memory_drafts.remove(&id);
@@ -623,13 +710,15 @@ impl AiSettingsPageState {
                 Task::none()
             }
             AiSettingsMessage::ClearAllMemories => {
-                match save_memories_to(&memory_json_path(), &[]) {
+                match memory_json_path()
+                    .and_then(|p| save_memories_to(&p, &[]).map_err(|e| format!("Failed clearing memory.json: {e}")))
+                {
                     Ok(()) => {
                         self.memories.clear();
                         self.memory_drafts.clear();
                         self.status = "Cleared all Assistant memories.".into();
                     }
-                    Err(e) => self.status = format!("Failed clearing memory.json: {e}"),
+                    Err(e) => self.status = e,
                 }
                 Task::none()
             }
@@ -724,6 +813,20 @@ impl AiSettingsPageState {
         col = col
             .push(text("Web Search Provider (plain UltimaAssistant/1 UA, zero cookies)").size(12))
             .push(prov_row);
+
+        if effective_online && !self.is_web_search_ready() {
+            let prompt = if self.data.assistant_search_provider == "searxng" {
+                "Web search isn't set up yet — enter your SearXNG instance URL below (localhost, LAN, or public) and click Save URL."
+            } else {
+                "Web search isn't set up yet — enter your API key below and click Save to Keyring."
+            };
+            col = col.push(
+                container(text(prompt).size(12))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .class(cosmic::theme::Container::Card),
+            );
+        }
 
         if self.data.assistant_search_provider == "searxng" {
             col = col.push(

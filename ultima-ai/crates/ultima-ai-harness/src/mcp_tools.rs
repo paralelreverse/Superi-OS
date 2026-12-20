@@ -645,13 +645,16 @@ pub fn search_tools(query: &str, max_tools: usize) -> Vec<&'static McpToolSpec> 
     search_tools_for_turn(query, ToolDomain::DEFAULT_ENABLED, false, false, false, max_tools)
 }
 
-pub fn default_settings_path() -> PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
+pub fn default_settings_path() -> Result<PathBuf, String> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(dirs::config_dir)
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-        .join("ultima/settings.json")
+        .ok_or_else(|| {
+            "Could not determine user config directory (XDG_CONFIG_HOME/HOME unset); refusing to use /tmp"
+                .to_string()
+        })?;
+    Ok(base.join("ultima/settings.json"))
 }
 
 fn read_settings_bool_from(settings_path: &Path, key: &str, default_val: bool) -> bool {
@@ -689,7 +692,9 @@ pub fn read_confirm_state_changes_setting_from(settings_path: &Path) -> bool {
 }
 
 pub fn read_confirm_state_changes_setting() -> bool {
-    read_confirm_state_changes_setting_from(&default_settings_path())
+    default_settings_path()
+        .map(|p| read_confirm_state_changes_setting_from(&p))
+        .unwrap_or(true)
 }
 
 pub fn load_enabled_tool_domains(settings_path: &Path) -> Vec<ToolDomain> {
@@ -744,36 +749,41 @@ pub fn save_enabled_tool_domains(
     Ok(())
 }
 
+/// Extract the action identifier from a dynamic `app__<slug>__<action>` tool name, if present.
+pub fn extract_dynamic_app_action_from_name(tool_name: &str) -> Option<&str> {
+    let rest = tool_name.strip_prefix("app__")?;
+    let (_, action) = rest.split_once("__")?;
+    (!action.is_empty()).then_some(action)
+}
+
+/// Strictly read-only app action prefixes allowed without confirmation during a web-tainted turn.
+pub fn is_read_only_app_action(action_id: &str) -> bool {
+    let low = action_id.trim().to_ascii_lowercase();
+    low.starts_with("get") || low.starts_with("list") || low.starts_with("search")
+}
+
 /// Whether `tool_name` with `args` mutates system or user state (used by the untrusted
 /// web-content prompt-injection lock).
-pub fn is_state_changing_tool_call(
+///
+/// For `app__*` and `app_action`, EVERY call is treated as state-changing unless its
+/// resolved `action_id` starts with `get`, `list`, or `search`.
+pub fn is_state_changing_tool_call_with_action(
     tool_name: &str,
     args: &Value,
     app_cap_requires_confirm: bool,
+    resolved_app_action_id: Option<&str>,
 ) -> bool {
     if tool_name.starts_with("mcp__") {
         return true;
     }
     if tool_name == "app_action" || tool_name.starts_with("app__") {
-        return app_cap_requires_confirm
-            || matches!(
-                args.get("action_id").and_then(Value::as_str),
-                Some(
-                    "set_tags"
-                        | "add_tags"
-                        | "create_event"
-                        | "delete_event"
-                        | "import_ics"
-                        | "export_ics"
-                        | "alarms.add"
-                        | "alarms.remove"
-                        | "timer.start"
-                        | "tag_video"
-                        | "prepare_rollback"
-                        | "back_up_now"
-                        | "update_all"
-                )
-            );
+        if app_cap_requires_confirm {
+            return true;
+        }
+        let action_id = resolved_app_action_id
+            .or_else(|| args.get("action_id").and_then(Value::as_str))
+            .or_else(|| extract_dynamic_app_action_from_name(tool_name));
+        return !action_id.is_some_and(is_read_only_app_action);
     }
     match tool_name {
         "files_trash" | "files_tag" | "system_toggle" | "run_code" | "memory_save"
@@ -791,17 +801,27 @@ pub fn is_state_changing_tool_call(
     }
 }
 
+pub fn is_state_changing_tool_call(
+    tool_name: &str,
+    args: &Value,
+    app_cap_requires_confirm: bool,
+) -> bool {
+    is_state_changing_tool_call_with_action(tool_name, args, app_cap_requires_confirm, None)
+}
+
 /// Full confirmation check incorporating:
 /// 1. `clipboard` `read` -> ALWAYS requires confirmation every time.
-/// 2. `tainted_by_web_content` -> EVERY state-changing tool requires confirmation,
+/// 2. `tainted_by_web_content` -> EVERY state-changing tool (including dynamic `app__*`
+///    whose action id does not start with `get`/`list`/`search`) requires confirmation,
 ///    regardless of `confirm_setting_enabled`!
 /// 3. `run_code` -> requires confirmation whenever `code_confirm_each_run` is true.
 /// 4. `memory_save` -> requires confirmation whenever `sensitive == true` or `looks_sensitive_fact`.
 /// 5. Standard state-change policy when `confirm_setting_enabled` is true.
-pub fn tool_call_needs_confirmation_with_taint(
+pub fn tool_call_needs_confirmation_with_taint_and_action(
     tool_name: &str,
     args: &Value,
     app_cap_requires_confirm: bool,
+    resolved_app_action_id: Option<&str>,
     confirm_setting_enabled: bool,
     code_confirm_each_run: bool,
     tainted_by_web_content: bool,
@@ -812,7 +832,14 @@ pub fn tool_call_needs_confirmation_with_taint(
     }
 
     // 2. Prompt-injection lock: after reading web content, EVERY state-changing tool needs confirmation.
-    if tainted_by_web_content && is_state_changing_tool_call(tool_name, args, app_cap_requires_confirm) {
+    if tainted_by_web_content
+        && is_state_changing_tool_call_with_action(
+            tool_name,
+            args,
+            app_cap_requires_confirm,
+            resolved_app_action_id,
+        )
+    {
         return true;
     }
 
@@ -858,6 +885,25 @@ pub fn tool_call_needs_confirmation_with_taint(
     }
 }
 
+pub fn tool_call_needs_confirmation_with_taint(
+    tool_name: &str,
+    args: &Value,
+    app_cap_requires_confirm: bool,
+    confirm_setting_enabled: bool,
+    code_confirm_each_run: bool,
+    tainted_by_web_content: bool,
+) -> bool {
+    tool_call_needs_confirmation_with_taint_and_action(
+        tool_name,
+        args,
+        app_cap_requires_confirm,
+        None,
+        confirm_setting_enabled,
+        code_confirm_each_run,
+        tainted_by_web_content,
+    )
+}
+
 pub fn tool_call_needs_confirmation(
     tool_name: &str,
     args: &Value,
@@ -895,13 +941,14 @@ pub fn is_online_tool(tool_name: &str) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn authorize_tool_call_with_policy(
+pub fn authorize_tool_call_with_policy_and_action(
     tool_name: &str,
     args: &Value,
     enabled_domains: &[ToolDomain],
     online_enabled: bool,
     code_enabled: bool,
     app_cap_requires_confirm: bool,
+    resolved_app_action_id: Option<&str>,
     confirm_setting_enabled: bool,
     code_confirm_each_run: bool,
     tainted_by_web_content: bool,
@@ -923,10 +970,11 @@ pub fn authorize_tool_call_with_policy(
     }
 
     if !user_confirmed
-        && tool_call_needs_confirmation_with_taint(
+        && tool_call_needs_confirmation_with_taint_and_action(
             tool_name,
             args,
             app_cap_requires_confirm,
+            resolved_app_action_id,
             confirm_setting_enabled,
             code_confirm_each_run,
             tainted_by_web_content,
@@ -936,6 +984,34 @@ pub fn authorize_tool_call_with_policy(
     }
 
     Ok(domain)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn authorize_tool_call_with_policy(
+    tool_name: &str,
+    args: &Value,
+    enabled_domains: &[ToolDomain],
+    online_enabled: bool,
+    code_enabled: bool,
+    app_cap_requires_confirm: bool,
+    confirm_setting_enabled: bool,
+    code_confirm_each_run: bool,
+    tainted_by_web_content: bool,
+    user_confirmed: bool,
+) -> Result<ToolDomain, McpHarnessError> {
+    authorize_tool_call_with_policy_and_action(
+        tool_name,
+        args,
+        enabled_domains,
+        online_enabled,
+        code_enabled,
+        app_cap_requires_confirm,
+        None,
+        confirm_setting_enabled,
+        code_confirm_each_run,
+        tainted_by_web_content,
+        user_confirmed,
+    )
 }
 
 pub fn authorize_tool_call_in_domains(
@@ -1098,6 +1174,38 @@ mod tests {
             false,
             true,
         ));
+        // Dynamic app__* mutation without requires_confirmation MUST still require confirmation when tainted
+        assert_eq!(
+            authorize_tool_call_with_policy_and_action(
+                "app__clock__alarms_add",
+                &json!({"hour": 7, "minute": 0}),
+                ToolDomain::DEFAULT_ENABLED,
+                false,
+                false,
+                false,
+                Some("alarms.add"),
+                false,
+                false,
+                true,
+                false,
+            ),
+            Err(McpHarnessError::ConfirmationRequired("app__clock__alarms_add".into()))
+        );
+        // Dynamic app__* read-only list/get/search stays allowed when tainted
+        assert!(authorize_tool_call_with_policy_and_action(
+            "app__clock__list_alarms",
+            &json!({}),
+            ToolDomain::DEFAULT_ENABLED,
+            false,
+            false,
+            false,
+            Some("list_alarms"),
+            false,
+            false,
+            true,
+            false,
+        )
+        .is_ok());
     }
 
     #[test]

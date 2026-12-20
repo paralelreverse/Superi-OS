@@ -263,12 +263,25 @@ fn extract_office_text(path: &Path) -> Result<String, String> {
             }
         }
     }
-    let tmp_dir = std::env::temp_dir().join(format!(
-        "ultima_office_{}_{}",
+    let rt_dir = crate::code_sandbox::assistant_runtime_dir()?;
+    let tmp_dir = rt_dir.join(format!(
+        "office_{}_{}",
         std::process::id(),
         chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
     ));
-    let _ = fs::create_dir_all(&tmp_dir);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&tmp_dir)
+            .map_err(|e| format!("Failed creating private Office temp dir: {e}"))?;
+    }
+    #[cfg(not(unix))]
+    {
+        fs::create_dir(&tmp_dir)
+            .map_err(|e| format!("Failed creating private Office temp dir: {e}"))?;
+    }
     let lo = Command::new("libreoffice")
         .args(["--headless", "--convert-to", "txt:Text", "--outdir"])
         .arg(&tmp_dir)

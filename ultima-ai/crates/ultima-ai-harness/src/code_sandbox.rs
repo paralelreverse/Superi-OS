@@ -11,6 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -22,6 +23,12 @@ pub const DEFAULT_WALL_TIMEOUT_SECS: u64 = 12;
 pub const DEFAULT_MEMORY_LIMIT_BYTES: u64 = 256 * 1024 * 1024;
 pub const DEFAULT_MAX_OUTPUT_BYTES: usize = 1024 * 1024;
 pub const MAX_SAVED_PNG_BYTES: u64 = 8 * 1024 * 1024;
+const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const LINUX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(target_os = "linux", not(any(target_arch = "aarch64", target_arch = "arm"))))]
+const LINUX_O_NOFOLLOW: i32 = 0o400000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CodeSandboxLimits {
@@ -250,43 +257,140 @@ async fn run_command_with_limits(
     ))
 }
 
-fn plots_cache_dir() -> PathBuf {
-    std::env::var_os("XDG_CACHE_HOME")
+/// Private per-user runtime directory (`$XDG_RUNTIME_DIR/ultima-assistant`, mode `0700`).
+/// Never falls back to shared `/tmp`.
+pub fn assistant_runtime_dir() -> Result<PathBuf, String> {
+    let base = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .ok_or_else(|| {
+            "XDG_RUNTIME_DIR is not set; refusing to stage sandbox files in shared /tmp".to_string()
+        })?;
+    let dir = base.join("ultima-assistant");
+    ensure_private_dir(&dir)?;
+    Ok(dir)
+}
+
+fn ensure_private_dir(dir: &Path) -> Result<(), String> {
+    if !dir.exists() {
+        fs::create_dir_all(dir)
+            .map_err(|e| format!("Failed creating private dir {}: {e}", dir.display()))?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("Failed setting 0700 on {}: {e}", dir.display()))?;
+    }
+    Ok(())
+}
+
+fn create_exclusive_private_dir(dir: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(dir)
+            .map_err(|e| format!("Failed creating exclusive sandbox dir {}: {e}", dir.display()))
+    }
+    #[cfg(not(unix))]
+    {
+        fs::create_dir(dir)
+            .map_err(|e| format!("Failed creating exclusive sandbox dir {}: {e}", dir.display()))
+    }
+}
+
+pub fn plots_cache_dir() -> Result<PathBuf, String> {
+    let base = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(dirs::cache_dir)
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-        .join("ultima/assistant/plots")
+        .ok_or_else(|| {
+            "Could not determine user cache directory (XDG_CACHE_HOME/HOME unset); refusing to use /tmp"
+                .to_string()
+        })?;
+    Ok(base.join("ultima/assistant/plots"))
 }
 
-fn collect_png_outputs(out_dir: &Path, run_tag: &str) -> Vec<PathBuf> {
+/// Safely collect real PNG files from `out_dir` without ever following symlinks:
+/// - checks `symlink_metadata` (`is_file()`)
+/// - opens source with `O_NOFOLLOW` and re-verifies `file.metadata().is_file()`
+/// - verifies the exact 8-byte PNG header `\x89PNG\r\n\x1a\n`
+/// - copies from the open handle (never by path) into a `0600` `create_new` file in `dest_root`.
+pub fn collect_png_outputs_to(out_dir: &Path, dest_root: &Path, run_tag: &str) -> Vec<PathBuf> {
     let mut saved = Vec::new();
     let Ok(entries) = fs::read_dir(out_dir) else {
         return saved;
     };
-    let dest_root = plots_cache_dir();
-    let _ = fs::create_dir_all(&dest_root);
+    if ensure_private_dir(dest_root).is_err() {
+        return saved;
+    }
 
     for entry in entries.flatten() {
         if saved.len() >= 4 {
             break;
         }
         let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()).map(|s| s.eq_ignore_ascii_case("png"))
+        if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.eq_ignore_ascii_case("png"))
             != Some(true)
         {
             continue;
         }
-        let Ok(meta) = fs::metadata(&path) else {
+        // Reject symlinks, directories, FIFOs, sockets, and oversized/empty files BEFORE opening.
+        let Ok(lmeta) = fs::symlink_metadata(&path) else {
             continue;
         };
-        if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_SAVED_PNG_BYTES {
+        if !lmeta.file_type().is_file() || lmeta.len() < 8 || lmeta.len() > MAX_SAVED_PNG_BYTES {
             continue;
         }
+
+        // Open without following symlinks (prevents TOCTOU symlink swap attacks).
+        let mut open_opts = fs::OpenOptions::new();
+        open_opts.read(true);
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            open_opts.custom_flags(LINUX_O_NOFOLLOW);
+        }
+        let Ok(mut src_file) = open_opts.open(&path) else {
+            continue;
+        };
+        let Ok(fmeta) = src_file.metadata() else {
+            continue;
+        };
+        if !fmeta.file_type().is_file() || fmeta.len() < 8 || fmeta.len() > MAX_SAVED_PNG_BYTES {
+            continue;
+        }
+
+        // Verify the exact 8-byte PNG signature before copying anything out.
+        let mut magic = [0u8; 8];
+        if src_file.read_exact(&mut magic).is_err() || &magic != PNG_MAGIC {
+            continue;
+        }
+
         let safe_name = sanitize_attachment_name(&path.to_string_lossy());
         let dest = dest_root.join(format!("{run_tag}_{safe_name}"));
-        if fs::copy(&path, &dest).is_ok() {
+        let mut dst_opts = fs::OpenOptions::new();
+        dst_opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            dst_opts.mode(0o600);
+        }
+        let Ok(mut dst_file) = dst_opts.open(&dest) else {
+            continue;
+        };
+
+        let mut remaining = std::io::Read::take(src_file, MAX_SAVED_PNG_BYTES - 8);
+        if dst_file.write_all(&magic).is_ok() && std::io::copy(&mut remaining, &mut dst_file).is_ok()
+        {
             saved.push(dest);
+        } else {
+            let _ = fs::remove_file(&dest);
         }
     }
     saved
@@ -299,23 +403,43 @@ pub async fn run_python_in_bwrap(
     attachments: &[(String, PathBuf)],
     limits: &CodeSandboxLimits,
 ) -> Result<CodeRunResult, String> {
+    let runtime_root = assistant_runtime_dir()?;
+    let plots_root = plots_cache_dir()?;
+    run_python_in_bwrap_with_dirs(code, attachments, limits, &runtime_root, &plots_root).await
+}
+
+pub async fn run_python_in_bwrap_with_dirs(
+    code: &str,
+    attachments: &[(String, PathBuf)],
+    limits: &CodeSandboxLimits,
+    runtime_root: &Path,
+    plots_root: &Path,
+) -> Result<CodeRunResult, String> {
     if code.trim().is_empty() {
         return Err("run_code requires non-empty Python `code`".into());
     }
+    ensure_private_dir(runtime_root)?;
     let run_tag = format!(
         "run_{}_{}",
         std::process::id(),
         chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
     );
-    let staging = std::env::temp_dir().join(format!("ultima_code_{run_tag}"));
+    let staging = runtime_root.join(format!("code_{run_tag}"));
+    create_exclusive_private_dir(&staging)?;
     let out_dir = staging.join("out");
-    fs::create_dir_all(&out_dir).map_err(|e| format!("Failed creating sandbox staging dir: {e}"))?;
+    if let Err(e) = create_exclusive_private_dir(&out_dir) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(e);
+    }
     let script_path = staging.join("script.py");
-    fs::write(&script_path, code).map_err(|e| format!("Failed writing sandbox script: {e}"))?;
+    if let Err(e) = fs::write(&script_path, code) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(format!("Failed writing sandbox script: {e}"));
+    }
 
     let bwrap_args = build_bwrap_python_args(&script_path, &out_dir, attachments, limits);
     let run_res = run_command_with_limits("bwrap", &bwrap_args, limits).await;
-    let saved_images = collect_png_outputs(&out_dir, &run_tag);
+    let saved_images = collect_png_outputs_to(&out_dir, plots_root, &run_tag);
     let _ = fs::remove_dir_all(&staging);
 
     let (exit_code, timed_out, stdout, stderr, output_truncated) = run_res?;
@@ -447,22 +571,73 @@ mod tests {
             .map(|s| s.success())
             .unwrap_or(false);
         if bwrap_works {
-            let py_check = concat!(
-                "import os, socket\n",
-                "assert not os.path.exists('/home'), 'home must not exist'\n",
-                "try:\n",
-                "    s = socket.create_connection(('1.1.1.1', 80), timeout=1)\n",
-                "    raise SystemExit('network unexpectedly reachable')\n",
-                "except OSError:\n",
-                "    print('ISOLATED_OK')\n",
-            );
-            let res = run_python_in_bwrap(py_check, &[], &CodeSandboxLimits::default())
-                .await
-                .unwrap();
+            let py_check = r#"import os, socket
+assert not os.path.exists('/home'), 'home must not exist'
+try:
+    socket.create_connection(('1.1.1.1', 80), timeout=1)
+    raise SystemExit('network unexpectedly reachable')
+except OSError:
+    print('ISOLATED_OK')
+"#;
+            let rt_dir = staging.join("rt");
+            let plots_dir = staging.join("plots");
+            let res = run_python_in_bwrap_with_dirs(
+                py_check,
+                &[],
+                &CodeSandboxLimits::default(),
+                &rt_dir,
+                &plots_dir,
+            )
+            .await
+            .unwrap();
             assert!(res.ok, "bwrap run failed: {:?}", res);
             assert!(res.stdout.contains("ISOLATED_OK"));
         }
 
         let _ = fs::remove_dir_all(&staging);
+    }
+
+    #[test]
+    fn collect_png_outputs_skips_symlinks_and_non_png_files() {
+        let base = std::env::temp_dir().join(format!(
+            "ultima_png_symlink_test_{}_{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let out_dir = base.join("out");
+        let dest_dir = base.join("plots");
+        fs::create_dir_all(&out_dir).unwrap();
+
+        // 1. Symlink pointing outside sandbox (e.g. /etc/hostname or another host file)
+        let secret_file = base.join("host_secret.txt");
+        fs::write(&secret_file, b"\x89PNG\r\n\x1a\nfake-secret-content").unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&secret_file, out_dir.join("x.png")).unwrap();
+            if Path::new("/etc/hostname").exists() {
+                std::os::unix::fs::symlink("/etc/hostname", out_dir.join("hostname.png")).unwrap();
+            }
+        }
+
+        // 2. Regular file with .png extension but invalid PNG signature
+        fs::write(out_dir.join("not_a_png.png"), b"plain text pretending to be png").unwrap();
+
+        let collected_bad = collect_png_outputs_to(&out_dir, &dest_dir, "run1");
+        assert!(
+            collected_bad.is_empty(),
+            "symlink and non-PNG files must never be copied out: {:?}",
+            collected_bad
+        );
+
+        // 3. Genuine regular PNG file IS copied out
+        let mut real_png = PNG_MAGIC.to_vec();
+        real_png.extend_from_slice(&[0, 0, 0, 13, b'I', b'H', b'D', b'R']);
+        fs::write(out_dir.join("chart.png"), &real_png).unwrap();
+
+        let collected_ok = collect_png_outputs_to(&out_dir, &dest_dir, "run2");
+        assert_eq!(collected_ok.len(), 1);
+        assert_eq!(fs::read(&collected_ok[0]).unwrap(), real_png);
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

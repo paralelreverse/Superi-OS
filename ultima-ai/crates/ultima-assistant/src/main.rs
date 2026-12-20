@@ -92,7 +92,9 @@ fn spawn_dbus_listener() {
                 .build()
                 .await
             {
-                let online = is_assistant_online_enabled(&default_settings_path());
+                let online = default_settings_path()
+                    .map(|p| is_assistant_online_enabled(&p))
+                    .unwrap_or(false);
                 let scope_path = assistant_cgroup_rel_path_for_uid(current_uid_best_effort());
                 let _ = conn
                     .call_method(

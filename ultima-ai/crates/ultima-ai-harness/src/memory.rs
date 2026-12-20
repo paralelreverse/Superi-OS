@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -19,13 +20,16 @@ pub struct MemoryEntry {
     pub embedding: Vec<f32>,
 }
 
-pub fn default_memory_path() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
+pub fn default_memory_path() -> Result<PathBuf, String> {
+    let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(dirs::data_local_dir)
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-        .join("ultima/assistant/memory.json")
+        .ok_or_else(|| {
+            "Could not determine user data directory (XDG_DATA_HOME/HOME unset); refusing to use /tmp"
+                .to_string()
+        })?;
+    Ok(base.join("ultima/assistant/memory.json"))
 }
 
 pub fn load_memories(path: &Path) -> Vec<MemoryEntry> {
@@ -38,10 +42,29 @@ pub fn load_memories(path: &Path) -> Vec<MemoryEntry> {
 pub fn save_memories(path: &Path, entries: &[MemoryEntry]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+        }
     }
     let tmp = path.with_extension("json.tmp");
     let json = serde_json::to_string_pretty(entries).unwrap_or_else(|_| "[]".into());
-    fs::write(&tmp, json)?;
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts.open(&tmp)?;
+    file.write_all(json.as_bytes())?;
+    drop(file);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
+    }
     fs::rename(&tmp, path)?;
     Ok(())
 }
@@ -267,6 +290,13 @@ mod tests {
         let e2 = add_memory(&path, "Main CAD software is FreeCAD", vec![0.0, 1.0]).unwrap();
         assert_eq!(e1.id, "mem-1");
         assert_eq!(e2.id, "mem-2");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "memory.json must be mode 0600, got {:o}", mode);
+        }
 
         let all = load_memories(&path);
         let hits = search_memories(&all, "metric celsius", None, 5);

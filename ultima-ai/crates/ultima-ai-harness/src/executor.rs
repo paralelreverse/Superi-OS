@@ -18,7 +18,7 @@ use crate::mcp_stdio::{
     call_stdio_mcp_tool, default_mcp_config_path, load_mcp_config, McpServersConfig, RemoteMcpTool,
 };
 use crate::mcp_tools::{
-    authorize_tool_call_with_policy, default_settings_path, is_assistant_online_enabled,
+    authorize_tool_call_with_policy_and_action, default_settings_path, is_assistant_online_enabled,
     is_code_execution_enabled, load_enabled_tool_domains, read_code_confirm_each_run_from,
     read_confirm_state_changes_setting_from, McpHarnessError, ToolDomain,
 };
@@ -29,7 +29,8 @@ use crate::notifications::execute_notifications_summary;
 use crate::screen_context::capture_screen_context_via_portal;
 use crate::weather::execute_weather;
 use crate::web_search::{
-    execute_web_search, validate_outbound_query, OutboundCheck, WebSource,
+    execute_web_search, is_web_search_not_configured_err, validate_outbound_query, OutboundCheck,
+    WebSource, WEB_SEARCH_NOT_CONFIGURED_MSG,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -91,6 +92,10 @@ pub struct ToolExecutionResult {
     /// Optional `data:image/png;base64,...` screenshot from `screen_context` for LFM3-VL.
     #[serde(default)]
     pub vision_image_data_url: Option<String>,
+    /// Optional direct user-facing reply (e.g. one-sentence setup hint when web search isn't
+    /// configured yet) that short-circuits the tool loop instead of surfacing a raw error.
+    #[serde(default)]
+    pub direct_user_reply: Option<String>,
 }
 
 impl ToolExecutionResult {
@@ -112,6 +117,7 @@ impl ToolExecutionResult {
             sources: Vec::new(),
             generated_images: Vec::new(),
             vision_image_data_url: None,
+            direct_user_reply: None,
         }
     }
 
@@ -133,6 +139,7 @@ impl ToolExecutionResult {
             sources: Vec::new(),
             generated_images: Vec::new(),
             vision_image_data_url: None,
+            direct_user_reply: None,
         }
     }
 }
@@ -156,9 +163,10 @@ pub struct ToolExecutionContext {
 }
 
 impl ToolExecutionContext {
-    pub fn load_default() -> Self {
-        let settings_path = default_settings_path();
-        Self {
+    pub fn load_default() -> Result<Self, String> {
+        let settings_path = default_settings_path()?;
+        let memory_path = default_memory_path()?;
+        Ok(Self {
             enabled_domains: load_enabled_tool_domains(&settings_path),
             online_enabled: is_assistant_online_enabled(&settings_path),
             code_execution_enabled: is_code_execution_enabled(&settings_path),
@@ -170,10 +178,10 @@ impl ToolExecutionContext {
             mcp_config: load_mcp_config(&default_mcp_config_path()),
             mcp_tools: Vec::new(),
             settings_path,
-            memory_path: default_memory_path(),
+            memory_path,
             ai_endpoint: std::env::var("ULTIMA_AI_ENDPOINT")
                 .unwrap_or_else(|_| "http://127.0.0.1:11435".into()),
-        }
+        })
     }
 }
 
@@ -861,14 +869,16 @@ pub async fn execute_tool_call_with_state(
     let known_app_confirm = dynamic_app_target
         .map(|(_, cap)| cap.requires_confirmation)
         .unwrap_or(false);
+    let resolved_app_action = dynamic_app_target.map(|(_, cap)| cap.action_id.as_str());
 
-    authorize_tool_call_with_policy(
+    authorize_tool_call_with_policy_and_action(
         tool_name,
         args,
         &ctx.enabled_domains,
         ctx.online_enabled,
         ctx.code_execution_enabled,
         known_app_confirm,
+        resolved_app_action,
         ctx.confirm_state_changes,
         ctx.code_confirm_each_run,
         tainted_by_web_content,
@@ -992,11 +1002,21 @@ pub async fn execute_tool_call_with_state(
                     Ok(res)
                 }
                 Err(err) => {
-                    let mut res = ToolExecutionResult::err(
-                        tool_name,
-                        format!("Web search failed for \"{check_text}\""),
-                        err,
-                    );
+                    let mut res = if is_web_search_not_configured_err(&err) {
+                        let mut r = ToolExecutionResult::err(
+                            tool_name,
+                            "Web search isn't set up yet (Settings → Local AI & Search)",
+                            WEB_SEARCH_NOT_CONFIGURED_MSG,
+                        );
+                        r.direct_user_reply = Some(WEB_SEARCH_NOT_CONFIGURED_MSG.to_string());
+                        r
+                    } else {
+                        ToolExecutionResult::err(
+                            tool_name,
+                            format!("Web search failed for \"{check_text}\""),
+                            err,
+                        )
+                    };
                     res.is_online = true;
                     Ok(res)
                 }
@@ -1988,7 +2008,7 @@ mod tests {
 
     #[tokio::test]
     async fn calculator_and_unit_convert_execute_deterministically_offline() {
-        let ctx = ToolExecutionContext::load_default();
+        let ctx = ToolExecutionContext::load_default().unwrap();
         let calc = execute_tool_call("calculator", &json!({"expression": "19.99 * 3"}), &ctx, false)
             .await
             .unwrap();
@@ -2006,5 +2026,40 @@ mod tests {
         .unwrap();
         assert!(unit.ok);
         assert!(unit.observation.contains("32"));
+    }
+
+    #[tokio::test]
+    async fn tainted_turn_blocks_dynamic_app_mutation_even_when_requires_confirmation_is_false() {
+        use crate::app_automation::{AppCapability, DiscoveredApp};
+        let mut ctx = ToolExecutionContext::load_default().unwrap();
+        ctx.confirm_state_changes = false;
+        ctx.discovered_apps = vec![DiscoveredApp {
+            bus_name: "org.ultima.Clock".into(),
+            object_path: "/org/ultima/AppAutomation".into(),
+            slug: "clock".into(),
+            display_name: "Ultima Clock".into(),
+            capabilities: vec![AppCapability {
+                action_id: "alarms.add".into(),
+                label: "Add Alarm".into(),
+                description: "Add an alarm".into(),
+                params_schema: json!({"type": "object"}),
+                requires_confirmation: false,
+            }],
+        }];
+        let res = execute_tool_call_with_state(
+            "app__clock__alarms_add",
+            &json!({"hour": 7, "minute": 0}),
+            &ctx,
+            false,
+            true,
+            false,
+        )
+        .await;
+        assert_eq!(
+            res,
+            Err(McpHarnessError::ConfirmationRequired(
+                "app__clock__alarms_add".into()
+            ))
+        );
     }
 }
