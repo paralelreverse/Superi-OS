@@ -85,18 +85,8 @@ impl Queue {
         self.rebuild(first);
     }
 
-    pub fn clear(&mut self) {
-        self.tracks.clear();
-        self.order.clear();
-        self.pos = None;
-    }
-
     pub fn is_empty(&self) -> bool {
         self.tracks.is_empty()
-    }
-
-    pub fn len(&self) -> usize {
-        self.tracks.len()
     }
 
     pub fn shuffle(&self) -> bool {
@@ -144,17 +134,6 @@ impl Queue {
             self.pos = Some(self.order.len() - 1);
         }
         self.current()
-    }
-
-    /// Library indices in play order, from the current track on.
-    pub fn upcoming(&self, n: usize) -> Vec<usize> {
-        let start = self.pos.unwrap_or(0);
-        self.order
-            .iter()
-            .skip(start)
-            .take(n)
-            .map(|&o| self.tracks[o])
-            .collect()
     }
 
     /// Library indices in play order.
@@ -225,7 +204,7 @@ mod tests {
         q.set_shuffle(true);
         q.set(vec![4, 5, 6, 7], 2);
         assert_eq!(q.current(), Some(6));
-        assert_eq!(q.upcoming(10).len(), 4);
+        assert_eq!(q.in_order().len(), 4);
     }
 
     #[test]

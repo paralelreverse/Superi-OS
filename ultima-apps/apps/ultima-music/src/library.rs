@@ -93,8 +93,10 @@ pub trait TagReader {
 }
 
 /// Reader that knows nothing: names come from the path only.
+#[cfg(test)]
 pub struct PathOnly;
 
+#[cfg(test)]
 impl TagReader for PathOnly {
     fn read(&self, _path: &Path) -> Option<TagInfo> {
         None
