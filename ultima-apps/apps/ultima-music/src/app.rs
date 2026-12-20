@@ -1108,7 +1108,7 @@ impl App {
             .into()
     }
 
-    fn track_list(&self, ctx: Context, tracks: &[usize], numbered: bool) -> Column<'_, Message> {
+    fn track_list(&self, ctx: Context, tracks: &[usize], numbered: bool) -> Column<'_, Message, cosmic::Theme> {
         let mut col = Column::new().spacing(2).width(Length::Fill);
         for (pos, &idx) in tracks.iter().enumerate() {
             let number = if numbered { self.library.tracks[idx].track_no } else { Some(pos as u32 + 1) };
