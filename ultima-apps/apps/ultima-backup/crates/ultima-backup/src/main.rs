@@ -1,0 +1,31 @@
+//! Ultima Backup & Recovery (`org.ultima.Backup`).
+//!
+//! - `ultima-backup`: the window.
+//! - `ultima-backup --scheduled`: headless automatic backup, run by the
+//!   `ultima-backup-auto` systemd user timer and path units.
+
+mod app;
+mod automation;
+mod ops;
+
+use std::sync::{Arc, Mutex};
+
+fn main() {
+    tracing_subscriber::fmt()
+        .with_env_filter("ultima_backup=info")
+        .init();
+
+    if std::env::args().skip(1).any(|a| a == "--scheduled") {
+        std::process::exit(ops::run_scheduled());
+    }
+
+    let shared = Arc::new(Mutex::new(automation::Shared::default()));
+    automation::spawn_service(shared.clone());
+
+    let settings = cosmic::app::Settings::default()
+        .size(cosmic::iced::Size::new(1100.0, 760.0));
+    if let Err(e) = cosmic::app::run::<app::BackupApp>(settings, shared) {
+        eprintln!("ultima-backup: {e}");
+        std::process::exit(1);
+    }
+}
