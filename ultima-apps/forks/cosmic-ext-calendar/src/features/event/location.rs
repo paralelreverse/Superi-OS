@@ -190,7 +190,7 @@ pub async fn find_online(query: String, endpoint: reqwest::Url) -> Result<Online
         reqwest::Client::builder()
             .timeout(Duration::from_secs(5))
             .redirect(reqwest::redirect::Policy::none())
-            .user_agent(concat!("cosmic-ext-calendar/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("ultima-calendar/", env!("CARGO_PKG_VERSION")))
             .build()
     });
     let response = CLIENT

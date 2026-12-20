@@ -5,7 +5,7 @@ use directories::ProjectDirs;
 use crate::shared::ids::{CalendarId, EventId};
 
 pub fn data_dir() -> crate::Result<PathBuf> {
-    ProjectDirs::from("dev", "edfloreshz", "Calendar")
+    ProjectDirs::from("org", "ultima", "Calendar")
         .map(|dirs| dirs.data_dir().to_path_buf())
         .ok_or_else(|| {
             crate::Error::Storage("could not determine the calendar data directory".into())

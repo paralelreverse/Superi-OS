@@ -17,7 +17,7 @@ pub use accounts::AuthRequest;
 
 use crate::{features::event::model::Event, fl};
 
-const APP_ID: &str = "dev.edfloreshz.Calendar";
+const APP_ID: &str = "org.ultima.Calendar";
 static MANAGER: OnceCell<Accounts> = OnceCell::const_new();
 
 /// Calendar's local view of an embedded account.

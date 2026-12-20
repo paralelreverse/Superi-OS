@@ -1,10 +1,12 @@
 [Desktop Entry]
-Name=Calendar
-Comment=A calendar application for the COSMIC desktop
+Name=Ultima Calendar
+GenericName=Calendar
+Comment=Plan events in the calendars Ultima OS shares through Evolution Data Server
 Type=Application
-Icon=dev.edfloreshz.Calendar
-Exec=cosmic-ext-calendar %F
+Icon=org.ultima.Calendar
+Exec=ultima-calendar %F
 Terminal=false
 StartupNotify=true
+StartupWMClass=org.ultima.Calendar
 Categories=Office;Calendar;
-Keywords=Calendar;Events;Schedule;COSMIC;
+Keywords=Calendar;Events;Schedule;Agenda;EDS;Ultima;
