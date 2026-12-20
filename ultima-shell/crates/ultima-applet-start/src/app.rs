@@ -19,7 +19,7 @@ use std::process::Command;
 use ultima_shell_common::config::{StartMenuConfig, StartMenuMode};
 use ultima_shell_common::dbus::{
     is_conversational_query, FooterPowerAction, SearchCategory, SearchResponse,
-    UltimaAssistantProxy, UltimaSearchProxy,
+    UltimaAssistantProxy,
 };
 use ultima_shell_common::desktop_entries::{
     launch_desktop_exec, matches_ultima_tab, scan_desktop_entries, DesktopAppEntry,

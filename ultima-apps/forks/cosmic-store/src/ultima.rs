@@ -26,7 +26,6 @@ use ultima_store_catalog::{
 };
 
 use crate::app_info::{AppInfo, AppProvide};
-use crate::backend::Backend;
 use crate::nav::NavPage;
 use crate::{App, AppId, Message, fl};
 
