@@ -135,6 +135,63 @@ fn scan_all_file_ids(db: &SearchDb) -> Vec<i64> {
     ids
 }
 
+/// For slot-only queries (where FTS5 had no residual text), pick the most informative
+/// chunk for `file_id`, preferring timestamped `audio_transcript`/`video_scene` chunks
+/// that mention any extracted `slots.objects` term so `Play from M:SS` still fires.
+fn lookup_best_slot_chunk(
+    conn: &rusqlite::Connection,
+    file_id: i64,
+    objects: &[String],
+) -> Option<(String, String, Option<u32>, Option<u32>)> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT chunk_type, text, start_sec, end_sec
+             FROM chunks
+             WHERE file_id = ?1 AND chunk_type NOT IN ('metadata', 'filename')
+             ORDER BY chunk_index ASC
+             LIMIT 32",
+        )
+        .ok()?;
+    let rows = stmt
+        .query_map(params![file_id], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<i64>>(2)?,
+                r.get::<_, Option<i64>>(3)?,
+            ))
+        })
+        .ok()?;
+
+    let mut best: Option<(i32, String, String, Option<u32>, Option<u32>)> = None;
+    for row in rows.flatten() {
+        let (ctype, text, s, e) = row;
+        let low = text.to_lowercase();
+        let obj_hits = objects
+            .iter()
+            .filter(|o| low.contains(o.as_str()))
+            .count() as i32;
+        let has_ts = if s.is_some() { 2 } else { 0 };
+        let type_bonus = match ctype.as_str() {
+            "audio_transcript" | "video_scene" => 2,
+            "image_ocr" => 1,
+            _ => 0,
+        };
+        let score = obj_hits * 10 + has_ts + type_bonus;
+        let snippet: String = text.chars().take(180).collect();
+        if best.as_ref().map_or(true, |(bs, _, _, _, _)| score > *bs) {
+            best = Some((
+                score,
+                ctype,
+                snippet,
+                s.map(|v| v as u32),
+                e.map(|v| v as u32),
+            ));
+        }
+    }
+    best.map(|(_, c, t, s, e)| (c, t, s, e))
+}
+
 pub fn execute_search(
     db: &SearchDb,
     query: &str,
@@ -342,6 +399,7 @@ pub fn execute_search_with_options(
         let (chunk_type, snippet, start_sec, end_sec) = best_chunk_for_file
             .get(&ranked.file_id)
             .cloned()
+            .or_else(|| lookup_best_slot_chunk(conn, ranked.file_id, &slots.objects))
             .unwrap_or_else(|| {
                 (
                     "filename".into(),
