@@ -476,6 +476,8 @@ impl Op {
             }
             OpKind::Mkdir => {
                 compio::fs::create_dir_all(&self.to).await?;
+                // Ultima: keep user.ultima.* xattrs on copied folders.
+                crate::ultima::preserve_ultima_xattrs(&self.from, &self.to);
             }
             OpKind::Remove => {
                 compio::fs::remove_file(&self.from).await?;
@@ -705,6 +707,10 @@ impl Op {
                 }
             }
         }
+
+        // Ultima: keep user.ultima.* xattrs (tags, summary, location) on the copy.
+        // Same-device moves are hard links and keep them anyway.
+        crate::ultima::preserve_ultima_xattrs(&self.from, &self.to);
 
         Ok(OpResult::continue_with(Some(to_file)))
     }

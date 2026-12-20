@@ -271,7 +271,8 @@ impl Default for Config {
                 Favorite::Pictures,
                 Favorite::Videos,
             ],
-            show_details: false,
+            // Ultima: the Metadata & xattr Inspector is open by default (3-pane layout).
+            show_details: true,
             show_recents: true,
             tab: TabConfig::default(),
             type_to_search: TypeToSearch::Recursive,

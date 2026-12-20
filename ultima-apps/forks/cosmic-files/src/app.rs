@@ -83,6 +83,10 @@ use crate::trash::{Trash, TrashExt};
 use crate::zoom::{zoom_in_view, zoom_out_view, zoom_to_default};
 use crate::{FxOrderMap, context_action, fl, home_dir, menu, mime_icon};
 
+// Ultima: sidebar sections, xattr inspector, org.ultima.AppAutomation.
+mod ultima;
+use ultima::{UltimaMessage, UltimaState};
+
 static PERMANENT_DELETE_BUTTON_ID: LazyLock<widget::Id> =
     LazyLock::new(|| widget::Id::new("permanent-delete-button"));
 
@@ -483,6 +487,7 @@ pub enum Message {
     None,
     Surface(surface::Action<Message>),
     CutPaths(Vec<PathBuf>),
+    Ultima(UltimaMessage),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -771,6 +776,7 @@ pub struct App {
     auto_scroll_speed: Option<i16>,
     file_dialog_opt: Option<Dialog<Message>>,
     clipboard_cache: ClipboardCache,
+    ultima: UltimaState,
 }
 
 impl App {
@@ -1718,7 +1724,9 @@ impl App {
         }
     }
 
-    fn update_nav_model(&mut self) {
+    // Ultima: replaced by the sectioned `update_nav_model` in app/ultima.rs.
+    #[allow(dead_code)]
+    fn update_nav_model_upstream(&mut self) {
         let mut nav_model = segmented_button::ModelBuilder::default();
 
         if self.config.show_recents {
@@ -1843,8 +1851,8 @@ impl App {
 
     fn update_title(&mut self) -> Task<Message> {
         let window_title = match self.tab_model.text(self.tab_model.active()) {
-            Some(tab_title) => format!("{tab_title} — {}", fl!("cosmic-files")),
-            None => fl!("cosmic-files"),
+            Some(tab_title) => format!("{tab_title} — {}", fl!("ultima-files")),
+            None => fl!("ultima-files"),
         };
         if let Some(window_id) = self.core.main_window_id() {
             self.set_window_title(window_title, window_id)
@@ -2312,7 +2320,7 @@ impl Application for App {
     type Message = Message;
 
     /// The unique application ID to supply to the window manager.
-    const APP_ID: &'static str = "com.system76.CosmicFiles";
+    const APP_ID: &'static str = "org.ultima.Files";
 
     fn core(&self) -> &Core {
         &self.core
@@ -2364,11 +2372,11 @@ impl Application for App {
         });
 
         let about = About::default()
-            .name(fl!("cosmic-files"))
+            .name(fl!("ultima-files"))
             .icon(icon::from_name(Self::APP_ID))
             .version(env!("CARGO_PKG_VERSION"))
             .author("System76")
-            .comments(fl!("comment"))
+            .comments(fl!("ultima-files-comment"))
             .license("GPL-3.0-only")
             .license_url("https://spdx.org/licenses/GPL-3.0-only")
             .developers([("System76", "info@system76.com")])
@@ -2435,6 +2443,7 @@ impl Application for App {
             auto_scroll_speed: None,
             file_dialog_opt: None,
             clipboard_cache: ClipboardCache::Empty,
+            ultima: UltimaState::new(),
             #[cfg(all(feature = "wayland", feature = "desktop-applet"))]
             layer_sizes: FxHashMap::default(),
         };
@@ -2619,6 +2628,9 @@ impl Application for App {
     }
 
     fn on_nav_select(&mut self, entity: Entity) -> Task<Self::Message> {
+        if let Some(task) = self.ultima_on_nav_select(entity) {
+            return task;
+        }
         self.nav_model.activate(entity);
         if let Some(location) = self.nav_model.data::<Location>(entity) {
             let should_open = match location {
@@ -5277,6 +5289,7 @@ impl Application for App {
                 // Forward cosmic messages
                 return Task::perform(async move { cosmic }, cosmic::action::cosmic);
             }
+            Message::Ultima(message) => return self.ultima_update(message),
             Message::None => {}
             #[cfg(all(feature = "wayland", feature = "desktop-applet"))]
             Message::Overlap(w_id, overlap_notify_event) => match overlap_notify_event {
@@ -5428,9 +5441,18 @@ impl Application for App {
                         }
                     })
                     .unwrap_or_else(|| widget::space::horizontal().into());
+                let preview: Element<'_, Message> = self
+                    .preview(entity_opt, kind, true)
+                    .map(move |x| Message::TabMessage(Some(entity), x));
+                // Ultima: Metadata & xattr Inspector under the preview.
+                let mut drawer = widget::column::with_capacity(2).push(preview);
+                if matches!(kind, PreviewKind::Selected)
+                    && let Some(inspector) = self.ultima_inspector(entity)
+                {
+                    drawer = drawer.push(inspector);
+                }
                 widget::context_drawer(
-                    self.preview(entity_opt, kind, true)
-                        .map(move |x| Message::TabMessage(Some(entity), x)),
+                    drawer,
                     Message::ToggleContextPage(ContextPage::Preview(Some(entity), kind.clone())),
                 )
                 .actions(actions)
@@ -6957,6 +6979,11 @@ impl Application for App {
         if let Some(dialog) = &self.file_dialog_opt {
             subscriptions.push(dialog.subscription());
         };
+
+        // Ultima: inspector xattr/hash loading and org.ultima.AppAutomation.
+        if matches!(self.mode, Mode::App) {
+            subscriptions.push(self.ultima_subscription());
+        }
 
         Subscription::batch(subscriptions)
     }
