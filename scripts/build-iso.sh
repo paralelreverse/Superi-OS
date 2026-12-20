@@ -83,6 +83,9 @@ echo "=== [PROOF GATE 2/3] Verifying binaries, desktop assets, wallpaper & .ron 
 '
 
 echo "=== [PROOF GATE 3/3] Packaging bootable PC installer ISO via bootc-image-builder ==="
+# The Rust builder stage is no longer needed; free its space for the ISO build.
+"${PODMAN[@]}" image prune --force >/dev/null || true
+df -h / || true
 "${MODPROBE[@]}" loop 2>/dev/null || true
 mkdir -p "${OUT_DIR}"
 "${PODMAN[@]}" run \
