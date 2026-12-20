@@ -167,7 +167,7 @@ RUN dnf5 install -y \
         if [ -f "$f" ] && ! grep -q '^NoDisplay=true' "$f"; then sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; fi; \
     done && \
     { echo '[Default Applications]'; \
-      for app in org.ultima.Files org.ultima.Player org.ultima.Music; do \
+      for app in org.ultima.Files org.ultima.Player org.ultima.Music org.ultima.WinHandler; do \
           sed -n 's/^MimeType=//p' "/usr/share/applications/${app}.desktop" | tr ';' '\n' | sed '/^$/d' | sed "s|\$|=${app}.desktop|" || exit 1; \
       done; } > /etc/xdg/mimeapps.list && \
     dnf5 clean all && \

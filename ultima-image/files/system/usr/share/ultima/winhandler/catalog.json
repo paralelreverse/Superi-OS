@@ -1,0 +1,42 @@
+[
+  {
+    "slug": "notepadpp",
+    "display_name": "Notepad++",
+    "installer_patterns": ["npp.", "notepad++"],
+    "bottle_template": "application",
+    "network_enabled": false,
+    "notes": "Bring your own official installer or double-click npp.*.exe."
+  },
+  {
+    "slug": "7zip",
+    "display_name": "7-Zip",
+    "installer_patterns": ["7z", "7-zip"],
+    "bottle_template": "application",
+    "network_enabled": false,
+    "notes": "Note: Ultima Store recommends native PeaZip first."
+  },
+  {
+    "slug": "irfanview",
+    "display_name": "IrfanView",
+    "installer_patterns": ["iview"],
+    "bottle_template": "application",
+    "network_enabled": false,
+    "notes": "Lightweight image viewer in an isolated offline Windows sandbox."
+  },
+  {
+    "slug": "foobar2000",
+    "display_name": "foobar2000",
+    "installer_patterns": ["foobar2000"],
+    "bottle_template": "application",
+    "network_enabled": false,
+    "notes": "Audio player inside an isolated Windows sandbox."
+  },
+  {
+    "slug": "ltspice",
+    "display_name": "LTspice",
+    "installer_patterns": ["ltspice"],
+    "bottle_template": "application",
+    "network_enabled": false,
+    "notes": "SPICE circuit simulator in an isolated offline Windows sandbox."
+  }
+]

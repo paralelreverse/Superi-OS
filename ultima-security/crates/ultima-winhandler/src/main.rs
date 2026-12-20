@@ -52,9 +52,23 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let as_json = args.iter().any(|a| a == "--json");
+    let no_gui = args.iter().any(|a| a == "--no-gui");
     let force_windows = args.iter().any(|a| a == "--force-windows");
     let run_once = args.iter().any(|a| a == "--run-once");
     let keep_as_app = args.iter().any(|a| a == "--keep-as-app");
+
+    // Double-clicking an .exe/.msi opens the native libcosmic dialog when a display is present.
+    let has_display = std::env::var_os("WAYLAND_DISPLAY").is_some()
+        || std::env::var_os("DISPLAY").is_some();
+    if !as_json && !no_gui && !run_once && !keep_as_app && !force_windows && has_display {
+        match Command::new("ultima-winhandler-gui").arg(file_arg).status() {
+            Ok(s) if s.success() => return ExitCode::SUCCESS,
+            Ok(_) => return ExitCode::FAILURE,
+            Err(err) => {
+                eprintln!("ultima-winhandler: GUI unavailable ({err}); falling back to CLI output");
+            }
+        }
+    }
 
     let file_path = Path::new(file_arg);
     let sha = if file_path.is_file() {

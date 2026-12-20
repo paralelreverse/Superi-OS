@@ -262,6 +262,7 @@ pub fn build_winbox_bwrap_args(
         "--unshare-pid".into(),
         "--unshare-ipc".into(),
         "--unshare-uts".into(),
+        "--new-session".into(),
         "--die-with-parent".into(),
         "--cap-drop".into(),
         "ALL".into(),
@@ -615,6 +616,7 @@ mod tests {
         assert!(args.contains(&"--unshare-pid".to_string()));
         assert!(args.contains(&"--unshare-ipc".to_string()));
         assert!(args.contains(&"--unshare-uts".to_string()));
+        assert!(args.contains(&"--new-session".to_string()));
         assert!(args.contains(&"--die-with-parent".to_string()));
         assert!(args.contains(&"--cap-drop".to_string()));
         assert!(args.contains(&"DBUS_SESSION_BUS_ADDRESS".to_string()));
@@ -666,6 +668,7 @@ mod tests {
 
         let bwrap = build_umu_bwrap_args("umu-1234", "/home/alex/Games/demo/game.exe", "~/Games", &test_paths());
         assert!(bwrap.contains(&"/home/alex/Games".to_string()));
+        assert!(bwrap.contains(&"--new-session".to_string()));
         assert!(bwrap.contains(&"bottles-cli".to_string()));
         assert!(bwrap.contains(&"umu".to_string()));
         assert!(!bwrap.iter().any(|a| a.contains("UmuRunner") || a.contains(".ssh") || a.contains("Documents")));

@@ -14,7 +14,8 @@ use ultima_security_core::windows_sandbox::{
     sanitize_winapp_slug, winapp_data_root, WinboxPaths, INSTALLER_MOUNT_ROOT,
 };
 use ultima_winbox::bottles::{
-    default_policy_store_path, ensure_bottles_internal_sandbox_disabled, load_policy_for_slug,
+    bottle_yml_path, build_bottle_create_inner_args, default_policy_store_path,
+    ensure_bottles_internal_sandbox_disabled, load_policy_for_slug,
 };
 use ultima_winbox::desktop::write_winapp_desktop_entry;
 use ultima_winbox::dosdevices::sync_wine_dosdevices;
@@ -23,12 +24,16 @@ fn parse_flag_value(args: &[String], flag: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
 }
 
-fn prepare_app_dirs(paths: &WinboxPaths, slug: &str, bottle_name: &str) -> PathBuf {
+fn prepare_app_dirs(paths: &WinboxPaths, slug: &str, bottle_name: &str) -> (PathBuf, PathBuf) {
     let app_root = winapp_data_root(&paths.xdg_data_home, slug);
     let _ = fs::create_dir_all(&app_root);
-    let data_yml = app_root.join("bottles/data.yml");
-    let _ = ensure_bottles_internal_sandbox_disabled(&data_yml);
-    app_root.join("bottles/bottles").join(bottle_name).join("dosdevices")
+    let bottle_yml = bottle_yml_path(&app_root, bottle_name);
+    let _ = ensure_bottles_internal_sandbox_disabled(&bottle_yml);
+    let dosdev = app_root
+        .join("bottles/bottles")
+        .join(bottle_name)
+        .join("dosdevices");
+    (bottle_yml, dosdev)
 }
 
 fn exec_command(argv: &[String]) -> ExitCode {
@@ -114,7 +119,7 @@ fn main() -> ExitCode {
                 .or_else(|| policy.executable.clone())
                 .unwrap_or_else(|| "app.exe".into());
 
-            let dosdev = prepare_app_dirs(&paths, &slug, &bottle);
+            let (_bottle_yml, dosdev) = prepare_app_dirs(&paths, &slug, &bottle);
             let inner = vec![
                 "bottles-cli".into(),
                 "run".into(),
@@ -155,7 +160,36 @@ fn main() -> ExitCode {
                 .unwrap_or("installer.exe");
             let sandbox_installer = format!("{INSTALLER_MOUNT_ROOT}/{filename}");
 
-            let dosdev = prepare_app_dirs(&paths, &slug, &bottle);
+            let (bottle_yml, dosdev) = prepare_app_dirs(&paths, &slug, &bottle);
+            let scope = format!("app-ultima-bottle-{slug}.scope");
+
+            // Create the bottle first inside the exact same sandbox & XDG_DATA_HOME if missing.
+            if !bottle_yml.is_file() {
+                let create_inner = build_bottle_create_inner_args(&bottle);
+                let (create_bwrap, _) =
+                    build_winbox_bwrap_args(&slug, &policy, &paths, None, &create_inner);
+                let create_full = build_systemd_scoped_winbox_args(&scope, &create_bwrap);
+                let Some((prog, rest)) = create_full.split_first() else {
+                    eprintln!("ultima-winbox: empty bottle creation command");
+                    return ExitCode::FAILURE;
+                };
+                match Command::new(prog).args(rest).status() {
+                    Ok(s) if s.success() => {
+                        if let Err(err) = ensure_bottles_internal_sandbox_disabled(&bottle_yml) {
+                            tracing::warn!(%err, "Could not disable Parameters.sandbox in bottle.yml");
+                        }
+                    }
+                    Ok(s) => {
+                        eprintln!("ultima-winbox: failed to create bottle '{bottle}' (exit {s})");
+                        return ExitCode::FAILURE;
+                    }
+                    Err(err) => {
+                        eprintln!("ultima-winbox: failed to launch bottle creation: {err}");
+                        return ExitCode::FAILURE;
+                    }
+                }
+            }
+
             let inner = vec![
                 "bottles-cli".into(),
                 "run".into(),
@@ -178,7 +212,6 @@ fn main() -> ExitCode {
                     "application-x-ms-dos-executable",
                 );
             }
-            let scope = format!("app-ultima-bottle-{slug}.scope");
             let full = build_systemd_scoped_winbox_args(&scope, &bwrap_args);
             exec_command(&full)
         }

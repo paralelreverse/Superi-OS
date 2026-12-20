@@ -442,6 +442,10 @@ fn pill<'a>(label: String, accent: bool) -> Element<'a, Message> {
 /// "Verified" and the main sandbox pill, for app cards.
 pub fn card_pills<'a>(info: &AppInfo) -> Vec<Element<'a, Message>> {
     let mut pills = Vec::with_capacity(2);
+    if info.source_id == crate::backend::bottle::SOURCE_ID {
+        pills.push(pill("Windows app · Sandboxed".into(), false));
+        return pills;
+    }
     if info.ultima_verified.is_some() {
         pills.push(pill("Verified".into(), true));
     }
@@ -454,6 +458,9 @@ pub fn card_pills<'a>(info: &AppInfo) -> Vec<Element<'a, Message>> {
 /// "Verified Official" and all sandbox pills, for the app page header.
 pub fn header_pills<'a>(info: &AppInfo) -> Element<'a, Message> {
     let mut pills = Vec::new();
+    if info.source_id == crate::backend::bottle::SOURCE_ID {
+        pills.push(pill("Windows app · Sandboxed".into(), false));
+    }
     if let Some(by) = &info.ultima_verified {
         let label = if by.is_empty() {
             "Verified Official".to_string()
