@@ -194,22 +194,27 @@ pub fn inject_dictation_text(text: &str, method: &str) -> &'static str {
     "unavailable"
 }
 
-/// Transcribe a recorded 16 kHz mono WAV file trying `ultima-parakeet-asr`,
-/// `sherpa-onnx-offline` (with `--silero-vad-model` when present), then `whisper-cli`.
+fn has_binary(name: &str) -> bool {
+    std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
+        .unwrap_or(false)
+}
+
+/// Report which real voice capture/ASR/injection tools are installed in this session.
+pub fn probe_voice_backends() -> serde_json::Value {
+    serde_json::json!({
+        "pw_record": has_binary("pw-record"),
+        "wtype": has_binary("wtype"),
+        "wl_copy": has_binary("wl-copy"),
+        "sherpa_onnx_offline": has_binary("sherpa-onnx-offline"),
+        "whisper_cli": has_binary("whisper-cli"),
+    })
+}
+
+/// Transcribe a recorded 16 kHz mono WAV file using `sherpa-onnx-offline`
+/// (with `--silero-vad-model` when present), falling back to `whisper-cli`.
 pub fn transcribe_wav_local(wav_path: &Path, cfg: &VoicePipelineConfig) -> Option<String> {
     if cfg.parakeet_tdt_v3_dir.exists() {
-        if let Ok(out) = Command::new("ultima-parakeet-asr")
-            .args(["--model-dir", &cfg.parakeet_tdt_v3_dir.to_string_lossy()])
-            .arg(wav_path)
-            .output()
-        {
-            if out.status.success() {
-                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                if !text.is_empty() {
-                    return Some(text);
-                }
-            }
-        }
         let mut cmd = Command::new("sherpa-onnx-offline");
         cmd.arg(format!("--tokens={}/tokens.txt", cfg.parakeet_tdt_v3_dir.display()));
         if cfg.silero_vad_onnx.exists() {
@@ -352,6 +357,7 @@ impl VoiceAccessibilityService {
             "inject_method": guard.config.inject_method,
             "last_transcript": guard.last_transcript,
             "parakeet_present": guard.pipeline.parakeet_tdt_v3_dir.exists(),
+            "backends": probe_voice_backends(),
         })
         .to_string()
     }

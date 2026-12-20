@@ -7,7 +7,6 @@
 use crate::state::{config_root, home_root};
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 use ultima_settings_ext_protocol::{
     DeclarativeWidget, ExtensionMetadata, ExtensionPageSchema, ExtensionSection,
 };
@@ -222,75 +221,73 @@ pub fn handle_hardware_widget(ext_id: &str, widget_id: &str, val: &str) {
 }
 
 pub fn handle_hardware_action(action_id: &str) -> Option<String> {
+    use crate::continuity::{probe_tool_in_path, run_tool_checked};
     let out = match action_id {
         "cups_discover" => {
-            let printers = Command::new("lpstat")
-                .args(["-p", "-d"])
-                .output()
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "No printers reported by CUPS".into());
-            let scanners = Command::new("scanimage")
-                .arg("-L")
-                .output()
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "No scanners detected".into());
+            let printers = match run_tool_checked("lpstat", &["-p", "-d"], "CUPS Printers") {
+                Ok(s) if !s.is_empty() => s,
+                Ok(_) => "No printers reported by CUPS.".into(),
+                Err(e) => e,
+            };
+            let scanners = match run_tool_checked("scanimage", &["-L"], "SANE Scanners") {
+                Ok(s) if !s.is_empty() => s,
+                Ok(_) => "No scanners detected.".into(),
+                Err(e) => e,
+            };
             format!("{printers}\n\nScanners:\n{scanners}")
         }
-        "apply_steam_openxr_override" => {
-            let ok = Command::new("flatpak")
-                .args([
-                    "override",
-                    "--user",
-                    "--filesystem=xdg-config/openxr:ro",
-                    "com.valvesoftware.Steam",
-                ])
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false);
-            if ok {
-                "Steam OpenXR override applied".into()
-            } else {
-                "Failed to apply Steam override".into()
-            }
-        }
-        "via_probe" => Command::new("busctl")
-            .args([
+        "apply_steam_openxr_override" => match run_tool_checked(
+            "flatpak",
+            &[
+                "override",
+                "--user",
+                "--filesystem=xdg-config/openxr:ro",
+                "com.valvesoftware.Steam",
+            ],
+            "Flatpak",
+        ) {
+            Ok(_) => "Steam OpenXR override applied.".into(),
+            Err(e) => e,
+        },
+        "via_probe" => match run_tool_checked(
+            "busctl",
+            &[
                 "call",
                 "org.ultima.HidHelper",
                 "/org/ultima/HidHelper",
                 "org.ultima.HidHelper",
                 "ListViaHidrawDevices",
-            ])
-            .output()
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "VIA helper offline".into()),
-        "bt_devices_refresh" => Command::new("bluetoothctl")
-            .args(["devices", "Connected"])
-            .output()
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "No Bluetooth audio devices connected".into()),
+            ],
+            "VIA Helper",
+        ) {
+            Ok(s) if !s.is_empty() => s,
+            Ok(_) => "No VIA devices detected.".into(),
+            Err(e) => e,
+        },
+        "bt_devices_refresh" => {
+            match run_tool_checked("bluetoothctl", &["devices", "Connected"], "Bluetooth") {
+                Ok(s) if !s.is_empty() => s,
+                Ok(_) => "No Bluetooth audio devices connected.".into(),
+                Err(e) => e,
+            }
+        }
         "probe_peripherals" => {
-            let mice = Command::new("ratbagctl")
-                .arg("list")
-                .output()
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "No libratbag gaming mice found".into());
-            let solaar = if Path::new("/usr/bin/solaar").exists() {
-                "Solaar installed"
-            } else {
-                "Solaar not installed"
+            let mice = match run_tool_checked("ratbagctl", &["list"], "libratbag") {
+                Ok(s) if !s.is_empty() => s,
+                Ok(_) => "No libratbag gaming mice found.".into(),
+                Err(e) => e,
             };
-            format!("{mice}\n{solaar}")
+            let solaar = if probe_tool_in_path("solaar") || Path::new("/usr/bin/solaar").exists() {
+                "Solaar: installed"
+            } else {
+                "Solaar: not installed"
+            };
+            let openrgb = if probe_tool_in_path("openrgb") || Path::new("/usr/bin/openrgb").exists() {
+                "OpenRGB: installed"
+            } else {
+                "OpenRGB: not installed"
+            };
+            format!("{mice}\n{solaar}\n{openrgb}")
         }
         _ => return None,
     };

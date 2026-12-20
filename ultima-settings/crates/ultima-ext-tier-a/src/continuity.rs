@@ -140,25 +140,104 @@ pub fn parental_controls_schema() -> ExtensionPageSchema {
     }
 }
 
+pub fn probe_tool_in_path(binary: &str) -> bool {
+    let Some(path_var) = std::env::var_os("PATH") else {
+        return false;
+    };
+    std::env::split_paths(&path_var).any(|dir| dir.join(binary).is_file())
+}
+
+/// Run an external CLI checking both `NotFound` ("not installed") and non-zero exit status.
+pub fn run_tool_checked(binary: &str, args: &[&str], friendly_name: &str) -> Result<String, String> {
+    match Command::new(binary).args(args).output() {
+        Ok(out) if out.status.success() => {
+            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            Ok(stdout)
+        }
+        Ok(out) => {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let detail = if stderr.is_empty() {
+                String::from_utf8_lossy(&out.stdout).trim().to_string()
+            } else {
+                stderr
+            };
+            if detail.is_empty() {
+                Err(format!("{friendly_name} (`{binary}`) failed with exit status {}.", out.status))
+            } else {
+                Err(format!("{friendly_name} (`{binary}`) failed ({}): {detail}", out.status))
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Err(format!("{friendly_name} (`{binary}`) is not installed on this system."))
+        }
+        Err(e) => Err(format!("Could not run {friendly_name} (`{binary}`): {e}")),
+    }
+}
+
+/// Spawn a GUI tool checking that the binary actually exists and launches cleanly.
+pub fn spawn_gui_checked(binary: &str, args: &[String], friendly_name: &str) -> Result<(), String> {
+    match Command::new(binary).args(args).spawn() {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Err(format!("{friendly_name} (`{binary}`) is not installed on this system."))
+        }
+        Err(e) => Err(format!("Could not launch {friendly_name} (`{binary}`): {e}")),
+    }
+}
+
+pub fn render_wayvnc_ephemeral_config(pin: &str) -> String {
+    format!("enable_auth=true\nusername=ultima-help\npassword={pin}\n")
+}
+
+pub fn build_wayvnc_timeout_args(config_path: &std::path::Path, ttl_secs: u32) -> Vec<String> {
+    vec![
+        ttl_secs.to_string(),
+        "wayvnc".into(),
+        "--config".into(),
+        config_path.display().to_string(),
+        "0.0.0.0".into(),
+        "5900".into(),
+    ]
+}
+
+fn remote_help_runtime_dir() -> std::path::PathBuf {
+    std::env::var("XDG_RUNTIME_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("ultima-remote-help")
+}
+
 pub fn remote_help_schema() -> ExtensionPageSchema {
+    let wayvnc_installed = probe_tool_in_path("wayvnc");
+    let (banner_title, banner_detail) = if wayvnc_installed {
+        (
+            "Off by Default · Auto-Expires in 15 min".into(),
+            "Remote Help launches `wayvnc` with a single-use CSPRNG PIN written to a 0600 runtime config.".into(),
+        )
+    } else {
+        (
+            "Not Installed (`wayvnc` missing)".into(),
+            "Install `wayvnc` to enable COSMIC Wayland Remote Help. GNOME `grdctl` is not used on COSMIC.".into(),
+        )
+    };
     ExtensionPageSchema {
         meta: ExtensionMetadata {
             id: "remote-help".into(),
             title: "Remote Help".into(),
             icon_name: "preferences-desktop-remote-desktop-symbolic".into(),
-            subtitle: "Opt-in unattended Wayland RemoteDesktop + libei (grdctl)".into(),
+            subtitle: "Opt-in COSMIC Wayland Remote Help (wayvnc + single-use PIN)".into(),
         },
         sections: vec![ExtensionSection {
             title: "Assisted Support Session".into(),
             widgets: vec![
                 DeclarativeWidget::StatusBanner {
-                    title: "Off by Default".into(),
-                    detail: "Remote Help only listens after you explicitly generate a single-use PIN.".into(),
+                    title: banner_title,
+                    detail: banner_detail,
                 },
                 DeclarativeWidget::Toggle {
                     id: "remote_help_enabled".into(),
                     label: "Enable Remote Help Portal".into(),
-                    description: Some("Uses Wayland RemoteDesktop + libei / gnome-remote-desktop.".into()),
+                    description: Some("Requires `wayvnc`. Automatically expires after 15 minutes.".into()),
                     value: false,
                 },
                 DeclarativeWidget::ActionButton {
@@ -310,20 +389,16 @@ pub fn handle_continuity_widget(ext_id: &str, widget_id: &str, val: &str) {
 
 pub fn handle_continuity_action(action_id: &str) -> Option<String> {
     let out = match action_id {
-        "rclone_list_remotes" => Command::new("rclone")
-            .arg("listremotes")
-            .output()
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "No rclone remotes configured yet.".into()),
+        "rclone_list_remotes" => match run_tool_checked("rclone", &["listremotes"], "Cloud Sync") {
+            Ok(s) if !s.is_empty() => s,
+            Ok(_) => "No rclone remotes configured yet.".into(),
+            Err(e) => e,
+        },
         "cloud_sync_now" => {
-            let remotes = Command::new("rclone")
-                .arg("listremotes")
-                .output()
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
-                .unwrap_or_default();
+            let remotes = match run_tool_checked("rclone", &["listremotes"], "Cloud Sync") {
+                Ok(s) => s,
+                Err(e) => return Some(e),
+            };
             let Some(first) = remotes.lines().next().map(|l| l.trim().trim_end_matches(':')) else {
                 return Some("Configure an rclone remote before syncing.".into());
             };
@@ -332,65 +407,124 @@ pub fn handle_continuity_action(action_id: &str) -> Option<String> {
             }
             let local_dir = home_root().join("Cloud").to_string_lossy().to_string();
             let args = build_rclone_bisync_args(&local_dir, first, "newer");
-            match Command::new("rclone").args(&args).status() {
-                Ok(s) if s.success() => format!("Synced {local_dir} with {first}:"),
-                Ok(s) => format!("rclone exited with status {s}"),
-                Err(e) => format!("rclone unavailable: {e}"),
+            let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            match run_tool_checked("rclone", &arg_refs, "Cloud Sync") {
+                Ok(_) => format!("Synced {local_dir} with {first}:"),
+                Err(e) => e,
             }
         }
-        "kdeconnect_list" => Command::new("kdeconnect-cli")
-            .arg("--list-devices")
-            .output()
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "No paired KDE Connect devices found.".into()),
+        "kdeconnect_list" => {
+            match run_tool_checked("kdeconnect-cli", &["--list-devices"], "KDE Connect") {
+                Ok(s) if !s.is_empty() => s,
+                Ok(_) => "No paired KDE Connect devices found.".into(),
+                Err(e) => e,
+            }
+        }
         "kdeconnect_refresh" => {
-            let ok = Command::new("kdeconnect-cli")
-                .arg("--refresh")
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false);
-            if ok {
-                "Refreshed KDE Connect LAN discovery.".into()
-            } else {
-                "kdeconnect-cli unavailable in current session.".into()
+            match run_tool_checked("kdeconnect-cli", &["--refresh"], "KDE Connect") {
+                Ok(_) => "Refreshed KDE Connect LAN discovery.".into(),
+                Err(e) => e,
             }
         }
         "scrcpy_wireless" => {
             let args = build_scrcpy_wireless_args("");
-            match Command::new("scrcpy").args(&args).spawn() {
-                Ok(_) => "Launched wireless scrcpy session.".into(),
-                Err(e) => format!("scrcpy unavailable: {e}"),
+            match spawn_gui_checked("scrcpy", &args, "Wireless Phone Screen") {
+                Ok(()) => "Launched wireless scrcpy session.".into(),
+                Err(e) => e,
             }
         }
-        "malcontent_open" => match Command::new("malcontent-control").spawn() {
-            Ok(_) => "Opened malcontent-control.".into(),
-            Err(e) => format!("malcontent-control unavailable: {e}"),
+        "malcontent_open" => match spawn_gui_checked("malcontent-control", &[], "Parental Controls") {
+            Ok(()) => "Opened malcontent-control.".into(),
+            Err(e) => e,
         },
         "remote_help_start" => {
+            if !probe_tool_in_path("wayvnc") {
+                return Some(
+                    "Remote Help is not installed (`wayvnc` not found). GNOME `grdctl` is not used on COSMIC."
+                        .into(),
+                );
+            }
+            let dir = remote_help_runtime_dir();
+            if let Err(e) = fs::create_dir_all(&dir) {
+                return Some(format!("Failed to create Remote Help runtime dir: {e}"));
+            }
+            let conf_path = dir.join("wayvnc.conf");
+            let pid_path = dir.join("pid");
             let pin = generate_pairing_pin();
-            let _ = Command::new("grdctl").args(["rdp", "enable"]).status();
-            format!("Remote Help session armed (single-use PIN: {pin}). Revoke when finished.")
+            if let Err(e) = fs::write(&conf_path, render_wayvnc_ephemeral_config(&pin)) {
+                return Some(format!("Failed to write Remote Help config: {e}"));
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(&conf_path, fs::Permissions::from_mode(0o600));
+            }
+            let args = build_wayvnc_timeout_args(&conf_path, 900);
+            match Command::new("timeout").args(&args).spawn() {
+                Ok(mut child) => {
+                    std::thread::sleep(std::time::Duration::from_millis(120));
+                    match child.try_wait() {
+                        Ok(Some(status)) => {
+                            let _ = fs::remove_file(&conf_path);
+                            format!("Remote Help failed to start (`wayvnc` exited with {status}).")
+                        }
+                        Ok(None) => {
+                            let _ = fs::write(&pid_path, child.id().to_string());
+                            format!(
+                                "Remote Help active (wayvnc · user: ultima-help · PIN: {pin} · auto-expires in 15 min). Revoke when finished."
+                            )
+                        }
+                        Err(e) => {
+                            let _ = fs::remove_file(&conf_path);
+                            format!("Could not verify `wayvnc` status: {e}")
+                        }
+                    }
+                }
+                Err(e) => {
+                    let _ = fs::remove_file(&conf_path);
+                    format!("Failed to launch `wayvnc` via timeout: {e}")
+                }
+            }
         }
         "remote_help_revoke" => {
-            let _ = Command::new("grdctl").args(["rdp", "disable"]).status();
-            "All Remote Help sessions revoked and RDP disabled.".into()
+            let dir = remote_help_runtime_dir();
+            let conf_path = dir.join("wayvnc.conf");
+            let pid_path = dir.join("pid");
+            let mut stopped = false;
+            if let Ok(pid_raw) = fs::read_to_string(&pid_path) {
+                let pid = pid_raw.trim();
+                if !pid.is_empty() && pid.chars().all(|c| c.is_ascii_digit()) {
+                    stopped = Command::new("kill")
+                        .arg(pid)
+                        .status()
+                        .map(|s| s.success())
+                        .unwrap_or(false);
+                }
+            }
+            let _ = fs::remove_file(&conf_path);
+            let _ = fs::remove_file(&pid_path);
+            if stopped {
+                "Active Remote Help session terminated and temporary PIN config deleted.".into()
+            } else {
+                "No active Remote Help session was running; cleaned temporary files.".into()
+            }
         }
-        "voice_test_status" => Command::new("busctl")
-            .args([
+        "voice_test_status" => match run_tool_checked(
+            "busctl",
+            &[
                 "--user",
                 "call",
                 "org.ultima.Accessibility.Voice",
                 "/org/ultima/Accessibility/Voice",
                 "org.ultima.Accessibility.Voice",
                 "GetVoiceStatusJson",
-            ])
-            .output()
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "ultima-voice-daemon offline.".into()),
+            ],
+            "Voice Daemon",
+        ) {
+            Ok(s) if !s.is_empty() => s,
+            Ok(_) => "ultima-voice-daemon returned empty status.".into(),
+            Err(e) => e,
+        },
         _ => return None,
     };
     Some(out)
@@ -414,5 +548,16 @@ mod tests {
         let pin = generate_pairing_pin();
         assert_eq!(pin.len(), 6);
         assert!(pin.chars().all(|c| c.is_ascii_digit()));
+
+        let conf = render_wayvnc_ephemeral_config(&pin);
+        assert!(conf.contains("enable_auth=true"));
+        assert!(conf.contains(&format!("password={pin}")));
+
+        let vnc_args = build_wayvnc_timeout_args(std::path::Path::new("/run/user/1000/wayvnc.conf"), 900);
+        assert_eq!(vnc_args[0], "900");
+        assert_eq!(vnc_args[1], "wayvnc");
+
+        let missing = run_tool_checked("definitely-missing-ultima-tool-xyz", &[], "Missing Tool");
+        assert!(missing.unwrap_err().contains("not installed"));
     }
 }
