@@ -173,44 +173,43 @@ pub async fn dispatch_portal_action(
     monitor: &MonitorGeometry,
     action: &GuiAction,
 ) -> Result<(), ComputerUseError> {
-    let empty: HashMap<&str, Value<'_>> = HashMap::new();
     match action {
         GuiAction::MovePointer { point } => {
             let (x, y) = point.to_monitor_coords(monitor)?;
             proxy
-                .notify_pointer_motion_absolute(session_handle, empty, stream_node_id, x, y)
+                .notify_pointer_motion_absolute(session_handle, HashMap::new(), stream_node_id, x, y)
                 .await
                 .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
         }
         GuiAction::Click { point, button } => {
             let (x, y) = point.to_monitor_coords(monitor)?;
             proxy
-                .notify_pointer_motion_absolute(session_handle, empty.clone(), stream_node_id, x, y)
+                .notify_pointer_motion_absolute(session_handle, HashMap::new(), stream_node_id, x, y)
                 .await
                 .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
             let code = button.linux_code();
             proxy
-                .notify_pointer_button(session_handle, empty.clone(), code, 1)
+                .notify_pointer_button(session_handle, HashMap::new(), code, 1)
                 .await
                 .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
             proxy
-                .notify_pointer_button(session_handle, empty, code, 0)
+                .notify_pointer_button(session_handle, HashMap::new(), code, 0)
                 .await
                 .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
         }
         GuiAction::DoubleClick { point } => {
             let (x, y) = point.to_monitor_coords(monitor)?;
             proxy
-                .notify_pointer_motion_absolute(session_handle, empty.clone(), stream_node_id, x, y)
+                .notify_pointer_motion_absolute(session_handle, HashMap::new(), stream_node_id, x, y)
                 .await
                 .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
             for _ in 0..2 {
                 proxy
-                    .notify_pointer_button(session_handle, empty.clone(), 0x110, 1)
+                    .notify_pointer_button(session_handle, HashMap::new(), 0x110, 1)
                     .await
                     .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
                 proxy
-                    .notify_pointer_button(session_handle, empty.clone(), 0x110, 0)
+                    .notify_pointer_button(session_handle, HashMap::new(), 0x110, 0)
                     .await
                     .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
             }
@@ -218,33 +217,33 @@ pub async fn dispatch_portal_action(
         GuiAction::RightClick { point } => {
             let (x, y) = point.to_monitor_coords(monitor)?;
             proxy
-                .notify_pointer_motion_absolute(session_handle, empty.clone(), stream_node_id, x, y)
+                .notify_pointer_motion_absolute(session_handle, HashMap::new(), stream_node_id, x, y)
                 .await
                 .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
             proxy
-                .notify_pointer_button(session_handle, empty.clone(), 0x111, 1)
+                .notify_pointer_button(session_handle, HashMap::new(), 0x111, 1)
                 .await
                 .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
             proxy
-                .notify_pointer_button(session_handle, empty, 0x111, 0)
+                .notify_pointer_button(session_handle, HashMap::new(), 0x111, 0)
                 .await
                 .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
         }
         GuiAction::Scroll { point, delta_x, delta_y } => {
             let (x, y) = point.to_monitor_coords(monitor)?;
             proxy
-                .notify_pointer_motion_absolute(session_handle, empty.clone(), stream_node_id, x, y)
+                .notify_pointer_motion_absolute(session_handle, HashMap::new(), stream_node_id, x, y)
                 .await
                 .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
             if *delta_y != 0 {
                 proxy
-                    .notify_pointer_axis_discrete(session_handle, empty.clone(), 0, *delta_y)
+                    .notify_pointer_axis_discrete(session_handle, HashMap::new(), 0, *delta_y)
                     .await
                     .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
             }
             if *delta_x != 0 {
                 proxy
-                    .notify_pointer_axis_discrete(session_handle, empty, 1, *delta_x)
+                    .notify_pointer_axis_discrete(session_handle, HashMap::new(), 1, *delta_x)
                     .await
                     .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
             }
@@ -253,11 +252,11 @@ pub async fn dispatch_portal_action(
             let sym = keysym_for_name(key)
                 .ok_or_else(|| ComputerUseError::UnknownKey(key.clone()))?;
             proxy
-                .notify_keyboard_keysym(session_handle, empty.clone(), sym, 1)
+                .notify_keyboard_keysym(session_handle, HashMap::new(), sym, 1)
                 .await
                 .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
             proxy
-                .notify_keyboard_keysym(session_handle, empty, sym, 0)
+                .notify_keyboard_keysym(session_handle, HashMap::new(), sym, 0)
                 .await
                 .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
         }
@@ -270,11 +269,11 @@ pub async fn dispatch_portal_action(
                 };
                 if let Some(sym) = keysym_for_name(&name) {
                     proxy
-                        .notify_keyboard_keysym(session_handle, empty.clone(), sym, 1)
+                        .notify_keyboard_keysym(session_handle, HashMap::new(), sym, 1)
                         .await
                         .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
                     proxy
-                        .notify_keyboard_keysym(session_handle, empty.clone(), sym, 0)
+                        .notify_keyboard_keysym(session_handle, HashMap::new(), sym, 0)
                         .await
                         .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
                 }
