@@ -161,6 +161,18 @@ impl Queue {
     pub fn in_order(&self) -> Vec<usize> {
         self.order.iter().map(|&o| self.tracks[o]).collect()
     }
+
+    /// Library indices in their natural order.
+    pub fn tracks(&self) -> &[usize] {
+        &self.tracks
+    }
+
+    /// Renumber tracks after the library was rebuilt; order and position are kept.
+    pub fn remap(&mut self, map: impl Fn(usize) -> usize) {
+        for t in &mut self.tracks {
+            *t = map(*t);
+        }
+    }
 }
 
 #[cfg(test)]

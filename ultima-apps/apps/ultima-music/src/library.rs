@@ -248,6 +248,41 @@ fn merge(tags: Option<TagInfo>, fallback: TagInfo) -> TagInfo {
     }
 }
 
+fn build_track(path: PathBuf, root: &ScanRoot, folder_art: Option<PathBuf>, reader: &dyn TagReader) -> Track {
+    let info = merge(reader.read(&path), tags_from_path(&path, &root.path));
+    Track {
+        title: info.title.unwrap_or_else(|| "Untitled".into()),
+        artist: info.artist.unwrap_or_else(|| UNKNOWN_ARTIST.into()),
+        album: info.album.unwrap_or_else(|| UNKNOWN_ALBUM.into()),
+        album_artist: info.album_artist,
+        track_no: info.track_no,
+        disc_no: info.disc_no,
+        year: info.year,
+        duration_ms: info.duration_ms,
+        has_embedded_art: info.has_embedded_art,
+        folder_art,
+        lrc_path: crate::lyrics::find_sidecar_lrc(&path),
+        has_transcript: crate::lyrics::has_transcript_xattr(&path),
+        source: root.source,
+        path,
+    }
+}
+
+/// A track for a file outside the scanned folders (opened from Files or the Start Menu).
+pub fn track_for_file(path: &Path, reader: &dyn TagReader) -> Track {
+    let dir = path.parent().unwrap_or(Path::new("/"));
+    let folder_art = fs::read_dir(dir).ok().and_then(|rd| {
+        rd.filter_map(|e| e.ok().map(|e| e.path()))
+            .find(|p| is_art_file(p))
+    });
+    // Treat the folder above the parent as the root so the parent names the album.
+    let root = ScanRoot {
+        path: dir.parent().unwrap_or(dir).to_path_buf(),
+        source: TrackSource::LocalAudio,
+    };
+    build_track(path.to_path_buf(), &root, folder_art, reader)
+}
+
 #[derive(Default)]
 struct Walk {
     visited_dirs: HashSet<PathBuf>,
@@ -300,25 +335,7 @@ fn walk(dir: &Path, root: &ScanRoot, depth: usize, reader: &dyn TagReader, w: &m
         if !w.seen_files.insert(canonical) {
             continue;
         }
-        let info = merge(reader.read(&path), tags_from_path(&path, &root.path));
-        let lrc_path = crate::lyrics::find_sidecar_lrc(&path);
-        let has_transcript = crate::lyrics::has_transcript_xattr(&path);
-        w.tracks.push(Track {
-            title: info.title.unwrap_or_else(|| "Untitled".into()),
-            artist: info.artist.unwrap_or_else(|| UNKNOWN_ARTIST.into()),
-            album: info.album.unwrap_or_else(|| UNKNOWN_ALBUM.into()),
-            album_artist: info.album_artist,
-            track_no: info.track_no,
-            disc_no: info.disc_no,
-            year: info.year,
-            duration_ms: info.duration_ms,
-            has_embedded_art: info.has_embedded_art,
-            folder_art: folder_art.clone(),
-            lrc_path,
-            has_transcript,
-            source: root.source,
-            path,
-        });
+        w.tracks.push(build_track(path, root, folder_art.clone(), reader));
     }
 
     for sub in subdirs {
@@ -364,6 +381,17 @@ impl Library {
 
     pub fn index_of(&self, path: &Path) -> Option<usize> {
         self.by_path.get(path).copied()
+    }
+
+    /// Add a track (or find it if present) and return its index.
+    pub fn push(&mut self, track: Track) -> usize {
+        if let Some(i) = self.index_of(&track.path) {
+            return i;
+        }
+        let i = self.tracks.len();
+        self.by_path.insert(track.path.clone(), i);
+        self.tracks.push(track);
+        i
     }
 
     /// Albums of `Music` tracks, sorted by artist then title; tracks in disc/track order.
