@@ -377,6 +377,17 @@ impl PlaylistsInterface for Player {
 }
 */
 
+/// MPRIS well-known name prefix. `mpris_server::Server::new` adds it itself, so it
+/// takes only the part after it (passing a full name doubled the prefix).
+#[cfg(test)]
+const MPRIS_PREFIX: &str = "org.mpris.MediaPlayer2.";
+
+/// Ultima: `org.mpris.MediaPlayer2.ultima_player.instance<PID>`, the spec's form for
+/// one name per process, so playerctl, media keys and the Control Dashboard find it.
+fn bus_name_suffix(pid: u32) -> String {
+    format!("ultima_player.instance{pid}")
+}
+
 fn watcher_stream() -> impl Stream<Item = Message> {
     stream::channel(
         5,
@@ -393,7 +404,7 @@ fn watcher_stream() -> impl Stream<Item = Message> {
                 .await
                 .unwrap();
             match Server::new(
-                &format!("org.mpris.MediaPlayer2.cosmic-player.pid{}", process::id()),
+                &bus_name_suffix(process::id()),
                 Player {
                     msg_tx: Mutex::new(msg_tx),
                     meta: Mutex::new(meta),
@@ -462,4 +473,24 @@ fn watcher_stream() -> impl Stream<Item = Message> {
 pub fn subscription() -> Subscription<Message> {
     struct MprisSubscription;
     Subscription::run_with(TypeId::of::<MprisSubscription>(), |_| watcher_stream())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MPRIS_PREFIX, bus_name_suffix};
+
+    #[test]
+    fn bus_name_has_the_mpris_prefix_once() {
+        let suffix = bus_name_suffix(4242);
+        assert!(!suffix.starts_with(MPRIS_PREFIX));
+        let full = format!("{MPRIS_PREFIX}{suffix}");
+        assert_eq!(full, "org.mpris.MediaPlayer2.ultima_player.instance4242");
+        assert_eq!(full.matches("org.mpris").count(), 1);
+        // Valid D-Bus well-known name: dot-separated elements of [A-Za-z0-9_-], none starting with a digit.
+        for element in full.split('.') {
+            assert!(!element.is_empty());
+            assert!(!element.starts_with(|c: char| c.is_ascii_digit()));
+            assert!(element.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'));
+        }
+    }
 }
