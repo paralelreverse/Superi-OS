@@ -57,7 +57,7 @@ fn chip<'a>(label: impl Into<String>, highlighted: bool) -> Element<'a, Message>
         .into()
 }
 
-fn card<'a>(content: Column<'a, Message>) -> Element<'a, Message> {
+fn card<'a>(content: Column<'a, Message, cosmic::Theme, cosmic::Renderer>) -> Element<'a, Message> {
     container(content.spacing(10))
         .padding(16)
         .width(Length::Fill)
