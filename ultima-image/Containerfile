@@ -58,7 +58,8 @@ RUN set -euo pipefail && \
     rm -rf /tmp/cargo-target
 
 # Phase 2 app forks: each builds with the compiler its rust-toolchain.toml pins and
-# installs itself (binary, .desktop, metainfo, icons) through its own justfile.
+# installs itself (binary, .desktop, metainfo, icons) through its own justfile, using the
+# install-ultima recipe where a fork keeps Ultima's files apart from upstream's (Clock).
 RUN set -euo pipefail && \
     for fork in /build/ultima-apps/forks/*/; do \
         echo "=== Building fork: ${fork} ===" && cd "${fork}" && \
@@ -66,7 +67,9 @@ RUN set -euo pipefail && \
         if [ -f rust-toolchain.toml ]; then channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml); fi && \
         rustup toolchain install "${channel}" --profile minimal && \
         env -u CARGO_TARGET_DIR just build-release --locked && \
-        env -u CARGO_TARGET_DIR just rootdir=/out prefix=/usr install && \
+        recipe=install && \
+        if grep -q '^install-ultima:' justfile; then recipe=install-ultima; fi && \
+        env -u CARGO_TARGET_DIR just rootdir=/out prefix=/usr "${recipe}" && \
         rm -rf target || exit 1; \
     done
 
@@ -92,6 +95,10 @@ RUN set -euo pipefail && \
         if [ -d packaging/systemd/user ]; then mkdir -p /out/usr/lib/systemd/user && cp -r packaging/systemd/user/. /out/usr/lib/systemd/user/; fi && \
         rm -rf target || exit 1; \
     done && \
+    install -Dm0644 /build/ultima-apps/crates/ultima-alarmd/data/ultima-alarmd.service \
+        /out/usr/lib/systemd/user/ultima-alarmd.service && \
+    install -Dm0644 /build/ultima-apps/crates/ultima-alarmd/data/org.ultima.Alarms.service \
+        /out/usr/share/dbus-1/services/org.ultima.Alarms.service && \
     rm -rf /root/.cargo /root/.rustup /build/ultima-*
 
 # Stage 2: Immutable Fedora COSMIC Atomic bootc base
