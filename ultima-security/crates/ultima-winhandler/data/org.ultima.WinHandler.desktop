@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Ultima Windows App Handler
+Comment=Classify Windows installers and run them offline inside ultima-winbox
+Exec=ultima-winhandler %f
+Icon=application-x-ms-dos-executable
+Terminal=false
+NoDisplay=true
+MimeType=application/x-ms-dos-executable;application/x-msi;application/x-msdownload;

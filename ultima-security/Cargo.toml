@@ -5,6 +5,8 @@ members = [
     "crates/ultima-secpakd",
     "crates/ultima-perm-guard",
     "crates/ultima-freezer",
+    "crates/ultima-winbox",
+    "crates/ultima-winhandler",
 ]
 
 [workspace.package]
@@ -19,6 +21,7 @@ tokio = { version = "1.40", features = ["full"] }
 zbus = { version = "4.4", default-features = false, features = ["tokio"] }
 notify = "6.1"
 dirs = "5.0"
+sha2 = "0.10"
 thiserror = "1.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -1,0 +1,3957 @@
+[
+    {
+        "regex": {
+            "windows": "firefox\\s+setup.*.(exe|msi)",
+            "linux": "firefox.*"
+        },
+        "name": "Mozilla Firefox",
+        "flatpak": { "remote": "flathub", "id": "org.mozilla.firefox" },
+        "desktopLauncher": "firefox.desktop"
+    },
+    {
+        "regex": {
+            "windows": "(eie11|ie11).*.(exe|msi)"
+        },
+        "name": "Internet Explorer",
+        "flatpak": { "remote": "flathub", "id": "com.microsoft.Edge" },
+        "desktopLauncher": "microsoft-edge.desktop",
+        "alternative": {
+            "name": "Microsoft Edge"
+        }
+    },
+    {
+        "regex": {
+            "windows": "chrome.*.exe"
+        },
+        "name": "Google Chrome website",
+        "webLink": { "href": "https://www.google.com/chrome/" },
+        "mainMessage": "You can download Google Chrome (.deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "googleearthprowin.*.exe"
+        },
+        "name": "Google Earth website",
+        "webLink": { "href": "https://www.google.com/earth/about/versions/#download-pro" },
+        "mainMessage": "You can download Google Earth Pro (.deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+             "windows": "bravebrowsersetup.*.exe"
+        },
+        "name": "Brave",
+        "desktopLauncher": "brave-browser.desktop"
+    },
+    {
+        "regex": {
+             "windows": "braveoriginsetup.*.exe"
+        },
+        "name": "Brave Origin",
+        "desktopLauncher": "brave-origin.desktop"
+    },
+    {
+        "regex": {
+             "windows": "microsoftedgesetup.*.(exe|msi)"
+        },
+        "name": "Microsoft Edge",
+        "flatpak": { "remote": "flathub", "id": "com.microsoft.Edge" },
+        "desktopLauncher": "microsoft-edge.desktop"
+    },
+    {
+        "regex": {
+             "windows": "operagxsetup.*.exe"
+        },
+        "name": "Opera GX",
+        "flatpak": { "remote": "flathub", "id": "com.opera.opera-gx" },
+        "desktopLauncher": "opera-gx.desktop"
+    },
+    {
+        "regex": {
+             "windows": "opera(.*.|)setup.*.(exe|msi)"
+        },
+        "name": "Opera",
+        "flatpak": { "remote": "flathub", "id": "com.opera.Opera" },
+        "desktopLauncher": "opera.desktop"
+    },
+    {
+        "regex": {
+             "windows": "vivaldi.*.exe"
+        },
+        "name": "Vivaldi Browser",
+        "flatpak": { "remote": "flathub", "id": "com.vivaldi.Vivaldi" },
+        "desktopLauncher": "vivaldi-stable.desktop"
+    },
+    {
+        "regex": {
+             "windows": "librewolf.*.exe"
+        },
+        "name": "LibreWolf",
+        "flatpak": { "remote": "flathub", "id": "io.gitlab.librewolf-community" },
+        "desktopLauncher": "librewolf.desktop"
+    },
+    {
+        "regex": {
+             "windows": "zen.installer.*.exe"
+        },
+        "name": "Zen Browser",
+        "flatpak": { "remote": "flathub", "id": "app.zen_browser.zen" }
+    },
+    {
+        "regex": {
+            "windows": "arcinstaller.*.exe"
+        },
+        "name": "Arc Browser",
+        "flatpak": { "remote": "flathub", "id": "app.zen_browser.zen" },
+        "alternative": {
+            "name": "Zen Browser"
+        }
+    },
+    {
+        "regex": {
+            "windows": ".*.samsungbrowsersetup.*.exe"
+        },
+        "name": "Samsung Browser",
+        "desktopLauncher": "brave-origin.desktop",
+        "alternative": {
+            "name": "Brave Origin"
+        }
+    },
+    {
+        "regex": {
+            "windows": "comet_installer_latest.*.exe"
+        },
+        "name": "Comet Browser",
+        "desktopLauncher": "brave-origin.desktop",
+        "alternative": {
+            "name": "Brave Origin"
+        }
+    },
+    {
+        "regex": {
+             "windows": "waterfox.*.setup.*.exe"
+        },
+        "name": "Waterfox",
+        "flatpak": { "remote": "flathub", "id": "net.waterfox.waterfox" }
+    },
+    {
+        "regex": {
+             "windows": "ungoogled-chromium.*.installer.*.exe"
+        },
+        "name": "Ungoogled Chromium",
+        "flatpak": { "remote": "flathub", "id": "io.github.ungoogled_software.ungoogled_chromium" }
+    },
+    {
+        "regex": {
+             "windows": "floorp.*.installer.*.exe"
+        },
+        "name": "Floorp",
+        "flatpak": { "remote": "flathub", "id": "one.ablaze.floorp" },
+        "desktopLauncher": "floorp.desktop"
+    },
+    {
+        "regex": {
+             "windows": "mullvad-browser-windows.*.exe"
+        },
+        "name": "Mullvad Browser",
+        "flatpak": { "remote": "flathub", "id": "net.mullvad.MullvadBrowser" },
+        "desktopLauncher": "mullvad-browser.desktop"
+    },
+    {
+        "regex": {
+            "windows": "thunderbird\\s+setup.*.(exe|msi)"
+        },
+        "name": "Thunderbird Mail",
+        "flatpak": { "remote": "flathub", "id": "org.mozilla.thunderbird" },
+        "desktopLauncher": "thunderbird.desktop"
+    },
+    {
+        "regex": {
+            "windows": "outlook.*.for.*.windows.*.installer.*.exe"
+        },
+        "name": "Outlook for Windows",
+        "apt": "evolution",
+        "desktopLauncher": "org.gnome.Evolution.desktop",
+        "alternative": {
+            "name": "Evolution"
+        }
+    },
+    {
+        "regex": {
+            "windows": "mailspringsetup.*.exe"
+        },
+        "name": "Mailspring",
+        "flatpak": { "remote": "flathub", "id": "com.getmailspring.Mailspring" },
+        "desktopLauncher": "Mailspring.desktop"
+    },
+    {
+        "regex": {
+            "windows": "emclient.*.msi"
+        },
+        "name": "eM Client",
+        "apt": "evolution",
+        "desktopLauncher": "org.gnome.Evolution.desktop",
+        "alternative": {
+            "name": "Evolution"
+        }
+    },
+    {
+        "regex": {
+            "windows": "mailbird.*.(exe|msi)"
+        },
+        "name": "Mailbird",
+        "apt": "evolution",
+        "desktopLauncher": "org.gnome.Evolution.desktop",
+        "alternative": {
+            "name": "Evolution"
+        }
+    },
+    {
+        "regex": {
+            "windows": "betterbird.*.(exe|msi)"
+        },
+        "name": "Betterbird",
+        "flatpak": { "remote": "flathub", "id": "eu.betterbird.Betterbird" },
+        "desktopLauncher": "eu.betterbird.Betterbird.desktop"
+    },
+    {
+        "regex": {
+             "windows": "nextcloud.*.msi"
+        },
+        "name": "Nextcloud",
+        "flatpak": { "remote": "flathub", "id": "com.nextcloud.desktopclient.nextcloud" },
+        "desktopLauncher": "com.nextcloud.desktopclient.nextcloud.desktop"
+    },
+    {
+        "regex": {
+            "windows": "dropbox.*.exe"
+        },
+        "name": "Dropbox website",
+        "webLink": { "href": "https://www.dropbox.com/install?os=lnx" },
+        "mainMessage": "You can download Dropbox (Ubuntu package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "onedrivesetup.*.exe"
+        },
+        "name": "Microsoft OneDrive",
+        "mainMessage": "Add your Microsoft 365 account in Online Accounts to access OneDrive files",
+        "desktopLauncher": "gnome-online-accounts-panel.desktop",
+        "alternative": {
+            "name": "Online Accounts"
+        }
+    },
+    {
+        "regex": {
+            "windows": "megasyncsetup.*.exe"
+        },
+        "name": "MEGA website",
+        "webLink": { "href": "https://mega.io/desktop#download" },
+        "mainMessage": "You can download MEGA Desktop App (Linux Ubuntu package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "icloud.*.exe"
+        },
+        "name": "iCloud",
+        "webLink": { "href": "https://www.icloud.com/" },
+        "mainMessage": "You can use iCloud on the web"
+    },
+    {
+        "regex": {
+            "windows": "freefilesync.*.(exe|msi)"
+        },
+        "name": "FreeFileSync",
+        "flatpak": { "remote": "flathub", "id": "org.freefilesync.FreeFileSync" },
+        "desktopLauncher": "org.freefilesync.FreeFileSync.desktop"
+    },
+    {
+        "regex": {
+             "windows": "skype.*.exe",
+             "linux": "skype.*"
+        },
+        "name": "Skype",
+        "webLink": { "href": "https://teams.microsoft.com/" },
+        "mainMessage": "Skype has been replaced by Microsoft Teams, which you can use on the web",
+        "alternative": {
+            "name": "Microsoft Teams"
+        }
+    },
+    {
+        "regex": {
+            "windows": "googledrivesetup.*.exe"
+        },
+        "name": "Google Drive",
+        "desktopLauncher": "gnome-online-accounts-panel.desktop",
+        "alternative": {
+            "name": "Online Accounts"
+        }
+    },
+    {
+        "regex": {
+            "windows": "flux-setup.*.exe"
+        },
+        "name": "f.lux",
+        "desktopLauncher": "gnome-display-panel.desktop",
+        "alternative": {
+            "name": "Night Light"
+        }
+    },
+    {
+        "regex": {
+            "windows": "mpc-hc.*.exe"
+        },
+        "name": "MPC-HC",
+        "desktopLauncher": "org.gnome.Totem.desktop",
+        "alternative": {
+            "name": "Videos"
+        }
+    },
+    {
+        "regex": {
+            "windows": "reader.*.exe"
+        },
+        "name": "Adobe Reader",
+        "desktopLauncher": "org.gnome.Evince.desktop",
+        "alternative": {
+            "name": "Document Viewer"
+        }
+    },
+    {
+        "regex": {
+            "windows": "acrordr.*.exe"
+        },
+        "name": "Adobe Acrobat Reader",
+        "desktopLauncher": "org.gnome.Evince.desktop",
+        "alternative": {
+            "name": "Document Viewer"
+        }
+    },
+    {
+        "regex": {
+            "windows": "sumatrapdf.*.install.*.exe"
+        },
+        "name": "Sumatra PDF",
+        "desktopLauncher": "org.gnome.Evince.desktop",
+        "alternative": {
+            "name": "Document Viewer"
+        }
+    },
+    {
+        "regex": {
+            "windows": "foxit-pdf-reader.*.exe"
+        },
+        "name": "Foxit PDF Reader",
+        "desktopLauncher": "org.gnome.Evince.desktop",
+        "alternative": {
+            "name": "Document Viewer"
+        }
+    },
+    {
+        "regex": {
+            "windows": "nitro_pro.*.(exe|msi)"
+        },
+        "name": "Nitro PDF",
+        "desktopLauncher": "libreoffice-draw.desktop",
+        "alternative": {
+            "name": "LibreOffice Draw"
+        }
+    },
+    {
+        "regex": {
+            "windows": "naps2.*.(exe|msi)"
+        },
+        "name": "NAPS2 website",
+        "webLink": { "href": "https://www.naps2.com/download" },
+        "mainMessage": "You can download NAPS2 (Linux .deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "abbyy_finereader_pdf.*.(exe|msi)"
+        },
+        "name": "ABBYY FineReader PDF",
+        "webLink": { "href": "https://www.naps2.com/download" },
+        "mainMessage": "You can download NAPS2 (Linux .deb installer) for Zorin OS from the web",
+        "alternative": {
+            "name": "NAPS2"
+        }
+    },
+    {
+        "regex": {
+            "windows": "foobar2000.*.exe"
+        },
+        "name": "foobar2000",
+        "flatpak": { "remote": "flathub", "id": "org.strawberrymusicplayer.strawberry" },
+        "desktopLauncher": "org.strawberrymusicplayer.strawberry.desktop",
+        "alternative": {
+            "name": "Strawberry Music Player"
+        }
+    },
+    {
+        "regex": {
+            "windows": "musicbee.*.exe"
+        },
+        "name": "MusicBee",
+        "flatpak": { "remote": "flathub", "id": "org.strawberrymusicplayer.strawberry" },
+        "desktopLauncher": "org.strawberrymusicplayer.strawberry.desktop",
+        "alternative": {
+            "name": "Strawberry Music Player"
+        }
+    },
+    {
+        "regex": {
+            "windows": "aimp.*.exe"
+        },
+        "name": "AIMP",
+        "flatpak": { "remote": "flathub", "id": "org.strawberrymusicplayer.strawberry" },
+        "desktopLauncher": "org.strawberrymusicplayer.strawberry.desktop",
+        "alternative": {
+            "name": "Strawberry Music Player"
+        }
+    },
+    {
+        "regex": {
+            "windows": "mediamonkey.*.exe"
+        },
+        "name": "MediaMonkey",
+        "flatpak": { "remote": "flathub", "id": "org.strawberrymusicplayer.strawberry" },
+        "desktopLauncher": "org.strawberrymusicplayer.strawberry.desktop",
+        "alternative": {
+            "name": "Strawberry Music Player"
+        }
+    },
+    {
+        "regex": {
+            "windows": "winamp.*.exe"
+        },
+        "name": "Winamp",
+        "flatpak": { "remote": "flathub", "id": "org.atheme.audacious" },
+        "desktopLauncher": "audacious.desktop",
+        "alternative": {
+            "name": "Audacious"
+        }
+    },
+    {
+        "regex": {
+            "windows": "(spotifysetup|spotify.*.installer).*.exe"
+        },
+        "name": "Spotify",
+        "flatpak": { "remote": "flathub", "id": "com.spotify.Client" },
+        "desktopLauncher": "spotify_spotify.desktop"
+    },
+    {
+        "regex": {
+            "windows": "apple.*.music.*.installer.*.exe"
+        },
+        "name": "Apple Music",
+        "webLink": { "href": "https://music.apple.com/" },
+        "mainMessage": "You can use Apple Music on the web"
+    },
+    {
+        "regex": {
+            "windows": "(itunes.*setup|itunes.*.installer).*.exe"
+        },
+        "name": "Apple iTunes",
+        "webLink": { "href": "https://music.apple.com/" },
+        "mainMessage": "You can use Apple Music on the web",
+        "alternative": {
+            "name": "Apple Music"
+        }
+    },
+    {
+        "regex": {
+            "windows": "amazonmusicinstaller.*.exe"
+        },
+        "name": "Amazon Music",
+        "webLink": { "href": "https://music.amazon.com/" },
+        "mainMessage": "You can use Amazon Music on the web"
+    },
+    {
+        "regex": {
+            "windows": "tidalsetup.*.exe"
+        },
+        "name": "TIDAL",
+        "webLink": { "href": "https://listen.tidal.com/" },
+        "mainMessage": "You can use TIDAL on the web"
+    },
+    {
+        "regex": {
+            "windows": "deezerdesktopsetup.*.exe"
+        },
+        "name": "Deezer",
+        "webLink": { "href": "https://www.deezer.com/" },
+        "mainMessage": "You can use Deezer on the web"
+    },
+    {
+        "regex": {
+            "windows": "picard-setup.*.exe"
+        },
+        "name": "MusicBrainz Picard",
+        "flatpak": { "remote": "flathub", "id": "org.musicbrainz.Picard" },
+        "desktopLauncher": "org.musicbrainz.Picard.desktop"
+    },
+    {
+        "regex": {
+            "windows": "plexamp.*.setup.*.exe"
+        },
+        "name": "Plexamp",
+        "flatpak": { "remote": "flathub", "id": "com.plexamp.Plexamp" }
+    },
+    {
+        "regex": {
+            "windows": "(plexmediaserver|plex.*.media.*.server.*.installer).*.exe"
+        },
+        "name": "Plex Media Server webpage",
+        "webLink": { "href": "https://www.plex.tv/media-server-downloads/?cat=computer&plat=linux#plex-media-server" },
+        "mainMessage": "You can download Plex Media Server (Ubuntu .deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "(plex|plex.*.for.*.windows.*.installer).*.exe"
+        },
+        "name": "Plex",
+        "flatpak": { "remote": "flathub", "id": "tv.plex.PlexDesktop" },
+        "desktopLauncher": "plex-desktop_plex-desktop.desktop"
+    },
+    {
+        "regex": {
+            "windows": "jellyfin-desktop.*.exe"
+        },
+        "name": "Jellyfin Desktop",
+        "flatpak": { "remote": "flathub", "id": "org.jellyfin.JellyfinDesktop" }
+    },
+    {
+        "regex": {
+            "windows": "jellyfin.*.windows.*.exe"
+        },
+        "name": "Jellyfin Server",
+        "flatpak": { "remote": "flathub", "id": "org.jellyfin.JellyfinServer" }
+    },
+    {
+        "regex": {
+            "windows": "paint.net.*.exe"
+        },
+        "name": "Paint.NET",
+        "flatpak": { "remote": "flathub", "id": "com.github.PintaProject.Pinta" },
+        "desktopLauncher": "pinta.desktop",
+        "alternative": {
+            "name": "Pinta"
+        }
+    },
+    {
+        "regex": {
+            "windows": "krita.*.setup.*.exe"
+        },
+        "name": "Krita",
+        "flatpak": { "remote": "flathub", "id": "org.kde.krita" },
+        "desktopLauncher": "org.kde.krita.desktop"
+    },
+    {
+        "regex": {
+            "windows": "sketchbook.*.exe"
+        },
+        "name": "Autodesk SketchBook",
+        "flatpak": { "remote": "flathub", "id": "org.kde.krita" },
+        "desktopLauncher": "org.kde.krita.desktop",
+        "alternative": {
+            "name": "Krita"
+        }
+    },
+    {
+        "regex": {
+            "windows": "csp_\\d+w_setup.*.exe"
+        },
+        "name": "Clip Studio Paint",
+        "flatpak": { "remote": "flathub", "id": "org.kde.krita" },
+        "desktopLauncher": "org.kde.krita.desktop",
+        "alternative": {
+            "name": "Krita"
+        }
+    },
+    {
+        "regex": {
+            "windows": "medibangpaint.*.exe"
+        },
+        "name": "MediBang Paint",
+        "flatpak": { "remote": "flathub", "id": "org.kde.krita" },
+        "desktopLauncher": "org.kde.krita.desktop",
+        "alternative": {
+            "name": "Krita"
+        }
+    },
+    {
+        "regex": {
+            "windows": "firealpaca.*.exe"
+        },
+        "name": "FireAlpaca website",
+        "webLink": { "href": "https://firealpaca.com/download/" },
+        "mainMessage": "You can download FireAlpaca (Linux package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "flstudio.*.exe"
+        },
+        "name": "FL Studio",
+        "flatpak": { "remote": "flathub", "id": "org.ardour.Ardour" },
+        "desktopLauncher": "ardour.desktop",
+        "alternative": {
+            "name": "Ardour"
+        }
+    },
+    {
+        "regex": {
+            "windows": "ableton\\s+live.*.exe"
+        },
+        "name": "Ableton Live",
+        "flatpak": { "remote": "flathub", "id": "com.bitwig.BitwigStudio" },
+        "desktopLauncher": "bitwig-studio.desktop",
+        "alternative": {
+            "name": "Bitwig Studio"
+        }
+    },
+    {
+        "regex": {
+            "windows": "bitwig\\s+studio.*.(exe|msi)",
+            "linux": "bitwig-studio.*"
+        },
+        "name": "Bitwig Studio",
+        "flatpak": { "remote": "flathub", "id": "com.bitwig.BitwigStudio" },
+        "desktopLauncher": "bitwig-studio.desktop"
+    },
+    {
+        "regex": {
+            "windows": "reaper.*.install.*.exe"
+        },
+        "name": "Reaper",
+        "flatpak": { "remote": "flathub", "id": "fm.reaper.Reaper" }
+    },
+    {
+        "regex": {
+            "windows": "lmms.*.win.*.exe"
+        },
+        "name": "LMMS",
+        "flatpak": { "remote": "flathub", "id": "io.lmms.LMMS" },
+        "desktopLauncher": "lmms.desktop"
+    },
+    {
+        "regex": {
+            "windows": "mixxx.*.win.*.(exe|msi)"
+        },
+        "name": "Mixxx",
+        "flatpak": { "remote": "flathub", "id": "org.mixxx.Mixxx" },
+        "desktopLauncher": "org.mixxx.Mixxx.desktop"
+    },
+    {
+        "regex": {
+            "windows": "install_virtualdj.*.(exe|msi)"
+        },
+        "name": "VirtualDJ",
+        "flatpak": { "remote": "flathub", "id": "org.mixxx.Mixxx" },
+        "desktopLauncher": "org.mixxx.Mixxx.desktop",
+        "alternative": {
+            "name": "Mixxx"
+        }
+    },
+    {
+        "regex": {
+            "windows": "traktor-pro.*.exe"
+        },
+        "name": "Traktor Pro",
+        "flatpak": { "remote": "flathub", "id": "org.mixxx.Mixxx" },
+        "desktopLauncher": "org.mixxx.Mixxx.desktop",
+        "alternative": {
+            "name": "Mixxx"
+        }
+    },
+    {
+        "regex": {
+            "windows": "traktor-play.*.exe"
+        },
+        "name": "Traktor Play",
+        "flatpak": { "remote": "flathub", "id": "org.mixxx.Mixxx" },
+        "desktopLauncher": "org.mixxx.Mixxx.desktop",
+        "alternative": {
+            "name": "Mixxx"
+        }
+    },
+    {
+        "regex": {
+            "windows": "serato.*.dj.*.exe"
+        },
+        "name": "Serato DJ",
+        "flatpak": { "remote": "flathub", "id": "org.mixxx.Mixxx" },
+        "desktopLauncher": "org.mixxx.Mixxx.desktop",
+        "alternative": {
+            "name": "Mixxx"
+        }
+    },
+    {
+        "regex": {
+            "windows": "install_rekordbox.*.exe"
+        },
+        "name": "rekordbox",
+        "flatpak": { "remote": "flathub", "id": "org.mixxx.Mixxx" },
+        "desktopLauncher": "org.mixxx.Mixxx.desktop",
+        "alternative": {
+            "name": "Mixxx"
+        }
+    },
+    {
+        "regex": {
+            "windows": "djay.*.pro.*.installer.*.exe"
+        },
+        "name": "djay Pro",
+        "flatpak": { "remote": "flathub", "id": "org.mixxx.Mixxx" },
+        "desktopLauncher": "org.mixxx.Mixxx.desktop",
+        "alternative": {
+            "name": "Mixxx"
+        }
+    },
+    {
+        "regex": {
+            "windows": "ora-dj.*.windows.*.exe"
+        },
+        "name": "Ora DJ",
+        "flatpak": { "remote": "flathub", "id": "org.mixxx.Mixxx" },
+        "desktopLauncher": "org.mixxx.Mixxx.desktop",
+        "alternative": {
+            "name": "Mixxx"
+        }
+    },
+    {
+        "regex": {
+            "windows": "equalizerapo.*.exe"
+        },
+        "name": "Equalizer APO",
+        "flatpak": { "remote": "flathub", "id": "com.github.wwmm.easyeffects" },
+        "desktopLauncher": "com.github.wwmm.easyeffects.desktop",
+        "alternative": {
+            "name": "Easy Effects"
+        }
+    },
+    {
+        "regex": {
+            "windows": "fxsound_setup.*.exe"
+        },
+        "name": "FxSound",
+        "flatpak": { "remote": "flathub", "id": "com.github.wwmm.easyeffects" },
+        "desktopLauncher": "com.github.wwmm.easyeffects.desktop",
+        "alternative": {
+            "name": "Easy Effects"
+        }
+    },
+    {
+        "regex": {
+            "windows": "voicemeeter.*.exe"
+        },
+        "name": "Voicemeeter",
+        "flatpak": { "remote": "flathub", "id": "org.rncbc.qpwgraph" },
+        "desktopLauncher": "org.rncbc.qpwgraph.desktop",
+        "alternative": {
+            "name": "qpwgraph"
+        }
+    },
+    {
+        "regex": {
+            "windows": "stream_deck.*.(exe|msi)"
+        },
+        "name": "Elgato Stream Deck",
+        "flatpak": { "remote": "flathub", "id": "com.core447.StreamController" },
+        "desktopLauncher": "com.core447.StreamController.desktop",
+        "alternative": {
+            "name": "StreamController"
+        }
+    },
+    {
+        "regex": {
+            "windows": "opendeck.*.(exe|msi)"
+        },
+        "name": "OpenDeck",
+        "flatpak": { "remote": "flathub", "id": "me.amankhanna.opendeck" },
+        "desktopLauncher": "opendeck.desktop"
+    },
+    {
+        "regex": {
+            "windows": "(epicgameslaunchersetup|epicinstaller).*.fortnite.*.(exe|msi)"
+        },
+        "name": "Fortnite",
+        "webLink": { "href": "https://www.nvidia.com/en-us/geforce-now/download/" },
+        "mainMessage": "You can play Fortnite in Zorin OS with NVIDIA GeForce NOW cloud gaming",
+        "alternative": {
+            "name": "NVIDIA GeForce NOW"
+        }
+    },
+    {
+        "regex": {
+            "windows": "epicgameslaunchersetup.exe"
+        },
+        "name": "Epic Games Launcher",
+        "webLink": { "href": "https://launcher.epicgames.com/" },
+        "mainMessage": "You can download Epic Games Launcher (Linux .deb package) for Zorin OS from the web",
+        "desktopLauncher": "epic-games-launcher.desktop",
+        "alternative": {
+            "name": "Epic Games Launcher webpage"
+        }
+    },
+    {
+        "regex": {
+            "windows": "epicinstaller.*.msi"
+        },
+        "name": "Epic Games Store",
+        "webLink": { "href": "https://launcher.epicgames.com/" },
+        "mainMessage": "You can download Epic Games Launcher (Linux .deb package) for Zorin OS from the web",
+        "desktopLauncher": "epic-games-launcher.desktop",
+        "alternative": {
+            "name": "Epic Games Launcher webpage"
+        }
+    },
+    {
+        "regex": {
+            "windows": "gog_galaxy.*.exe"
+        },
+        "name": "GOG Galaxy",
+        "flatpak": { "remote": "flathub", "id": "com.heroicgameslauncher.hgl" },
+        "desktopLauncher": "com.heroicgameslauncher.hgl.desktop",
+        "alternative": {
+            "name": "Heroic Games Launcher"
+        }
+    },
+    {
+        "regex": {
+            "windows": "amazongamessetup.*.exe"
+        },
+        "name": "Amazon Games",
+        "flatpak": { "remote": "flathub", "id": "com.heroicgameslauncher.hgl" },
+        "desktopLauncher": "com.heroicgameslauncher.hgl.desktop",
+        "alternative": {
+            "name": "Heroic Games Launcher"
+        }
+    },
+    {
+        "regex": {
+            "windows": "heroic.*.(setup|portable).*.exe"
+        },
+        "name": "Heroic Games Launcher",
+        "flatpak": { "remote": "flathub", "id": "com.heroicgameslauncher.hgl" },
+        "desktopLauncher": "com.heroicgameslauncher.hgl.desktop"
+    },
+    {
+        "regex": {
+            "windows": "battle.net.*.exe"
+        },
+        "name": "Battle.net",
+        "flatpak": { "remote": "flathub", "id": "net.lutris.Lutris" },
+        "desktopLauncher": "net.lutris.Lutris.desktop",
+        "alternative": {
+            "name": "Lutris"
+        }
+    },
+    {
+        "regex": {
+            "windows": "bethesdanetlauncher_setup.*.exe"
+        },
+        "name": "Bethesda Launcher",
+        "flatpak": { "remote": "flathub", "id": "net.lutris.Lutris" },
+        "desktopLauncher": "net.lutris.Lutris.desktop",
+        "alternative": {
+            "name": "Lutris"
+        }
+    },
+    {
+        "regex": {
+            "windows": "originthinsetup.*.exe"
+        },
+        "name": "Origin",
+        "flatpak": { "remote": "flathub", "id": "net.lutris.Lutris" },
+        "desktopLauncher": "net.lutris.Lutris.desktop",
+        "alternative": {
+            "name": "Lutris"
+        }
+    },
+    {
+        "regex": {
+            "windows": "ubisoftconnectinstaller.*.exe"
+        },
+        "name": "Ubisoft Connect",
+        "flatpak": { "remote": "flathub", "id": "net.lutris.Lutris" },
+        "desktopLauncher": "net.lutris.Lutris.desktop",
+        "alternative": {
+            "name": "Lutris"
+        }
+    },
+    {
+        "regex": {
+            "windows": "eaappinstaller.*.exe"
+        },
+        "name": "EA app",
+        "flatpak": { "remote": "flathub", "id": "net.lutris.Lutris" },
+        "desktopLauncher": "net.lutris.Lutris.desktop",
+        "alternative": {
+            "name": "Lutris"
+        }
+    },
+    {
+        "regex": {
+            "windows": "rockstar-games-launcher.*.exe"
+        },
+        "name": "Rockstar Games Launcher",
+        "flatpak": { "remote": "flathub", "id": "net.lutris.Lutris" },
+        "desktopLauncher": "net.lutris.Lutris.desktop",
+        "alternative": {
+            "name": "Lutris"
+        }
+    },
+    {
+        "regex": {
+            "windows": "playniteinstaller.*.exe"
+        },
+        "name": "Playnite",
+        "flatpak": { "remote": "flathub", "id": "net.lutris.Lutris" },
+        "desktopLauncher": "net.lutris.Lutris.desktop",
+        "alternative": {
+            "name": "Lutris"
+        }
+    },
+    {
+        "regex": {
+            "windows": "itch-setup.*.exe"
+        },
+        "name": "Itch website",
+        "webLink": { "href": "https://itch.io/app/" },
+        "mainMessage": "You can download Itch (Linux package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+             "windows": "geforcenow-release.*.exe"
+        },
+        "name": "NVIDIA GeForce NOW website",
+        "webLink": { "href": "https://www.nvidia.com/en-us/geforce-now/download/" },
+        "mainMessage": "You can download NVIDIA GeForce NOW (Linux installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "xboxinstaller.*.exe"
+        },
+        "name": "Xbox app",
+        "webLink": { "href": "https://www.xbox.com/play" },
+        "mainMessage": "You can play Xbox games on the web with Xbox Cloud Gaming",
+        "alternative": {
+            "name": "Xbox Cloud Gaming"
+        }
+    },
+    {
+        "regex": {
+            "windows": "antimicro.*.win64.*.msi"
+        },
+        "name": "AntiMicro",
+        "flatpak": { "remote": "flathub", "id": "io.github.antimicrox.antimicrox" },
+        "desktopLauncher": "io.github.antimicrox.antimicrox.desktop",
+        "alternative": {
+            "name": "AntiMicroX"
+        }
+    },
+    {
+        "regex": {
+            "windows": "xpadder.*.exe"
+        },
+        "name": "Xpadder",
+        "flatpak": { "remote": "flathub", "id": "io.github.antimicrox.antimicrox" },
+        "desktopLauncher": "io.github.antimicrox.antimicrox.desktop",
+        "alternative": {
+            "name": "AntiMicroX"
+        }
+    },
+    {
+        "regex": {
+            "windows": "gimp.*.setup.*.(exe|msi)",
+            "linux": "gimp.*"
+        },
+        "name": "GNU Image Manipulation Program",
+        "apt": "gimp",
+        "flatpak": { "remote": "flathub", "id": "org.gimp.GIMP" },
+        "desktopLauncher": "gimp.desktop"
+    },
+    {
+        "regex": {
+            "windows": "(creative.*.cloud.*.set-up|adobe.*.creative.*.cloud.*.installer).*.(exe|msi)"
+        },
+        "name": "Adobe Creative Cloud",
+        "webLink": { "href": "https://www.adobe.com/apps/all/web" },
+        "mainMessage": "You can use some Adobe apps on the web",
+        "alternative": {
+            "name": "Adobe Creative Cloud on the web"
+        }
+    },
+    {
+        "regex": {
+            "windows": "(adobe.*.photoshop.*.installer|photoshop.*.set-up).*.exe"
+        },
+        "name": "Adobe Photoshop",
+        "webLink": { "href": "https://www.adobe.com/apps/all/web" },
+        "mainMessage": "You can use Adobe Photoshop on the web",
+        "alternative": {
+            "name": "Adobe Creative Cloud on the web"
+        }
+    },
+    {
+        "regex": {
+            "windows": "(adobe.*.lightroom.*.installer|lightroom.*.set-up).*.exe"
+        },
+        "name": "Adobe Lightroom",
+        "webLink": { "href": "https://www.adobe.com/apps/all/web" },
+        "mainMessage": "You can use Adobe Lightroom on the web",
+        "alternative": {
+            "name": "Adobe Creative Cloud on the web"
+        }
+    },
+    {
+        "regex": {
+            "windows": "(adobe.*.illustrator.*.installer|illustrator.*.set-up).*.exe"
+        },
+        "name": "Adobe Illustrator",
+        "webLink": { "href": "https://www.adobe.com/apps/all/web" },
+        "mainMessage": "You can use Adobe Illustrator on the web",
+        "alternative": {
+            "name": "Adobe Creative Cloud on the web"
+        }
+    },
+    {
+        "regex": {
+            "windows": "(adobe.*.after.*.effects.*.installer|after.effects.*.set-up).*.exe"
+        },
+        "name": "Adobe After Effects",
+        "flatpak": { "remote": "flathub", "id": "org.blender.Blender" },
+        "desktopLauncher": "blender.desktop",
+        "alternative": {
+            "name": "Blender"
+        }
+    },
+    {
+        "regex": {
+            "windows": "(adobe.*.indesign.*.installer|indesign.*.set-up).*.exe"
+        },
+        "name": "Adobe InDesign",
+        "flatpak": { "remote": "flathub", "id": "net.scribus.Scribus" },
+        "desktopLauncher": "scribus.desktop",
+        "alternative": {
+            "name": "Scribus"
+        }
+    },
+    {
+        "regex": {
+            "windows": "(adobe.*.premiere.*.installer|premiere.*.set-up).*.exe"
+        },
+        "name": "Adobe Premiere",
+        "flatpak": { "remote": "flathub", "id": "org.kde.kdenlive" },
+        "desktopLauncher": "org.kde.kdenlive.desktop",
+        "alternative": {
+            "name": "Kdenlive"
+        }
+    },
+    {
+        "regex": {
+            "windows": "vegas.*.pro.*.exe"
+        },
+        "name": "VEGAS Pro",
+        "flatpak": { "remote": "flathub", "id": "org.kde.kdenlive" },
+        "desktopLauncher": "org.kde.kdenlive.desktop",
+        "alternative": {
+            "name": "Kdenlive"
+        }
+    },
+    {
+        "regex": {
+            "windows": "wondershare_filmora_installer.*.exe"
+        },
+        "name": "Filmora",
+        "flatpak": { "remote": "flathub", "id": "org.kde.kdenlive" },
+        "desktopLauncher": "org.kde.kdenlive.desktop",
+        "alternative": {
+            "name": "Kdenlive"
+        }
+    },
+    {
+        "regex": {
+            "windows": "cyberlink_powerdirector.*.exe"
+        },
+        "name": "PowerDirector",
+        "flatpak": { "remote": "flathub", "id": "org.kde.kdenlive" },
+        "desktopLauncher": "org.kde.kdenlive.desktop",
+        "alternative": {
+            "name": "Kdenlive"
+        }
+    },
+    {
+        "regex": {
+            "windows": "shotcut.*.win.*.exe"
+        },
+        "name": "Shotcut",
+        "flatpak": { "remote": "flathub", "id": "org.shotcut.Shotcut" },
+        "desktopLauncher": "org.shotcut.Shotcut.desktop"
+    },
+    {
+        "regex": {
+            "windows": "capcut.*.installer.*.exe"
+        },
+        "name": "CapCut",
+        "webLink": { "href": "https://www.capcut.com/login" },
+        "mainMessage": "You can use CapCut on the web"
+    },
+    {
+        "regex": {
+            "windows": "lightworks_windows.*.exe"
+        },
+        "name": "Lightworks website",
+        "webLink": { "href": "https://lwks.com/pricing" },
+        "mainMessage": "You can download Lightworks (Linux .deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "davinci.*.resolve.*.windows.*.exe"
+        },
+        "name": "DaVinci Resolve",
+        "webLink": { "href": "https://help.zorin.com/docs/apps-games/install-davinci-resolve/" },
+        "mainMessage": "Learn how to install DaVinci Resolve for Linux in Zorin OS",
+        "alternative": {
+            "name": "DaVinci Resolve installation instructions"
+        }
+    },
+    {
+        "regex": {
+            "windows": "photoscape.*.exe"
+        },
+        "name": "Photoscape",
+        "flatpak": { "remote": "flathub", "id": "org.gimp.GIMP" },
+        "desktopLauncher": "gimp.desktop",
+        "alternative": {
+            "name": "GNU Image Manipulation Program"
+        }
+    },
+    {
+        "regex": {
+            "windows": "rawtherapee.*.win.*.exe"
+        },
+        "name": "RawTherapee",
+        "flatpak": { "remote": "flathub", "id": "com.rawtherapee.RawTherapee" },
+        "desktopLauncher": "rawtherapee.desktop"
+    },
+    {
+        "regex": {
+            "windows": "inkscape.*.(exe|msi)"
+        },
+        "name": "Inkscape",
+        "flatpak": { "remote": "flathub", "id": "org.inkscape.Inkscape" },
+        "desktopLauncher": "org.inkscape.Inkscape.desktop"
+    },
+    {
+        "regex": {
+            "windows": "affinity.*.(msix|exe)"
+        },
+        "name": "Affinity",
+        "webLink": { "href": "https://github.com/ryzendew/Linux-Affinity-Installer/releases" },
+        "mainMessage": "You can download the unofficial Linux Affinity Installer (AppImage package) for Zorin OS from the web",
+        "alternative": {
+            "name": "Linux Affinity Installer"
+        }
+    },
+    {
+        "regex": {
+            "windows": "figmasetup.*.exe"
+        },
+        "name": "Figma",
+        "webLink": { "href": "https://www.figma.com/login" },
+        "mainMessage": "You can use Figma on the web"
+    },
+    {
+        "regex": {
+            "windows": "upscayl.*.win.*.exe"
+        },
+        "name": "Upscayl",
+        "flatpak": { "remote": "flathub", "id": "org.upscayl.Upscayl" },
+        "desktopLauncher": "org.upscayl.Upscayl.desktop"
+    },
+    {
+        "regex": {
+            "windows": "iview.*.setup.*.exe"
+        },
+        "name": "IrfanView",
+        "flatpak": { "remote": "flathub", "id": "com.xnview.XnViewMP" },
+        "desktopLauncher": "XnView.desktop",
+        "alternative": {
+            "name": "XnView MP"
+        }
+    },
+    {
+        "regex": {
+            "windows": "xnviewmp-win.*.exe"
+        },
+        "name": "XnView MP",
+        "flatpak": { "remote": "flathub", "id": "com.xnview.XnViewMP" },
+        "desktopLauncher": "XnView.desktop"
+    },
+    {
+        "regex": {
+            "windows": "xnview-win.*.exe"
+        },
+        "name": "XnView Classic",
+        "flatpak": { "remote": "flathub", "id": "com.xnview.XnViewMP" },
+        "desktopLauncher": "XnView.desktop",
+        "alternative": {
+            "name": "XnView MP"
+        }
+    },
+    {
+        "regex": {
+            "windows": "cinema4d.*.exe"
+        },
+        "name": "Cinema 4D",
+        "flatpak": { "remote": "flathub", "id": "org.blender.Blender" },
+        "desktopLauncher": "blender.desktop",
+        "alternative": {
+            "name": "Blender"
+        }
+    },
+    {
+        "regex": {
+            "windows": "artcraft-launcher.*.(exe|msi)"
+        },
+        "name": "ArtCraft Launcher webpage",
+        "webLink": { "href": "https://getartcraft.com/" },
+        "mainMessage": "You can download ArtCraft Launcher (Linux Debian package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.artcraft-launcher.desktop"
+    },
+    {
+        "regex": {
+            "windows": "photocraft.*.(exe|msi)"
+        },
+        "name": "PhotoCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/photocraft#get-it" },
+        "mainMessage": "You can download PhotoCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.photocraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "vectorcraft.*.(exe|msi)"
+        },
+        "name": "VectorCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/vectorcraft#get-it" },
+        "mainMessage": "You can download VectorCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.vectorcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "filmcraft.*.(exe|msi)"
+        },
+        "name": "FilmCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/filmcraft#get-it" },
+        "mainMessage": "You can download FilmCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.filmcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "lightcraft.*.(exe|msi)"
+        },
+        "name": "LightCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/lightcraft#get-it" },
+        "mainMessage": "You can download LightCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.lightcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "pdfcraft.*.(exe|msi)"
+        },
+        "name": "PdfCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/pdfcraft#get-it" },
+        "mainMessage": "You can download PdfCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.pdfcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "effectcraft.*.(exe|msi)"
+        },
+        "name": "EffectCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/effectcraft#get-it" },
+        "mainMessage": "You can download EffectCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.effectcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "anicraft.*.(exe|msi)"
+        },
+        "name": "AniCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/anicraft#get-it" },
+        "mainMessage": "You can download AniCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.anicraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "designcraft.*.(exe|msi)"
+        },
+        "name": "DesignCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/designcraft#get-it" },
+        "mainMessage": "You can download DesignCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.designcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "figcraft.*.(exe|msi)"
+        },
+        "name": "FigCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/figcraft#get-it" },
+        "mainMessage": "You can download FigCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.figcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "texturecraft.*.(exe|msi)"
+        },
+        "name": "TextureCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/texturecraft#get-it" },
+        "mainMessage": "You can download TextureCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.texturecraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "materialcraft.*.(exe|msi)"
+        },
+        "name": "MaterialCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/materialcraft#get-it" },
+        "mainMessage": "You can download MaterialCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.materialcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "soundcraft.*.(exe|msi)"
+        },
+        "name": "SoundCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/soundcraft#get-it" },
+        "mainMessage": "You can download SoundCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.soundcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "wordcraft.*.(exe|msi)"
+        },
+        "name": "WordCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/wordcraft#get-it" },
+        "mainMessage": "You can download WordCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.wordcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "deckcraft.*.(exe|msi)"
+        },
+        "name": "DeckCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/deckcraft#get-it" },
+        "mainMessage": "You can download DeckCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.deckcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "cadcraft.*.(exe|msi)"
+        },
+        "name": "CADCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/cadcraft#get-it" },
+        "mainMessage": "You can download CADCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.cadcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "gridcraft.*.(exe|msi)"
+        },
+        "name": "GridCraft webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/gridcraft#get-it" },
+        "mainMessage": "You can download GridCraft (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.gridcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "craft-anything.*.(exe|msi)"
+        },
+        "name": "Craft Anything webpage",
+        "webLink": { "href": "https://getartcraft.com/apps/craft-anything#get-it" },
+        "mainMessage": "You can download Craft Anything (Linux Debian standalone package) for Zorin OS from the web",
+        "desktopLauncher": "ai.storyteller.craft-anything.desktop"
+    },
+    {
+        "regex": {
+            "windows": "mailcraft.*.(exe|msi)"
+        },
+        "name": "MailCraft website",
+        "webLink": { "href": "https://mailcraft.work/personal/download/#linux" },
+        "mainMessage": "You can download MailCraft (Linux .deb package) for Zorin OS from the web",
+        "desktopLauncher": "io.github.billsecond.mailcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "solidcraft.*.(exe|msi)"
+        },
+        "name": "SolidCraft website",
+        "webLink": { "href": "https://solidcraft.io/download/" },
+        "mainMessage": "You can download SolidCraft (Linux DEB package) for Zorin OS from the web",
+        "desktopLauncher": "io.tangencylabs.solidcraft.desktop"
+    },
+    {
+        "regex": {
+            "windows": "solidworkssetup.*.exe"
+        },
+        "name": "SOLIDWORKS",
+        "flatpak": { "remote": "flathub", "id": "org.freecad.FreeCAD" },
+        "desktopLauncher": "org.freecad.FreeCAD.desktop",
+        "alternative": {
+            "name": "FreeCAD"
+        }
+    },
+    {
+        "regex": {
+            "windows": "autodesk.*.autocad.*.exe"
+        },
+        "name": "Autodesk AutoCAD",
+        "webLink": { "href": "https://web.autocad.com/" },
+        "mainMessage": "You can use Autodesk AutoCAD on the web"
+    },
+    {
+        "regex": {
+            "windows": "fusion.*(client.*downloader|admin.*install).*.exe"
+        },
+        "name": "Autodesk Fusion",
+        "flatpak": { "remote": "flathub", "id": "org.freecad.FreeCAD" },
+        "desktopLauncher": "org.freecad.FreeCAD.desktop",
+        "alternative": {
+            "name": "FreeCAD"
+        }
+    },
+    {
+        "regex": {
+            "windows": "draftsight.*.exe"
+        },
+        "name": "DraftSight",
+        "flatpak": { "remote": "flathub", "id": "org.freecad.FreeCAD" },
+        "desktopLauncher": "org.freecad.FreeCAD.desktop",
+        "alternative": {
+            "name": "FreeCAD"
+        }
+    },
+    {
+        "regex": {
+            "windows": "sketchup.*.exe"
+        },
+        "name": "SketchUp",
+        "webLink": { "href": "https://app.sketchup.com/" },
+        "mainMessage": "You can use SketchUp on the web"
+    },
+    {
+        "regex": {
+            "windows": "sweet(home3d|.*.home.*.3d).*.exe"
+        },
+        "name": "Sweet Home 3D",
+        "flatpak": { "remote": "flathub", "id": "com.sweethome3d.Sweethome3d" },
+        "desktopLauncher": "com.sweethome3d.Sweethome3d.desktop"
+    },
+    {
+        "regex": {
+             "windows": "steamsetup.*.exe",
+             "linux": "steam.*"
+        },
+        "name": "Steam",
+        "apt": "steam-installer"
+    },
+    {
+        "regex": {
+            "windows": "whatsapp.*.exe"
+        },
+        "name": "WhatsApp",
+        "webLink": { "href": "https://web.whatsapp.com/" },
+        "mainMessage": "You can use WhatsApp on the web"
+    },
+    {
+        "regex": {
+            "windows": "vibersetup.*.exe"
+        },
+        "name": "Viber",
+        "flatpak": { "remote": "flathub", "id": "com.viber.Viber" },
+        "desktopLauncher": "viber.desktop"
+    },
+    {
+        "regex": {
+            "windows": "lineinst.*.exe"
+        },
+        "name": "LINE",
+        "webLink": { "href": "https://chrome.google.com/webstore/detail/line/ophjlpahpchlmihnnnihgmmeilfjmjjc" },
+        "mainMessage": "You can use LINE as a web browser extension"
+    },
+    {
+        "regex": {
+            "windows": "notion.*.setup.*.exe"
+        },
+        "name": "Notion",
+        "webLink": { "href": "https://www.notion.so/login" },
+        "mainMessage": "You can use Notion on the web"
+    },
+    {
+        "regex": {
+            "windows": "grammarly.*.exe"
+        },
+        "name": "Grammarly",
+        "webLink": { "href": "https://app.grammarly.com/" },
+        "mainMessage": "You can use Grammarly on the web"
+    },
+    {
+        "regex": {
+            "windows": "trello.*.installer.*.exe"
+        },
+        "name": "Trello",
+        "webLink": { "href": "https://trello.com/" },
+        "mainMessage": "You can use Trello on the web"
+    },
+    {
+        "regex": {
+            "windows": "evernote-latest.*.exe"
+        },
+        "name": "Evernote",
+        "webLink": { "href": "https://accounts.evernote.com/login" },
+        "mainMessage": "You can use Evernote on the web"
+    },
+    {
+        "regex": {
+            "windows": "standard-notes.*.exe"
+        },
+        "name": "Standard Notes",
+        "flatpak": { "remote": "flathub", "id": "org.standardnotes.standardnotes" },
+        "desktopLauncher": "org.standardnotes.standardnotes.desktop"
+    },
+    {
+        "regex": {
+            "windows": "simplenote.*.(win|installer).*.exe"
+        },
+        "name": "Simplenote",
+        "flatpak": { "remote": "flathub", "id": "com.simplenote.Simplenote" },
+        "desktopLauncher": "simplenote.desktop"
+    },
+    {
+        "regex": {
+            "windows": "xmind-for-windows.*.exe"
+        },
+        "name": "Xmind",
+        "flatpak": { "remote": "flathub", "id": "net.xmind.XMind" },
+        "desktopLauncher": "xmind.desktop"
+    },
+    {
+        "regex": {
+            "windows": "canva.*.setup.*.exe"
+        },
+        "name": "Canva",
+        "webLink": { "href": "https://www.canva.com/" },
+        "mainMessage": "You can use Canva on the web"
+    },
+    {
+        "regex": {
+             "windows": "kindleforpc.*.exe"
+        },
+        "name": "Amazon Kindle",
+        "webLink": { "href": "https://read.amazon.com/" },
+        "mainMessage": "You can use Amazon Kindle on the web"
+    },
+    {
+        "regex": {
+            "windows": "vlc.*.(exe|msi)",
+            "linux": "vlc.*"
+        },
+        "name": "VLC",
+        "apt": "vlc",
+        "flatpak": { "remote": "flathub", "id": "org.videolan.VLC" },
+        "desktopLauncher": "vlc.desktop"
+    },
+    {
+        "regex": {
+            "windows": "k-lite_codec_pack.*.exe"
+        },
+        "name": "K-Lite Codec Pack",
+        "apt": "vlc",
+        "flatpak": { "remote": "flathub", "id": "org.videolan.VLC" },
+        "desktopLauncher": "vlc.desktop",
+        "alternative": {
+            "name": "VLC"
+        }
+    },
+    {
+        "regex": {
+            "windows": "quicktimeinstaller.*.exe"
+        },
+        "name": "Apple QuickTime",
+        "apt": "vlc",
+        "flatpak": { "remote": "flathub", "id": "org.videolan.VLC" },
+        "desktopLauncher": "vlc.desktop",
+        "alternative": {
+            "name": "VLC"
+        }
+    },
+    {
+        "regex": {
+            "windows": "1passwordsetup.*.exe"
+        },
+        "name": "1Password website",
+        "webLink": { "href": "https://1password.com/downloads/linux/" },
+        "mainMessage": "You can download 1Password (.deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "lastpassinstaller.*.exe"
+        },
+        "name": "LastPass website",
+        "webLink": { "href": "https://lastpass.com/lplinux.php" },
+        "mainMessage": "You can install LastPass (Linux installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "bitwarden.*.exe",
+            "linux": "bitwarden.*"
+        },
+        "name": "Bitwarden",
+        "flatpak": { "remote": "flathub", "id": "com.bitwarden.desktop" },
+        "desktopLauncher": "bitwarden.desktop"
+    },
+    {
+        "regex": {
+            "windows": "keepassxc.*.msi"
+        },
+        "name": "KeePassXC",
+        "apt": "keepassxc",
+        "flatpak": { "remote": "flathub", "id": "org.keepassxc.KeePassXC" },
+        "desktopLauncher": "org.keepassxc.KeePassXC.desktop"
+    },
+    {
+        "regex": {
+            "windows": "keepass.*.setup.*.exe"
+        },
+        "name": "KeePass",
+        "apt": "keepassxc",
+        "flatpak": { "remote": "flathub", "id": "org.keepassxc.KeePassXC" },
+        "desktopLauncher": "org.keepassxc.KeePassXC.desktop",
+        "alternative": {
+            "name": "KeePassXC"
+        }
+    },
+    {
+        "regex": {
+            "windows": "veracrypt.*.(exe|msi)"
+        },
+        "name": "VeraCrypt website",
+        "webLink": { "href": "https://www.veracrypt.io/en/Downloads.html" },
+        "mainMessage": "You can download VeraCrypt (Ubuntu .deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "cryptomator.*.(exe|msi)"
+        },
+        "name": "Cryptomator",
+        "flatpak": { "remote": "flathub", "id": "org.cryptomator.Cryptomator" },
+        "desktopLauncher": "org.cryptomator.Cryptomator.desktop"
+    },
+    {
+        "regex": {
+            "windows": "ente-auth.*.installer.*.exe"
+        },
+        "name": "Ente Auth",
+        "flatpak": { "remote": "flathub", "id": "io.ente.auth" },
+        "desktopLauncher": "io.ente.auth.desktop"
+    },
+    {
+        "regex": {
+            "windows": "anytype.*.setup.*.exe"
+        },
+        "name": "Anytype",
+        "flatpak": { "remote": "flathub", "id": "io.anytype.anytype" },
+        "desktopLauncher": "anytype.desktop"
+    },
+    {
+        "regex": {
+            "windows": "filezilla.*.exe"
+        },
+        "name": "FileZilla",
+        "apt": "filezilla",
+        "flatpak": { "remote": "flathub", "id": "org.filezillaproject.Filezilla" },
+        "desktopLauncher": "filezilla.desktop"
+    },
+    {
+        "regex": {
+            "windows": "winscp.*.setup.*.exe"
+        },
+        "name": "WinSCP",
+        "apt": "filezilla",
+        "flatpak": { "remote": "flathub", "id": "org.filezillaproject.Filezilla" },
+        "desktopLauncher": "filezilla.desktop",
+        "alternative": {
+            "name": "FileZilla"
+        }
+    },
+    {
+        "regex": {
+            "windows": "cyberduck.*.installer.*.(exe|msi)"
+        },
+        "name": "Cyberduck",
+        "apt": "filezilla",
+        "flatpak": { "remote": "flathub", "id": "org.filezillaproject.Filezilla" },
+        "desktopLauncher": "filezilla.desktop",
+        "alternative": {
+            "name": "FileZilla"
+        }
+    },
+    {
+        "regex": {
+            "windows": "bcompare.*.(exe|msi)"
+        },
+        "name": "Beyond Compare website",
+        "webLink": { "href": "https://www.scootersoftware.com/download" },
+        "mainMessage": "You can download Beyond Compare (Linux Debian installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "winmerge.*.setup.*.exe"
+        },
+        "name": "WinMerge",
+        "apt": "meld",
+        "flatpak": { "remote": "flathub", "id": "org.gnome.meld" },
+        "desktopLauncher": "org.gnome.Meld.desktop",
+        "alternative": {
+            "name": "Meld"
+        }
+    },
+    {
+        "regex": {
+            "windows": "kodi.*.exe"
+        },
+        "name": "Kodi",
+        "flatpak": { "remote": "flathub", "id": "tv.kodi.Kodi" },
+        "desktopLauncher": "kodi.desktop"
+    },
+    {
+        "regex": {
+            "windows": "stremiosetup.*.exe",
+            "linux": "stremio.*"
+        },
+        "name": "Stremio",
+        "flatpak": { "remote": "flathub", "id": "com.stremio.Stremio" },
+        "desktopLauncher": "smartcode-stremio.desktop"
+    },
+    {
+        "regex": {
+            "windows": "draw.io.*.windows-installer.*.exe"
+        },
+        "name": "draw.io",
+        "flatpak": { "remote": "flathub", "id": "com.jgraph.drawio.desktop" },
+        "desktopLauncher": "drawio.desktop"
+    },
+    {
+        "regex": {
+            "windows": "(utorrent|utweb).*.exe"
+        },
+        "name": "µTorrent",
+        "flatpak": { "remote": "flathub", "id": "com.transmissionbt.Transmission" },
+        "apt": "transmission-gtk",
+        "desktopLauncher": "transmission-gtk.desktop",
+        "alternative": {
+            "name": "Transmission"
+        }
+    },
+    {
+        "regex": {
+            "windows": "(bittorrent|btweb).*.exe"
+        },
+        "name": "BitTorrent",
+        "flatpak": { "remote": "flathub", "id": "com.transmissionbt.Transmission" },
+        "apt": "transmission-gtk",
+        "desktopLauncher": "transmission-gtk.desktop",
+        "alternative": {
+            "name": "Transmission"
+        }
+    },
+    {
+        "regex": {
+            "windows": "qbittorrent.*.setup.*.exe"
+        },
+        "name": "qBittorrent",
+        "flatpak": { "remote": "flathub", "id": "org.qbittorrent.qBittorrent" },
+        "desktopLauncher": "org.qbittorrent.qBittorrent.desktop"
+    },
+    {
+        "regex": {
+            "windows": "deluge.*.win.*.setup.*.exe"
+        },
+        "name": "Deluge",
+        "flatpak": { "remote": "flathub", "id": "org.deluge_torrent.deluge" },
+        "desktopLauncher": "org.deluge_torrent.deluge.desktop"
+    },
+    {
+        "regex": {
+            "windows": "idman.*.exe"
+        },
+        "name": "Internet Download Manager",
+        "flatpak": { "remote": "flathub", "id": "io.github.giantpinkrobots.varia" },
+        "desktopLauncher": "io.github.giantpinkrobots.varia.desktop",
+        "alternative": {
+            "name": "Varia"
+        }
+    },
+    {
+        "regex": {
+            "windows": "fdm_.*.setup.*.exe"
+        },
+        "name": "Free Download Manager website",
+        "webLink": { "href": "https://www.freedownloadmanager.org/download.htm#linux" },
+        "mainMessage": "You can download Free Download Manager (Linux .deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "4kvideodownloader.*.(exe|msi)"
+        },
+        "name": "4K Download website",
+        "webLink": { "href": "https://www.4kdownload.com/downloads" },
+        "mainMessage": "You can download 4K Video Downloader (Ubuntu .deb installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "4ktokkit.*.(exe|msi)"
+        },
+        "name": "4K Download website",
+        "webLink": { "href": "https://www.4kdownload.com/downloads" },
+        "mainMessage": "You can download 4K Tokkit (Ubuntu .deb installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "4kstogram.*.(exe|msi)"
+        },
+        "name": "4K Download website",
+        "webLink": { "href": "https://www.4kdownload.com/downloads" },
+        "mainMessage": "You can download 4K Stogram (Ubuntu .deb installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "4kyoutubetomp3.*.(exe|msi)"
+        },
+        "name": "4K Download website",
+        "webLink": { "href": "https://www.4kdownload.com/downloads" },
+        "mainMessage": "You can download 4K YouTube to MP3 (Ubuntu .deb installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "4kimagecompressor.*.(exe|msi)"
+        },
+        "name": "4K Download website",
+        "webLink": { "href": "https://www.4kdownload.com/downloads" },
+        "mainMessage": "You can download 4K Image Compressor (Ubuntu .deb installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "4kvideotomp3.*.(exe|msi)"
+        },
+        "name": "4K Download website",
+        "webLink": { "href": "https://www.4kdownload.com/downloads" },
+        "mainMessage": "You can download 4K Video to MP3 (Ubuntu .deb installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "4kslideshowmaker.*.(exe|msi)"
+        },
+        "name": "4K Download website",
+        "webLink": { "href": "https://www.4kdownload.com/downloads" },
+        "mainMessage": "You can download 4K Slideshow Maker (Ubuntu .deb installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "motrix.*.exe"
+        },
+        "name": "Motrix",
+        "flatpak": { "remote": "flathub", "id": "net.agalwood.Motrix" },
+        "desktopLauncher": "net.agalwood.Motrix.desktop"
+    },
+    {
+        "regex": {
+            "windows": "calibre.*.msi"
+        },
+        "name": "Calibre",
+        "flatpak": { "remote": "flathub", "id": "com.calibre_ebook.calibre" },
+        "desktopLauncher": "calibre-gui.desktop"
+    },
+    {
+        "regex": {
+            "windows": "obsidian.*.exe"
+        },
+        "name": "Obsidian",
+        "flatpak": { "remote": "flathub", "id": "md.obsidian.Obsidian" },
+        "desktopLauncher": "obsidian.desktop"
+    },
+    {
+        "regex": {
+            "windows": "logseq.*.win.*.exe"
+        },
+        "name": "Logseq",
+        "flatpak": { "remote": "flathub", "id": "com.logseq.Logseq" },
+        "desktopLauncher": "logseq.desktop"
+    },
+    {
+        "regex": {
+            "windows": "xournalpp.*.windows.*.setup.*.exe"
+        },
+        "name": "Xournal++",
+        "flatpak": { "remote": "flathub", "id": "com.github.xournalpp.xournalpp" },
+        "desktopLauncher": "com.github.xournalpp.xournalpp.desktop"
+    },
+    {
+        "regex": {
+            "windows": "joplin-setup.*.exe"
+        },
+        "name": "Joplin",
+        "flatpak": { "remote": "flathub", "id": "net.cozic.joplin_desktop" }
+    },
+    {
+        "regex": {
+            "windows": "(tsetup|telegram).*.exe"
+        },
+        "name": "Telegram",
+        "flatpak": { "remote": "flathub", "id": "org.telegram.desktop" },
+        "desktopLauncher": "telegramdesktop.desktop"
+    },
+    {
+        "regex": {
+            "windows": "signalsetup.*.exe"
+        },
+        "name": "Signal",
+        "flatpak": { "remote": "flathub", "id": "org.signal.Signal" },
+        "desktopLauncher": "signal-desktop.desktop"
+    },
+    {
+        "regex": {
+            "windows": "discordsetup.*.exe",
+            "linux": "discord.*"
+        },
+        "name": "Discord",
+        "flatpak": { "remote": "flathub", "id": "com.discordapp.Discord" },
+        "desktopLauncher": "discord.desktop"
+    },
+    {
+        "regex": {
+            "windows": "element.*.setup.*.exe"
+        },
+        "name": "Element",
+        "flatpak": { "remote": "flathub", "id": "im.riot.Riot" },
+        "desktopLauncher": "element-desktop.desktop"
+    },
+    {
+        "regex": {
+            "windows": "(wechat|微信).*.exe"
+        },
+        "name": "WeChat",
+        "flatpak": { "remote": "flathub", "id": "com.tencent.WeChat" },
+        "desktopLauncher": "com.tencent.WeChat.desktop"
+    },
+    {
+        "regex": {
+            "windows": "qq_.*.exe"
+        },
+        "name": "QQ",
+        "flatpak": { "remote": "flathub", "id": "com.qq.QQ" },
+        "desktopLauncher": "com.qq.QQ.desktop"
+    },
+    {
+        "regex": {
+            "windows": "mattermost-desktop.*.win.*.(exe|msi)"
+        },
+        "name": "Mattermost",
+        "flatpak": { "remote": "flathub", "id": "com.mattermost.Desktop" },
+        "desktopLauncher": "com.Mattermost.Desktop.desktop"
+    },
+    {
+        "regex": {
+            "windows": "rocket\\.?chat.*.win.*.(exe|msi)"
+        },
+        "name": "Rocket.Chat",
+        "flatpak": { "remote": "flathub", "id": "chat.rocket.RocketChat" },
+        "desktopLauncher": "rocketchat-desktop.desktop"
+    },
+    {
+        "regex": {
+            "windows": "zulip-web-setup.*.(exe|msi)"
+        },
+        "name": "Zulip",
+        "flatpak": { "remote": "flathub", "id": "org.zulip.Zulip" },
+        "desktopLauncher": "org.zulip.Zulip.desktop"
+    },
+    {
+        "regex": {
+            "windows": "session-desktop-win.*.exe"
+        },
+        "name": "Session",
+        "flatpak": { "remote": "flathub", "id": "network.loki.Session" },
+        "desktopLauncher": "session-desktop.desktop"
+    },
+    {
+        "regex": {
+            "windows": "teamspeak3-client-win.*.(exe|msi)"
+        },
+        "name": "TeamSpeak 3",
+        "flatpak": { "remote": "flathub", "id": "com.teamspeak.TeamSpeak3" },
+        "desktopLauncher": "teamspeak3-client.desktop"
+    },
+    {
+        "regex": {
+            "windows": "teamspeak-client.*.(exe|msi)"
+        },
+        "name": "TeamSpeak",
+        "flatpak": { "remote": "flathub", "id": "com.teamspeak.TeamSpeak" },
+        "desktopLauncher": "teamspeak-client.desktop"
+    },
+    {
+        "regex": {
+            "windows": "mumble_client.*.(exe|msi)"
+        },
+        "name": "Mumble",
+        "flatpak": { "remote": "flathub", "id": "info.mumble.Mumble" },
+        "desktopLauncher": "info.mumble.Mumble.desktop"
+    },
+    {
+        "regex": {
+            "windows": "ferdium-win.*.exe"
+        },
+        "name": "Ferdium",
+        "flatpak": { "remote": "flathub", "id": "org.ferdium.Ferdium" },
+        "desktopLauncher": "ferdium.desktop"
+    },
+    {
+        "regex": {
+            "windows": "(vesktop|vencord).*.exe"
+        },
+        "name": "Vesktop",
+        "flatpak": { "remote": "flathub", "id": "dev.vencord.Vesktop" },
+        "desktopLauncher": "vesktop.desktop"
+    },
+    {
+        "regex": {
+            "windows": "zalosetup.*.exe"
+        },
+        "name": "Zalo",
+        "webLink": { "href": "https://chat.zalo.me/" },
+        "mainMessage": "You can use Zalo on the web"
+    },
+    {
+        "regex": {
+            "windows": "(quicksharesetup|bettertogethersetup|better_together).*.(exe|msi)"
+        },
+        "name": "Quick Share",
+        "flatpak": { "remote": "flathub", "id": "io.github.nozwock.Packet" },
+        "desktopLauncher": "io.github.nozwock.Packet.desktop",
+        "alternative": {
+            "name": "Packet"
+        }
+    },
+    {
+        "regex": {
+            "windows": "kdeconnect.*.windows.*.exe"
+        },
+        "name": "KDE Connect",
+        "desktopLauncher": "org.gnome.Shell.Extensions.ZorinConnect.Preferences.desktop",
+        "alternative": {
+            "name": "Zorin Connect"
+        }
+    },
+    {
+        "regex": {
+            "windows": "airdroid_desktop_client.*.exe"
+        },
+        "name": "AirDroid",
+        "desktopLauncher": "org.gnome.Shell.Extensions.ZorinConnect.Preferences.desktop",
+        "alternative": {
+            "name": "Zorin Connect"
+        }
+    },
+    {
+        "regex": {
+            "windows": "teamviewer_setup.*.exe"
+        },
+        "name": "TeamViewer website",
+        "webLink": { "href": "https://www.teamviewer.com/download/linux/" },
+        "mainMessage": "You can download TeamViewer (.deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "rustdesk.*.(exe|msi)"
+        },
+        "name": "RustDesk",
+        "flatpak": { "remote": "flathub", "id": "com.rustdesk.RustDesk" },
+        "desktopLauncher": "rustdesk.desktop"
+    },
+    {
+        "regex": {
+            "windows": "parsec-windows.*.exe"
+        },
+        "name": "Parsec",
+        "flatpak": { "remote": "flathub", "id": "com.parsecgaming.parsec" },
+        "desktopLauncher": "parsecd.desktop"
+    },
+    {
+        "regex": {
+            "windows": "moonlight.*.(exe|msi)"
+        },
+        "name": "Moonlight",
+        "flatpak": { "remote": "flathub", "id": "com.moonlight_stream.Moonlight" },
+        "desktopLauncher": "com.moonlight_stream.Moonlight.desktop"
+    },
+    {
+        "regex": {
+            "windows": "sunshine-windows.*.(exe|msi)"
+        },
+        "name": "Sunshine",
+        "flatpak": { "remote": "flathub", "id": "dev.lizardbyte.app.Sunshine" },
+        "desktopLauncher": "dev.lizardbyte.app.Sunshine.desktop"
+    },
+    {
+        "regex": {
+            "windows": "chromeremotedesktophost.*.msi"
+        },
+        "name": "Chrome Remote Desktop",
+        "webLink": { "href": "https://remotedesktop.google.com/" },
+        "mainMessage": "You can use Chrome Remote Desktop on the web"
+    },
+    {
+        "regex": {
+            "windows": "realvnc-connect-viewer.*.(exe|msi)"
+        },
+        "name": "RealVNC Viewer webpage",
+        "webLink": { "href": "https://www.realvnc.com/en/connect/download/viewer/" },
+        "mainMessage": "You can download RealVNC Viewer (Linux .deb package) for Zorin OS from the web",
+        "desktopLauncher": "com.realvnc.rvncconnect.desktop"
+    },
+    {
+        "regex": {
+            "windows": "realvnc-connect.*.(exe|msi)"
+        },
+        "name": "RealVNC Connect webpage",
+        "webLink": { "href": "https://www.realvnc.com/connect/download/" },
+        "mainMessage": "You can download RealVNC Connect (Linux package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "tightvnc.*.(exe|msi)"
+        },
+        "name": "TightVNC",
+        "apt": "remmina",
+        "desktopLauncher": "org.remmina.Remmina.desktop",
+        "alternative": {
+            "name": "Remmina"
+        }
+    },
+    {
+        "regex": {
+            "windows": "ultravnc.*.(exe|msi)"
+        },
+        "name": "UltraVNC",
+        "apt": "remmina",
+        "desktopLauncher": "org.remmina.Remmina.desktop",
+        "alternative": {
+            "name": "Remmina"
+        }
+    },
+    {
+        "regex": {
+            "windows": "remotedesktop_.*.msi"
+        },
+        "name": "Microsoft Remote Desktop",
+        "apt": "remmina",
+        "desktopLauncher": "org.remmina.Remmina.desktop",
+        "alternative": {
+            "name": "Remmina"
+        }
+    },
+    {
+        "regex": {
+            "windows": "mremoteng.*.(exe|msi)"
+        },
+        "name": "mRemoteNG",
+        "apt": "remmina",
+        "desktopLauncher": "org.remmina.Remmina.desktop",
+        "alternative": {
+            "name": "Remmina"
+        }
+    },
+    {
+        "regex": {
+            "windows": "mobaxterm.*.(exe|msi)"
+        },
+        "name": "MobaXterm",
+        "apt": "remmina",
+        "desktopLauncher": "org.remmina.Remmina.desktop",
+        "alternative": {
+            "name": "Remmina"
+        }
+    },
+    {
+        "regex": {
+            "windows": "nomachine.*.exe"
+        },
+        "name": "NoMachine website",
+        "webLink": { "href": "https://www.nomachine.com/download" },
+        "mainMessage": "You can download NoMachine (Linux .deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "(install\\s+)?termius.*.exe"
+        },
+        "name": "Termius",
+        "flatpak": { "remote": "flathub", "id": "com.termius.Termius" },
+        "desktopLauncher": "com.termius.Termius.desktop"
+    },
+    {
+        "regex": {
+             "windows": "zoom.*.(exe|msi)",
+             "linux": "zoom.*"
+        },
+        "name": "Zoom",
+        "flatpak": { "remote": "flathub", "id": "us.zoom.Zoom" },
+        "desktopLauncher": "us.zoom.Zoom.desktop"
+    },
+    {
+        "regex": {
+            "windows": "slacksetup.*.exe",
+            "linux": "slack-desktop.*"
+        },
+        "name": "Slack",
+        "flatpak": { "remote": "flathub", "id": "com.slack.Slack" },
+        "desktopLauncher": "slack.desktop"
+    },
+    {
+        "regex": {
+             "windows": "anydesk.*.(exe|msi)",
+             "linux": "anydesk.*"
+        },
+        "name": "AnyDesk",
+        "flatpak": { "remote": "flathub", "id": "com.anydesk.Anydesk" },
+        "desktopLauncher": "anydesk.desktop"
+    },
+    {
+        "regex": {
+             "windows": "npp.*.(exe|msi)"
+        },
+        "name": "Notepad++",
+        "flatpak": { "remote": "flathub", "id": "com.github.dail8859.NotepadNext" },
+        "desktopLauncher": "com.github.dail8859.NotepadNext.desktop",
+        "alternative": {
+            "name": "Notepad Next"
+        }
+    },
+    {
+        "regex": {
+            "windows": "geany.*.setup.*.exe"
+        },
+        "name": "Geany",
+        "apt": "geany"
+    },
+    {
+        "regex": {
+            "windows": "winrar.*.exe"
+        },
+        "name": "WinRAR",
+        "apt": "p7zip-rar",
+        "alternative": {
+            "name": ".rar file support"
+        }
+    },
+    {
+        "regex": {
+            "windows": "winzip.*.(exe|msi)"
+        },
+        "name": "WinZip",
+        "desktopLauncher": "org.gnome.FileRoller.desktop",
+        "alternative": {
+            "name": "Archive Manager"
+        }
+    },
+    {
+        "regex": {
+            "windows": "7z.*.(exe|msi)"
+        },
+        "name": "7-Zip",
+        "apt": "p7zip-full",
+        "alternative": {
+            "name": ".7z file support"
+        }
+    },
+    {
+        "regex": {
+            "windows": "putty(.*.installer|).*.(exe|msi)"
+        },
+        "name": "PuTTY",
+        "flatpak": { "remote": "flathub", "id": "uk.org.greenend.chiark.sgtatham.putty" },
+        "desktopLauncher": "uk.org.greenend.chiark.sgtatham.putty.desktop"
+    },
+    {
+        "regex": {
+            "windows": "bvsshclient-inst.*.(exe|msi)"
+        },
+        "name": "Bitvise",
+        "flatpak": { "remote": "flathub", "id": "uk.org.greenend.chiark.sgtatham.putty" },
+        "desktopLauncher": "uk.org.greenend.chiark.sgtatham.putty.desktop",
+        "alternative": {
+            "name": "PuTTY"
+        }
+    },
+    {
+        "regex": {
+            "windows": "xampp-windows(.*.installer|).*.(exe|msi)"
+        },
+        "name": "XAMPP website",
+        "webLink": { "href": "https://www.apachefriends.org/download.html" },
+        "mainMessage": "You can download XAMPP (Linux .run package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "wireshark.*.(exe|msi)"
+        },
+        "name": "Wireshark",
+        "desktopLauncher": "org.wireshark.Wireshark.desktop",
+        "apt": "wireshark"
+    },
+    {
+        "regex": {
+            "windows": "nmap.*.setup.*.(exe|msi)"
+        },
+        "name": "Nmap",
+        "apt": "nmap"
+    },
+    {
+        "regex": {
+             "windows": "minecraft.*.(exe|msi)",
+             "linux": "minecraft.*"
+        },
+        "name": "Minecraft",
+        "flatpak": { "remote": "flathub", "id": "com.mojang.Minecraft" },
+        "desktopLauncher": "minecraft-launcher.desktop"
+    },
+    {
+        "regex": {
+             "windows": "bleachbit.*.setup.*.exe"
+        },
+        "name": "BleachBit",
+        "apt": "bleachbit",
+        "flatpak": { "remote": "flathub", "id": "org.bleachbit.BleachBit" },
+        "desktopLauncher": "org.bleachbit.BleachBit.desktop"
+    },
+    {
+        "regex": {
+            "windows": "ccsetup.*.exe"
+        },
+        "name": "CCleaner",
+        "apt": "bleachbit",
+        "flatpak": { "remote": "flathub", "id": "org.bleachbit.BleachBit" },
+        "desktopLauncher": "org.bleachbit.BleachBit.desktop",
+        "alternative": {
+            "name": "BleachBit"
+        }
+    },
+    {
+        "regex": {
+            "windows": "cpu-z.*.exe"
+        },
+        "name": "CPU-Z",
+        "flatpak": { "remote": "flathub", "id": "io.github.thetumultuousunicornofdarkness.cpu-x" },
+        "desktopLauncher": "io.github.thetumultuousunicornofdarkness.cpu-x.desktop",
+        "alternative": {
+            "name": "CPU-X"
+        }
+    },
+    {
+        "regex": {
+            "windows": "gpu-z.*.exe"
+        },
+        "name": "GPU-Z",
+        "flatpak": { "remote": "flathub", "id": "io.github.thetumultuousunicornofdarkness.cpu-x" },
+        "desktopLauncher": "io.github.thetumultuousunicornofdarkness.cpu-x.desktop",
+        "alternative": {
+            "name": "CPU-X"
+        }
+    },
+    {
+        "regex": {
+            "windows": "spsetup.*.exe"
+        },
+        "name": "Speccy",
+        "flatpak": { "remote": "flathub", "id": "io.github.thetumultuousunicornofdarkness.cpu-x" },
+        "desktopLauncher": "io.github.thetumultuousunicornofdarkness.cpu-x.desktop",
+        "alternative": {
+            "name": "CPU-X"
+        }
+    },
+    {
+        "regex": {
+            "windows": "windirstat.*.msi"
+        },
+        "name": "WinDirStat",
+        "desktopLauncher": "org.gnome.baobab.desktop",
+        "alternative": {
+            "name": "Disk Usage Analyzer"
+        }
+    },
+    {
+        "regex": {
+            "windows": "treesize.*.setup.*.exe"
+        },
+        "name": "TreeSize",
+        "desktopLauncher": "org.gnome.baobab.desktop",
+        "alternative": {
+            "name": "Disk Usage Analyzer"
+        }
+    },
+    {
+        "regex": {
+             "windows": "sharex.*.exe"
+        },
+        "name": "ShareX",
+        "flatpak": { "remote": "flathub", "id": "org.flameshot.Flameshot" },
+        "desktopLauncher": "org.flameshot.Flameshot.desktop",
+        "alternative": {
+            "name": "Flameshot"
+        }
+    },
+    {
+        "regex": {
+             "windows": "greenshot-installer.*.release.*.exe"
+        },
+        "name": "Greenshot",
+        "flatpak": { "remote": "flathub", "id": "org.flameshot.Flameshot" },
+        "desktopLauncher": "org.flameshot.Flameshot.desktop",
+        "alternative": {
+            "name": "Flameshot"
+        }
+    },
+    {
+        "regex": {
+            "windows": "bluestacks.*.exe"
+        },
+        "name": "BlueStacks",
+        "webLink": { "href": "https://www.genymotion.com/product-desktop/download/" },
+        "mainMessage": "You can download Genymotion Desktop (Linux package) for Zorin OS from the web",
+        "alternative": {
+            "name": "Genymotion"
+        }
+    },
+    {
+        "regex": {
+            "windows": "ldplayer.*.exe"
+        },
+        "name": "LDPlayer",
+        "webLink": { "href": "https://www.genymotion.com/product-desktop/download/" },
+        "mainMessage": "You can download Genymotion Desktop (Linux package) for Zorin OS from the web",
+        "alternative": {
+            "name": "Genymotion"
+        }
+    },
+    {
+        "regex": {
+            "windows": "nox_setup.*.exe"
+        },
+        "name": "NoxPlayer",
+        "webLink": { "href": "https://www.genymotion.com/product-desktop/download/" },
+        "mainMessage": "You can download Genymotion Desktop (Linux package) for Zorin OS from the web",
+        "alternative": {
+            "name": "Genymotion"
+        }
+    },
+    {
+        "regex": {
+             "windows": "scratch.*.setup.*.(exe|msi)"
+        },
+        "name": "Scratch",
+        "flatpak": { "remote": "flathub", "id": "org.turbowarp.TurboWarp" },
+        "desktopLauncher": "turbowarp-desktop.desktop",
+        "alternative": {
+            "name": "TurboWarp"
+        }
+    },
+    {
+        "regex": {
+            "windows": ".*distance.*windows_setup.*.exe"
+        },
+        "name": "Distance",
+        "steam": "233610",
+        "desktopLauncher": "steam.desktop",
+        "alternative": {
+            "name": "on Steam"
+        }
+    },
+    {
+        "regex": {
+            "windows": ".*league\\s+of\\s+legends.*.exe"
+        },
+        "name": "League of Legends installer",
+        "mainMessage": "League of Legends is available on Lutris",
+        "flatpak": { "remote": "flathub", "id": "net.lutris.Lutris" },
+        "desktopLauncher": "net.lutris.Lutris.desktop",
+        "alternative": {
+            "name": "Lutris"
+        }
+    },
+    {
+        "regex": {
+            "windows": "overwatch.*.exe"
+        },
+        "name": "Overwatch installer",
+        "mainMessage": "Overwatch is available on Lutris",
+        "flatpak": { "remote": "flathub", "id": "net.lutris.Lutris" },
+        "desktopLauncher": "net.lutris.Lutris.desktop",
+        "alternative": {
+            "name": "Lutris"
+        }
+    },
+    {
+        "regex": {
+            "windows": "warframe.*.msi"
+        },
+        "name": "Warframe installer",
+        "mainMessage": "Warframe is available on Lutris",
+        "flatpak": { "remote": "flathub", "id": "net.lutris.Lutris" },
+        "desktopLauncher": "net.lutris.Lutris.desktop",
+        "alternative": {
+            "name": "Lutris"
+        }
+    },
+    {
+        "regex": {
+            "windows": "world-of-warcraft.*.exe"
+        },
+        "name": "World of Warcraft installer",
+        "mainMessage": "World of Warcraft is available on Lutris",
+        "flatpak": { "remote": "flathub", "id": "net.lutris.Lutris" },
+        "desktopLauncher": "net.lutris.Lutris.desktop",
+        "alternative": {
+            "name": "Lutris"
+        }
+    },
+    {
+        "regex": {
+            "windows": "robloxplayerlauncher.*.exe"
+        },
+        "name": "Roblox Player Launcher",
+        "flatpak": { "remote": "flathub", "id": "org.vinegarhq.Sober" },
+        "alternative": {
+            "name": "Sober"
+        }
+    },
+    {
+        "regex": {
+            "windows": "robloxstudiolauncher.*.exe"
+        },
+        "name": "Roblox Studio Launcher",
+        "flatpak": { "remote": "flathub", "id": "org.vinegarhq.Vinegar" },
+        "alternative": {
+            "name": "Vinegar"
+        }
+    },
+    {
+        "regex": {
+            "windows": "razersynapseinstaller.*.exe"
+        },
+        "name": "Razer Synapse",
+        "flatpak": { "remote": "flathub", "id": "xyz.z3ntu.razergenie" },
+        "desktopLauncher": "xyz.z3ntu.razergenie.desktop",
+        "alternative": {
+            "name": "RazerGenie"
+        }
+    },
+    {
+        "regex": {
+             "windows": "todoist.*.exe"
+        },
+        "name": "Todoist",
+        "flatpak": { "remote": "flathub", "id": "com.todoist.Todoist" },
+        "desktopLauncher": "todoist_todoist.desktop"
+    },
+    {
+        "regex": {
+             "windows": "brackets.*.exe"
+        },
+        "name": "Brackets",
+        "webLink": { "href": "https://phcode.dev/brackets-text-editor.html" },
+        "mainMessage": "Learn how to install Phoenix Code for Linux in Zorin OS",
+        "alternative": {
+            "name": "Phoenix Code"
+        }
+    },
+    {
+        "regex": {
+             "windows": "phoenix\\.?code.*.setup.*.exe"
+        },
+        "name": "Phoenix Code website",
+        "webLink": { "href": "https://phcode.dev" },
+        "mainMessage": "Learn how to install Phoenix Code for Linux in Zorin OS"
+    },
+    {
+        "regex": {
+            "windows": "visualstudiosetup.*.exe"
+        },
+        "name": "Visual Studio",
+        "flatpak": { "remote": "flathub", "id": "com.jetbrains.Rider" },
+        "desktopLauncher": "rider_rider.desktop",
+        "alternative": {
+            "name": "JetBrains Rider"
+        }
+    },
+    {
+        "regex": {
+             "windows": "anaconda.*.windows.*.exe"
+        },
+        "name": "Anaconda website",
+        "webLink": { "href": "https://www.anaconda.com/download/success?reg=skipped&path=distribution" },
+        "mainMessage": "You can download Anaconda (Linux installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+             "windows": "miniconda.*.windows.*.exe"
+        },
+        "name": "Anaconda website",
+        "webLink": { "href": "https://www.anaconda.com/download/success?reg=skipped&path=distribution" },
+        "mainMessage": "You can download Miniconda (Linux installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+             "windows": "idea-20.*.exe"
+        },
+        "name": "JetBrains IntelliJ IDEA",
+        "flatpak": { "remote": "flathub", "id": "com.jetbrains.IntelliJ-IDEA-Ultimate" },
+        "desktopLauncher": "intellij-idea_intellij-idea.desktop"
+    },
+    {
+        "regex": {
+             "windows": "pycharm-20.*.exe"
+        },
+        "name": "JetBrains PyCharm",
+        "flatpak": { "remote": "flathub", "id": "com.jetbrains.PyCharm-Professional" },
+        "desktopLauncher": "pycharm_pycharm.desktop"
+    },
+    {
+        "regex": {
+             "windows": "phpstorm-20.*.exe"
+        },
+        "name": "JetBrains PhpStorm",
+        "flatpak": { "remote": "flathub", "id": "com.jetbrains.PhpStorm" },
+        "desktopLauncher": "phpstorm_phpstorm.desktop"
+    },
+    {
+        "regex": {
+             "windows": "goland-20.*.exe"
+        },
+        "name": "JetBrains GoLand",
+        "flatpak": { "remote": "flathub", "id": "com.jetbrains.GoLand" },
+        "desktopLauncher": "goland_goland.desktop"
+    },
+    {
+        "regex": {
+             "windows": "jetbrains.rider-20.*.exe"
+        },
+        "name": "JetBrains Rider",
+        "flatpak": { "remote": "flathub", "id": "com.jetbrains.Rider" },
+        "desktopLauncher": "rider_rider.desktop"
+    },
+    {
+        "regex": {
+             "windows": "clion-20.*.exe"
+        },
+        "name": "JetBrains CLion",
+        "flatpak": { "remote": "flathub", "id": "com.jetbrains.CLion" },
+        "desktopLauncher": "clion_clion.desktop"
+    },
+    {
+        "regex": {
+             "windows": "rustrover-20.*.exe"
+        },
+        "name": "JetBrains RustRover",
+        "flatpak": { "remote": "flathub", "id": "com.jetbrains.RustRover" },
+        "desktopLauncher": "rustrover_rustrover.desktop"
+    },
+    {
+        "regex": {
+             "windows": "webstorm-20.*.exe"
+        },
+        "name": "JetBrains WebStorm",
+        "flatpak": { "remote": "flathub", "id": "com.jetbrains.WebStorm" },
+        "desktopLauncher": "webstorm_webstorm.desktop"
+    },
+    {
+        "regex": {
+             "windows": "rubymine-20.*.exe"
+        },
+        "name": "JetBrains RubyMine",
+        "desktopLauncher": "rubymine_rubymine.desktop"
+    },
+    {
+        "regex": {
+             "windows": "datagrip-20.*.exe"
+        },
+        "name": "JetBrains DataGrip",
+        "flatpak": { "remote": "flathub", "id": "com.jetbrains.DataGrip" },
+        "desktopLauncher": "datagrip_datagrip.desktop"
+    },
+    {
+        "regex": {
+             "windows": "dataspell-20.*.exe"
+        },
+        "name": "JetBrains DataSpell",
+        "desktopLauncher": "dataspell_dataspell.desktop"
+    },
+    {
+        "regex": {
+             "windows": "postman.*.exe"
+        },
+        "name": "Postman",
+        "flatpak": { "remote": "flathub", "id": "com.getpostman.Postman" },
+        "desktopLauncher": "postman_postman.desktop"
+    },
+    {
+        "regex": {
+             "windows": "insomnia.core.*.exe"
+        },
+        "name": "Insomnia",
+        "flatpak": { "remote": "flathub", "id": "rest.insomnia.Insomnia" },
+        "desktopLauncher": "insomnia_insomnia.desktop"
+    },
+    {
+        "regex": {
+            "windows": "gitkrakensetup.*.exe"
+        },
+        "name": "GitKraken",
+        "flatpak": { "remote": "flathub", "id": "com.axosoft.GitKraken" },
+        "desktopLauncher": "gitkraken.desktop"
+    },
+    {
+        "regex": {
+            "windows": "dbeaver.*.exe"
+        },
+        "name": "DBeaver",
+        "flatpak": { "remote": "flathub", "id": "io.dbeaver.DBeaverCommunity" },
+        "desktopLauncher": "dbeaver-ce.desktop"
+    },
+    {
+        "regex": {
+            "windows": "docker.*.desktop.*.installer.*.exe"
+        },
+        "name": "Docker Desktop website",
+        "webLink": { "href": "https://docs.docker.com/desktop/setup/install/linux/ubuntu/" },
+        "mainMessage": "You can download Docker Desktop (Ubuntu package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "podman-desktop.*.exe"
+        },
+        "name": "Podman Desktop",
+        "flatpak": { "remote": "flathub", "id": "io.podman_desktop.PodmanDesktop" },
+        "desktopLauncher": "io.podman_desktop.PodmanDesktop.desktop"
+    },
+    {
+        "regex": {
+            "windows": "cursorusersetup.*.exe"
+        },
+        "name": "Cursor website",
+        "webLink": { "href": "https://cursor.com/" },
+        "mainMessage": "You can download Cursor (Linux .deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "windsurfusersetup.*.exe"
+        },
+        "name": "Windsurf",
+        "webLink": { "href": "https://windsurf.com/download/editor" },
+        "mainMessage": "Learn how to install Windsurf for Ubuntu in Zorin OS",
+        "alternative": {
+            "name": "Windsurf installation instructions"
+        }
+    },
+    {
+        "regex": {
+            "windows": "antigravity.*.exe"
+        },
+        "name": "Google Antigravity",
+        "webLink": { "href": "https://antigravity.google/download/linux" },
+        "mainMessage": "Learn how to install Google Antigravity for Ubuntu in Zorin OS",
+        "alternative": {
+            "name": "Antigravity installation instructions"
+        }
+    },
+    {
+        "regex": {
+            "windows": "ollamasetup.*.exe"
+        },
+        "name": "Ollama",
+        "webLink": { "href": "https://ollama.com/download/linux" },
+        "mainMessage": "Learn how to install Ollama for Linux in Zorin OS",
+        "alternative": {
+            "name": "Ollama installation instructions"
+        }
+    },
+    {
+        "regex": {
+            "windows": "lm-studio.*.exe"
+        },
+        "name": "LM Studio website",
+        "webLink": { "href": "https://lmstudio.ai/download" },
+        "mainMessage": "You can download LM Studio (Linux .deb package) for Zorin OS from the web",
+        "desktopLauncher": "ai.elementlabs.lmstudio.desktop"
+    },
+    {
+        "regex": {
+            "windows": "gpt4all.*.exe"
+        },
+        "name": "GPT4All",
+        "flatpak": { "remote": "flathub", "id": "io.gpt4all.gpt4all" },
+        "desktopLauncher": "io.gpt4all.gpt4all.desktop"
+    },
+    {
+        "regex": {
+            "windows": "jan[-_].*.exe"
+        },
+        "name": "Jan",
+        "flatpak": { "remote": "flathub", "id": "ai.jan.Jan" },
+        "desktopLauncher": "Jan.desktop"
+    },
+    {
+        "regex": {
+            "windows": "syncthing-windows-setup.*.exe"
+        },
+        "name": "Syncthing",
+        "webLink": { "href": "https://apt.syncthing.net/" },
+        "mainMessage": "Learn how to install Syncthing for Ubuntu in Zorin OS",
+        "alternative": {
+            "name": "Syncthing installation instructions"
+        }
+    },
+    {
+        "regex": {
+             "windows": "obs-studio-.*.exe"
+        },
+        "name": "OBS Studio",
+        "flatpak": { "remote": "flathub", "id": "com.obsproject.Studio" },
+        "desktopLauncher": "com.obsproject.Studio.desktop"
+    },
+    {
+        "regex": {
+             "windows": "bdcamsetup.*.exe"
+        },
+        "name": "Bandicam",
+        "flatpak": { "remote": "flathub", "id": "com.obsproject.Studio" },
+        "desktopLauncher": "com.obsproject.Studio.desktop",
+        "alternative": {
+            "name": "OBS Studio"
+        }
+    },
+    {
+        "regex": {
+            "windows": "camtasia.*.(exe|msi)"
+        },
+        "name": "Camtasia",
+        "flatpak": { "remote": "flathub", "id": "com.obsproject.Studio" },
+        "desktopLauncher": "com.obsproject.Studio.desktop",
+        "alternative": {
+            "name": "OBS Studio"
+        }
+    },
+    {
+        "regex": {
+             "windows": "streamlabs.*.desktop.*.setup.*.exe"
+        },
+        "name": "Streamlabs Desktop",
+        "flatpak": { "remote": "flathub", "id": "com.obsproject.Studio" },
+        "desktopLauncher": "com.obsproject.Studio.desktop",
+        "alternative": {
+            "name": "OBS Studio"
+        }
+    },
+    {
+        "regex": {
+             "windows": "xsplit.*.broadcaster.*.exe"
+        },
+        "name": "XSplit Broadcaster",
+        "flatpak": { "remote": "flathub", "id": "com.obsproject.Studio" },
+        "desktopLauncher": "com.obsproject.Studio.desktop",
+        "alternative": {
+            "name": "OBS Studio"
+        }
+    },
+    {
+        "regex": {
+             "windows": "android-studio-.*.exe"
+        },
+        "name": "Android Studio",
+        "flatpak": { "remote": "flathub", "id": "com.google.AndroidStudio" },
+        "desktopLauncher": "android-studio.desktop"
+    },
+    {
+        "regex": {
+             "windows": "arduino-ide.*.(exe|msi)"
+        },
+        "name": "Arduino IDE",
+        "flatpak": { "remote": "flathub", "id": "cc.arduino.IDE2" },
+        "desktopLauncher": "arduino.desktop"
+    },
+    {
+        "regex": {
+             "windows": "blender-.*.msi"
+        },
+        "name": "Blender",
+        "flatpak": { "remote": "flathub", "id": "org.blender.Blender" },
+        "desktopLauncher": "blender.desktop"
+    },
+    {
+        "regex": {
+             "windows": "handbrake.*.exe"
+        },
+        "name": "HandBrake",
+        "flatpak": { "remote": "flathub", "id": "fr.handbrake.ghb" },
+        "desktopLauncher": "fr.handbrake.ghb.desktop"
+    },
+    {
+        "regex": {
+             "windows": "freemakevideoconvertersetup.*.exe"
+        },
+        "name": "Freemake Video Converter",
+        "flatpak": { "remote": "flathub", "id": "fr.handbrake.ghb" },
+        "desktopLauncher": "fr.handbrake.ghb.desktop",
+        "alternative": {
+            "name": "HandBrake"
+        }
+    },
+    {
+        "regex": {
+             "windows": "bitcoin-.*.-setup.*.exe"
+        },
+        "name": "Bitcoin Core",
+        "flatpak": { "remote": "flathub", "id": "org.bitcoincore.bitcoin-qt" },
+        "desktopLauncher": "bitcoin-core_bitcoin-qt.desktop"
+    },
+    {
+        "regex": {
+             "windows": "audacity-win-.*.exe"
+        },
+        "name": "Audacity",
+        "flatpak": { "remote": "flathub", "id": "org.audacityteam.Audacity" },
+        "desktopLauncher": "audacity.desktop"
+    },
+    {
+        "regex": {
+            "windows": ".*\\b(avast|avg|avira|bitdefender|eset|totalav|trendmicro|webroot|360ts|f-secure|kaspersky|mcafee|malwarebytes|norton|sophos).*.(exe|msi)"
+        },
+        "mainMessage": "Zorin OS is already resistant to Windows viruses and malware",
+        "noButton": true
+    },
+    {
+        "regex": {
+            "windows": ".*flash.*player.*.exe",
+            "linux": "flash-player.*"
+        },
+        "name": "Adobe Flash Player",
+        "flatpak": { "remote": "flathub", "id": "rs.ruffle.Ruffle" },
+        "alternative": {
+            "name": "Ruffle"
+        }
+    },
+    {
+        "regex": {
+            "windows": "retroarch-.*.-setup.*.exe"
+        },
+        "name": "RetroArch",
+        "flatpak": { "remote": "flathub", "id": "org.libretro.RetroArch" },
+        "desktopLauncher": "retroarch.desktop"
+    },
+    {
+        "regex": {
+             "windows": "pcsx2.*.exe"
+        },
+        "name": "PCSX2",
+        "flatpak": { "remote": "flathub", "id": "net.pcsx2.PCSX2" },
+        "desktopLauncher": "PCSX2.desktop"
+    },
+    {
+        "regex": {
+            "windows": "yuzu.*.exe"
+        },
+        "name": "yuzu",
+        "flatpak": { "remote": "flathub", "id": "dev.eden_emu.eden" },
+        "desktopLauncher": "dev.eden_emu.eden.desktop",
+        "alternative": {
+            "name": "Eden"
+        }
+    },
+    {
+        "regex": {
+            "windows": "eden.*.exe"
+        },
+        "name": "Eden",
+        "flatpak": { "remote": "flathub", "id": "dev.eden_emu.eden" },
+        "desktopLauncher": "dev.eden_emu.eden.desktop"
+    },
+    {
+        "regex": {
+            "windows": "dolphin.*.exe"
+        },
+        "name": "Dolphin Emulator",
+        "flatpak": { "remote": "flathub", "id": "org.DolphinEmu.dolphin-emu" },
+        "desktopLauncher": "dolphin-emu.desktop"
+    },
+    {
+        "regex": {
+            "windows": "ppsspp.*.exe"
+        },
+        "name": "PPSSPP",
+        "flatpak": { "remote": "flathub", "id": "org.ppsspp.PPSSPP" },
+        "desktopLauncher": "ppsspp.desktop"
+    },
+    {
+        "regex": {
+            "windows": "rpcs3.*.exe"
+        },
+        "name": "RPCS3",
+        "flatpak": { "remote": "flathub", "id": "net.rpcs3.RPCS3" },
+        "desktopLauncher": "rpcs3-emu_rpcs3.desktop"
+    },
+    {
+        "regex": {
+            "windows": "citra-setup-windows.*.exe"
+        },
+        "name": "Citra",
+        "flatpak": { "remote": "flathub", "id": "org.azahar_emu.Azahar" },
+        "desktopLauncher": "azahar.desktop",
+        "alternative": {
+            "name": "Azahar"
+        }
+    },
+    {
+        "regex": {
+            "windows": "azahar-windows.*.installer.*.exe"
+        },
+        "name": "Azahar",
+        "flatpak": { "remote": "flathub", "id": "org.azahar_emu.Azahar" },
+        "desktopLauncher": "azahar.desktop"
+    },
+    {
+        "regex": {
+            "windows": "duckstation-(qt|windows.*.installer).*.exe"
+        },
+        "name": "DuckStation",
+        "flatpak": { "remote": "flathub", "id": "org.duckstation.DuckStation" },
+        "desktopLauncher": "duckstation.desktop"
+    },
+    {
+        "regex": {
+            "windows": "mame.*.exe"
+        },
+        "name": "MAME",
+        "flatpak": { "remote": "flathub", "id": "org.mamedev.MAME" },
+        "desktopLauncher": "mame.desktop"
+    },
+    {
+        "regex": {
+            "windows": "snes9x.*.exe"
+        },
+        "name": "Snes9x",
+        "flatpak": { "remote": "flathub", "id": "com.snes9x.Snes9x" },
+        "desktopLauncher": "snes9x-gtk.desktop"
+    },
+    {
+        "regex": {
+            "windows": "xemu.*.exe",
+            "linux": "xemu.*"
+        },
+        "name": "Xemu",
+        "flatpak": { "remote": "flathub", "id": "app.xemu.xemu" },
+        "desktopLauncher": "xemu.desktop"
+    },
+    {
+        "regex": {
+            "windows": "Setup Project64.*.exe"
+        },
+        "name": "Project64",
+        "flatpak": { "remote": "flathub", "id": "io.github.gopher64.gopher64" },
+        "desktopLauncher": "io.github.gopher64.gopher64.desktop",
+        "alternative": {
+            "name": "Gopher64"
+        }
+    },
+    {
+        "regex": {
+            "windows": "gopher64-windows.*.exe"
+        },
+        "name": "Gopher64",
+        "flatpak": { "remote": "flathub", "id": "io.github.gopher64.gopher64" },
+        "desktopLauncher": "io.github.gopher64.gopher64.desktop"
+    },
+    {
+        "regex": {
+            "windows": "(vscodesetup|vscodeusersetup).*.exe",
+            "linux": "code.*"
+        },
+        "name": "Visual Studio Code",
+        "flatpak": { "remote": "flathub", "id": "com.visualstudio.code" },
+        "desktopLauncher": "code.desktop"
+    },
+    {
+        "regex": {
+            "windows": "(vscodiumsetup|vscodiumusersetup).*.exe",
+            "linux": "codium.*"
+        },
+        "name": "VSCodium",
+        "flatpak": { "remote": "flathub", "id": "com.vscodium.codium" },
+        "desktopLauncher": "codium.desktop"
+    },
+    {
+        "regex": {
+            "windows": "sublime_text.*.setup.*.exe"
+        },
+        "name": "Sublime Text",
+        "flatpak": { "remote": "flathub", "id": "com.sublimehq.SublimeText" },
+        "desktopLauncher": "sublime_text.desktop"
+    },
+    {
+        "regex": {
+            "windows": "sublime_merge.*.setup.*.exe"
+        },
+        "name": "Sublime Merge",
+        "flatpak": { "remote": "flathub", "id": "com.sublimemerge.App" },
+        "desktopLauncher": "sublime_merge.desktop"
+    },
+    {
+        "regex": {
+            "windows": "eclipse.*.exe"
+        },
+        "name": "Eclipse IDE",
+        "flatpak": { "remote": "flathub", "id": "org.eclipse.Java" }
+    },
+    {
+        "regex": {
+            "windows": "matlab_r\\d+.*.exe"
+        },
+        "name": "MATLAB website",
+        "webLink": { "href": "https://www.mathworks.com/downloads/" },
+        "mainMessage": "You can download MATLAB (Linux installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "rstudio.*.exe"
+        },
+        "name": "RStudio webpage",
+        "webLink": { "href": "https://docs.posit.co/ide/user/download.html" },
+        "mainMessage": "You can download RStudio (Linux .deb package) for Zorin OS from the web",
+        "desktopLauncher": "rstudio.desktop"
+    },
+    {
+        "regex": {
+            "windows": "r-\\d.*-win.*.exe"
+        },
+        "name": "R",
+        "apt": "r-base"
+    },
+    {
+        "regex": {
+            "windows": "unityhubsetup.*.exe"
+        },
+        "name": "Unity Hub",
+        "webLink": { "href": "https://docs.unity.com/en-us/hub/install-hub-linux" },
+        "mainMessage": "Learn how to install Unity Hub for Ubuntu in Zorin OS",
+        "alternative": {
+            "name": "Unity Hub installation instructions"
+        }
+    },
+    {
+        "regex": {
+            "windows": "processing-.*.(exe|msi)"
+        },
+        "name": "Processing website",
+        "webLink": { "href": "https://processing.org/download" },
+        "mainMessage": "You can download Processing (Linux .deb package) for Zorin OS from the web",
+        "desktopLauncher": "processing-Processing.desktop"
+    },
+    {
+        "regex": {
+            "windows": "warpsetup.*.exe"
+        },
+        "name": "Warp website",
+        "webLink": { "href": "https://www.warp.dev/download" },
+        "mainMessage": "You can download Warp (Linux .deb package) for Zorin OS from the web",
+        "desktopLauncher": "dev.warp.Warp.desktop"
+    },
+    {
+        "regex": {
+            "windows": "powershell.*.(msi|exe)"
+        },
+        "name": "PowerShell",
+        "webLink": { "href": "https://learn.microsoft.com/en-us/powershell/scripting/install/install-ubuntu" },
+        "mainMessage": "Learn how to install PowerShell for Ubuntu in Zorin OS",
+        "alternative": {
+            "name": "PowerShell installation instructions"
+        }
+    },
+    {
+        "regex": {
+            "windows": "jgrasp.*.exe"
+        },
+        "name": "jGRASP website",
+        "webLink": { "href": "https://spider.eng.auburn.edu/user-cgi/grasp/grasp.pl?;dl=download_jgrasp.html" },
+        "mainMessage": "You can download jGRASP (.zip package for Linux) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+             "windows": "gvim.*.exe"
+        },
+        "name": "VIM",
+        "apt": "vim",
+        "flatpak": { "remote": "flathub", "id": "org.vim.Vim" },
+        "desktopLauncher": "vim.desktop"
+    },
+    {
+        "regex": {
+             "windows": "emacs.*.installer.*.exe"
+        },
+        "name": "GNU Emacs",
+        "apt": "emacs",
+        "flatpak": { "remote": "flathub", "id": "org.gnu.emacs" },
+        "desktopLauncher": "emacs.desktop"
+    },
+    {
+        "regex": {
+             "windows": "git-.*.exe"
+        },
+        "name": "Git",
+        "apt": "git"
+    },
+    {
+        "regex": {
+            "windows": "githubdesktopsetup.*.(exe|msi)"
+        },
+        "name": "GitHub Desktop",
+        "flatpak": { "remote": "flathub", "id": "io.github.shiftey.Desktop" },
+        "desktopLauncher": "githubdesktop.desktop"
+    },
+    {
+        "regex": {
+            "windows": "jdownloader2setup.*.exe"
+        },
+        "name": "JDownloader",
+        "flatpak": { "remote": "flathub", "id": "org.jdownloader.JDownloader" },
+        "desktopLauncher": "jdownloader2_JDownloader.desktop"
+    },
+    {
+        "regex": {
+            "windows": "tor-browser.*.(exe|msi)"
+        },
+        "name": "Tor Browser",
+        "flatpak": { "remote": "flathub", "id": "org.torproject.torbrowser-launcher" }
+    },
+    {
+        "regex": {
+            "windows": "ultimaker-cura.*.exe",
+            "linux": "ultimaker-cura.*.linux.*"
+        },
+        "name": "UltiMaker Cura",
+        "flatpak": { "remote": "flathub", "id": "com.ultimaker.cura" },
+        "desktopLauncher": "cura.desktop"
+    },
+    {
+        "regex": {
+            "windows": "prusaslicer.*.(exe|msi)"
+        },
+        "name": "PrusaSlicer",
+        "flatpak": { "remote": "flathub", "id": "com.prusa3d.PrusaSlicer" },
+        "desktopLauncher": "com.prusa3d.PrusaSlicer.desktop"
+    },
+    {
+        "regex": {
+            "windows": "orcaslicer.*.exe"
+        },
+        "name": "OrcaSlicer",
+        "flatpak": { "remote": "flathub", "id": "com.orcaslicer.OrcaSlicer" },
+        "desktopLauncher": "com.orcaslicer.OrcaSlicer.desktop"
+    },
+    {
+        "regex": {
+            "windows": "bambu_studio.*.exe"
+        },
+        "name": "Bambu Studio",
+        "flatpak": { "remote": "flathub", "id": "com.bambulab.BambuStudio" },
+        "desktopLauncher": "com.bambulab.BambuStudio.desktop"
+    },
+    {
+        "regex": {
+            "windows": "musescore.*.(exe|msi)"
+        },
+        "name": "MuseScore",
+        "flatpak": { "remote": "flathub", "id": "org.musescore.MuseScore" },
+        "desktopLauncher": "musescore.desktop"
+    },
+    {
+        "regex": {
+            "windows": "protonmail.*.exe"
+        },
+        "name": "Proton Mail",
+        "flatpak": { "remote": "flathub", "id": "me.proton.Mail" },
+        "desktopLauncher": "proton-mail.desktop"
+    },
+    {
+        "regex": {
+            "windows": "protonvpn.*.exe"
+        },
+        "name": "Proton VPN",
+        "flatpak": { "remote": "flathub", "id": "com.protonvpn.www" },
+        "desktopLauncher": "protonvpn-app.desktop"
+    },
+    {
+        "regex": {
+            "windows": "protonpass.*.setup.*.exe"
+        },
+        "name": "Proton Pass",
+        "flatpak": { "remote": "flathub", "id": "me.proton.Pass" },
+        "desktopLauncher": "proton-pass.desktop"
+    },
+    {
+        "regex": {
+            "windows": "proton.*.drive.*.setup.*.exe"
+        },
+        "name": "Proton Drive",
+        "webLink": { "href": "https://account.proton.me/drive" },
+        "mainMessage": "You can use Proton Drive on the web"
+    },
+    {
+        "regex": {
+            "windows": "surfsharksetup.*.exe"
+        },
+        "name": "Surfshark VPN",
+        "flatpak": { "remote": "flathub", "id": "com.surfshark.Surfshark" },
+        "desktopLauncher": "surfshark.desktop"
+    },
+    {
+        "regex": {
+            "windows": "purevpn_setup.*.exe"
+        },
+        "name": "PureVPN",
+        "desktopLauncher": "purevpn.desktop"
+    },
+    {
+        "regex": {
+            "windows": "nordinstaller.*.exe"
+        },
+        "name": "NordVPN",
+        "desktopLauncher": "nordvpn.desktop"
+    },
+    {
+        "regex": {
+            "windows": "expressvpn.*.windows.*.release.*.exe"
+        },
+        "name": "ExpressVPN website",
+        "webLink": { "href": "https://www.expressvpn.com/support/vpn-setup/app-for-linux/" },
+        "mainMessage": "You can install ExpressVPN (Universal Installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "mullvadvpn.*.exe"
+        },
+        "name": "Mullvad VPN website",
+        "webLink": { "href": "https://mullvad.net/download/vpn/linux" },
+        "mainMessage": "You can install Mullvad VPN (Ubuntu/Debian repository) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "tunnelbear-installer.*.exe"
+        },
+        "name": "TunnelBear VPN website",
+        "webLink": { "href": "https://www.tunnelbear.com/blog/setting-up-tunnelbear-on-linux/" },
+        "mainMessage": "You can install TunnelBear VPN (Linux instructions) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "pia-windows.*.exe"
+        },
+        "name": "Private Internet Access website",
+        "webLink": { "href": "https://www.privateinternetaccess.com/download/linux-vpn" },
+        "mainMessage": "You can install Private Internet Access VPN (Linux app) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "ipvanish-setup.*.exe"
+        },
+        "name": "IPVanish VPN website",
+        "webLink": { "href": "https://support.ipvanish.com/hc/en-us/articles/31805500046235-OpenVPN-setup-in-Ubuntu" },
+        "mainMessage": "You can install IPVanish VPN (Ubuntu instructions) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "cyberghostvpnsetup.*.exe"
+        },
+        "name": "CyberGhost VPN website",
+        "webLink": { "href": "https://www.cyberghostvpn.com/download/linux-vpn" },
+        "mainMessage": "You can install CyberGhost VPN (Linux/Ubuntu installer) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "wireguard-installer.*.(exe|msi)"
+        },
+        "name": "WireGuard",
+        "mainMessage": "WireGuard VPN connections can be added in Network settings",
+        "desktopLauncher": "gnome-network-panel.desktop",
+        "alternative": {
+            "name": "Network Settings"
+        }
+    },
+    {
+        "regex": {
+            "windows": "openvpn.*.(exe|msi)"
+        },
+        "name": "OpenVPN",
+        "mainMessage": "OpenVPN connections can be added in Network settings",
+        "desktopLauncher": "gnome-network-panel.desktop",
+        "alternative": {
+            "name": "Network Settings"
+        }
+    },
+    {
+        "regex": {
+            "windows": "(cisco-secure-client|anyconnect).*.(exe|msi)"
+        },
+        "name": "Cisco Secure Client",
+        "apt": "network-manager-openconnect-gnome",
+        "alternative": {
+            "name": "OpenConnect VPN support"
+        }
+    },
+    {
+        "regex": {
+            "windows": "globalprotect.*.(exe|msi)"
+        },
+        "name": "GlobalProtect",
+        "apt": "network-manager-openconnect-gnome",
+        "alternative": {
+            "name": "OpenConnect VPN support"
+        }
+    },
+    {
+        "regex": {
+            "windows": "forticlient.*.(exe|msi)"
+        },
+        "name": "FortiClient VPN webpage",
+        "webLink": { "href": "https://www.fortinet.com/support/product-downloads#vpn" },
+        "mainMessage": "You can download FortiClient VPN (Ubuntu Linux .deb package) for Zorin OS from the web",
+        "desktopLauncher": "forticlient.desktop"
+    },
+    {
+        "regex": {
+            "windows": "tailscale.*.(exe|msi)"
+        },
+        "name": "Tailscale",
+        "webLink": { "href": "https://tailscale.com/download/linux" },
+        "mainMessage": "Learn how to install Tailscale for Linux in Zorin OS",
+        "alternative": {
+            "name": "Tailscale installation instructions"
+        }
+    },
+    {
+        "regex": {
+            "windows": "zerotier.*.msi"
+        },
+        "name": "ZeroTier",
+        "webLink": { "href": "https://www.zerotier.com/download/" },
+        "mainMessage": "Learn how to install ZeroTier for Linux in Zorin OS",
+        "alternative": {
+            "name": "ZeroTier installation instructions"
+        }
+    },
+    {
+        "regex": {
+            "windows": "hamachi.*.msi"
+        },
+        "name": "LogMeIn Hamachi website",
+        "webLink": { "href": "https://vpn.net/linux" },
+        "mainMessage": "You can download LogMeIn Hamachi (Ubuntu .deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "windscribe.*.exe"
+        },
+        "name": "Windscribe website",
+        "webLink": { "href": "https://windscribe.com/download" },
+        "mainMessage": "You can download the Windscribe VPN GUI app (Ubuntu .deb package) for Zorin OS from the web",
+        "desktopLauncher": "windscribe.desktop"
+    },
+    {
+        "regex": {
+            "windows": "cloudflare_warp.*.msi"
+        },
+        "name": "Cloudflare WARP",
+        "webLink": { "href": "https://pkg.cloudflareclient.com/#ubuntu" },
+        "mainMessage": "Learn how to install Cloudflare WARP for Ubuntu in Zorin OS",
+        "alternative": {
+            "name": "Cloudflare WARP installation instructions"
+        }
+    },
+    {
+        "regex": {
+            "windows": "photoshop.*.cs6.*.exe"
+        },
+        "name": "Adobe Photoshop CS6 installer",
+        "mainMessage": "Adobe Photoshop CS6 is available to install on PlayOnLinux",
+        "desktopLauncher": "PlayOnLinux.desktop",
+        "flatpak": { "remote": "flathub", "id": "com.playonlinux.PlayOnLinux4" },
+        "alternative": {
+            "name": "PlayOnLinux"
+        }
+    },
+    {
+        "regex": {
+            "windows": "illustrator.*.cs6.*.exe"
+        },
+        "name": "Adobe Illustrator CS6 installer",
+        "mainMessage": "Adobe Illustrator CS6 is available to install on PlayOnLinux",
+        "desktopLauncher": "PlayOnLinux.desktop",
+        "flatpak": { "remote": "flathub", "id": "com.playonlinux.PlayOnLinux4" },
+        "alternative": {
+            "name": "PlayOnLinux"
+        }
+    },
+    {
+        "regex": {
+            "windows": "apache_openoffice.*.exe",
+            "linux": "openoffice.*"
+        },
+        "name": "Apache OpenOffice",
+        "desktopLauncher": "libreoffice-startcenter.desktop",
+        "apt": "libreoffice",
+        "alternative": {
+            "name": "LibreOffice"
+        }
+    },
+    {
+        "regex": {
+            "windows": "libreoffice.*.win.*.msi",
+            "linux": "libreoffice.*"
+        },
+        "name": "LibreOffice",
+        "apt": "libreoffice",
+        "desktopLauncher": "libreoffice-startcenter.desktop"
+    },
+    {
+        "regex": {
+            "windows": "desktopeditors.*.exe",
+            "linux": "onlyoffice-desktopeditors.*"
+        },
+        "name": "ONLYOFFICE",
+        "flatpak": { "remote": "flathub", "id": "org.onlyoffice.desktopeditors" },
+        "desktopLauncher": "onlyoffice-desktopeditors.desktop"
+    },
+    {
+        "regex": {
+            "windows": "euro-office-desktopeditors.*.windows.*.exe"
+        },
+        "name": "Euro-Office download page",
+        "webLink": { "href": "https://github.com/Euro-Office/DesktopEditors/releases" },
+        "mainMessage": "You can install Euro-Office (Linux .deb installer) for Zorin OS from the web",
+        "desktopLauncher": "euro-office-euro-office.desktop"
+    },
+    {
+        "regex": {
+            "windows": "nextcloud-office-desktopeditors.*.windows.*.exe"
+        },
+        "name": "Nextcloud Office download page",
+        "webLink": { "href": "https://nextcloud.com/install/#desktop-office" },
+        "mainMessage": "You can install Nextcloud Office (Linux .deb installer) for Zorin OS from the web",
+        "desktopLauncher": "nextcloud-office-nextcloudoffice.desktop"
+    },
+    {
+        "regex": {
+            "windows": "wps_.*.(exe|msi)"
+        },
+        "name": "WPS Office",
+        "flatpak": { "remote": "flathub", "id": "com.wps.Office" },
+        "desktopLauncher": "wps-office-wps.desktop"
+    },
+    {
+        "regex": {
+            "windows": "freeoffice.*.(exe|msi)"
+        },
+        "name": "FreeOffice website",
+        "webLink": { "href": "https://www.freeoffice.com/support/installation/linux" },
+        "mainMessage": "You can download FreeOffice (Ubuntu package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "officesetup.*.(exe|msi)"
+        },
+        "name": "Microsoft Office",
+        "webLink": { "href": "https://www.office.com" },
+        "mainMessage": "You can use either LibreOffice (pre-installed in Zorin OS) or sign into Microsoft Office/365 on the web",
+        "alternative": {
+            "name": "Microsoft Office/365 on the web"
+        }
+    },
+    {
+        "regex": {
+            "windows": "onenote.*.installer.*.(exe|msi)"
+        },
+        "name": "Microsoft OneNote",
+        "webLink": { "href": "https://onenote.cloud.microsoft" },
+        "mainMessage": "You can use Microsoft OneNote on the web"
+    },
+    {
+        "regex": {
+            "windows": "pbidesktopsetup.*.exe"
+        },
+        "name": "Microsoft Power BI",
+        "webLink": { "href": "https://app.powerbi.com/" },
+        "mainMessage": "You can use Microsoft Power BI on the web"
+    },
+    {
+        "regex": {
+            "windows": "microsoft.*.365.*.copilot.*.installer.*.exe"
+        },
+        "name": "Microsoft 365 Copilot",
+        "webLink": { "href": "https://www.office.com" },
+        "mainMessage": "You can use either LibreOffice (pre-installed in Zorin OS) or sign into Microsoft Office/365 Copilot on the web",
+        "alternative": {
+            "name": "Microsoft Office/365 Copilot on the web"
+        }
+    },
+    {
+        "regex": {
+            "windows": "(msteamssetup|teams.*.windows).*.(exe|msi)"
+        },
+        "name": "Microsoft Teams",
+        "webLink": { "href": "https://teams.microsoft.com/" },
+        "mainMessage": "You can use Microsoft Teams on the web"
+    },
+    {
+        "regex": {
+            "windows": "webex.*.(exe|msi)"
+        },
+        "name": "Cisco Webex website",
+        "webLink": { "href": "https://www.webex.com/downloads.html" },
+        "mainMessage": "You can install Cisco Webex (Linux .deb package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "finaldraftsetup.*.(exe|msi)"
+        },
+        "name": "FinalDraft",
+        "flatpak": { "remote": "flathub", "id": "org.trelby.Trelby" },
+        "desktopLauncher": "trelby.desktop",
+        "alternative": {
+            "name": "Trelby"
+        }
+    },
+    {
+        "regex": {
+            "windows": "scrivener.*.installer.*.(exe|msi)"
+        },
+        "name": "Scrivener",
+        "flatpak": { "remote": "flathub", "id": "org.trelby.Trelby" },
+        "desktopLauncher": "trelby.desktop",
+        "alternative": {
+            "name": "Trelby"
+        }
+    },
+    {
+        "regex": {
+            "windows": "iawriter.*.(exe|msi)"
+        },
+        "name": "iA Writer",
+        "flatpak": { "remote": "flathub", "id": "org.gnome.gitlab.somas.Apostrophe" },
+        "desktopLauncher": "org.gnome.gitlab.somas.Apostrophe.desktop",
+        "alternative": {
+            "name": "Apostrophe"
+        }
+    },
+    {
+        "regex": {
+            "windows": "typora.*.setup.*.exe"
+        },
+        "name": "Typora",
+        "flatpak": { "remote": "flathub", "id": "io.typora.Typora" },
+        "desktopLauncher": "io.typora.Typora.desktop"
+    },
+    {
+        "regex": {
+            "windows": "zettlr.*.exe"
+        },
+        "name": "Zettlr",
+        "flatpak": { "remote": "flathub", "id": "com.zettlr.Zettlr" },
+        "desktopLauncher": "com.zettlr.Zettlr.desktop"
+    },
+    {
+        "regex": {
+            "windows": "siyuan.*.win.*.exe"
+        },
+        "name": "SiYuan",
+        "flatpak": { "remote": "flathub", "id": "org.b3log.siyuan" },
+        "desktopLauncher": "org.b3log.siyuan.desktop"
+    },
+    {
+        "regex": {
+            "windows": "freeplane.*.exe"
+        },
+        "name": "Freeplane",
+        "flatpak": { "remote": "flathub", "id": "org.freeplane.App" },
+        "desktopLauncher": "org.freeplane.App.desktop"
+    },
+    {
+        "regex": {
+            "windows": "manuskript.*.exe"
+        },
+        "name": "Manuskript",
+        "flatpak": { "remote": "flathub", "id": "ch.theologeek.Manuskript" },
+        "desktopLauncher": "manuskript.desktop"
+    },
+    {
+        "regex": {
+            "windows": "clickup.*.exe"
+        },
+        "name": "ClickUp website",
+        "webLink": { "href": "https://clickup.com/download#:~:text=Linux-,Download" },
+        "mainMessage": "You can download ClickUp (Linux package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "asanasetup.*.exe"
+        },
+        "name": "Asana",
+        "webLink": { "href": "https://app.asana.com/" },
+        "mainMessage": "You can use Asana on the web"
+    },
+    {
+        "regex": {
+            "windows": "miro.*.(setup|installer).*.exe"
+        },
+        "name": "Miro",
+        "webLink": { "href": "https://miro.com/app/" },
+        "mainMessage": "You can use Miro on the web"
+    },
+    {
+        "regex": {
+            "windows": "zotero.*.exe"
+        },
+        "name": "Zotero",
+        "flatpak": { "remote": "flathub", "id": "org.zotero.Zotero" },
+        "desktopLauncher": "org.zotero.Zotero.desktop"
+    },
+    {
+        "regex": {
+            "windows": "mendeley.*.reference.*.manager.*.exe"
+        },
+        "name": "Mendeley website",
+        "webLink": { "href": "https://www.mendeley.com/download-reference-manager/linux" },
+        "mainMessage": "You can download Mendeley Reference Manager (Linux AppImage package) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "anki.*.win.*.(msi|exe)"
+        },
+        "name": "Anki",
+        "flatpak": { "remote": "flathub", "id": "net.ankiweb.Anki" },
+        "desktopLauncher": "net.ankiweb.Anki.desktop"
+    },
+    {
+        "regex": {
+            "windows": "geogebra.*.windows.*.installer.*.(exe|msi)"
+        },
+        "name": "GeoGebra",
+        "flatpak": { "remote": "flathub", "id": "org.geogebra.GeoGebra" },
+        "desktopLauncher": "org.geogebra.GeoGebra.desktop"
+    },
+    {
+        "regex": {
+            "windows": "stellarium.*.win.*.exe"
+        },
+        "name": "Stellarium",
+        "flatpak": { "remote": "flathub", "id": "org.stellarium.Stellarium" },
+        "desktopLauncher": "org.stellarium.Stellarium.desktop"
+    },
+    {
+        "regex": {
+            "windows": "tuxpaint.*.windows.*.installer.*.exe"
+        },
+        "name": "Tux Paint",
+        "flatpak": { "remote": "flathub", "id": "org.tuxpaint.Tuxpaint" },
+        "desktopLauncher": "org.tuxpaint.Tuxpaint.desktop"
+    },
+    {
+        "regex": {
+            "windows": "gcompris.*.win.*.(exe|msi)"
+        },
+        "name": "GCompris",
+        "flatpak": { "remote": "flathub", "id": "org.kde.gcompris" },
+        "desktopLauncher": "org.kde.gcompris.desktop"
+    },
+    {
+        "regex": {
+            "windows": "virtualbox.*.win.*.exe"
+        },
+        "name": "VirtualBox",
+        "apt": "virtualbox",
+        "desktopLauncher": "virtualbox.desktop"
+    },
+    {
+        "regex": {
+            "windows": "claude.*.setup.*.exe"
+        },
+        "name": "Claude",
+        "webLink": { "href": "https://code.claude.com/docs/en/desktop-linux#install-from-a-downloaded-file" },
+        "mainMessage": "Learn how to install Claude (Linux .deb package) in Zorin OS",
+        "desktopLauncher": "com.anthropic.Claude.desktop"
+    },
+    {
+        "regex": {
+            "windows": "chatgpt.*.installer.*.exe"
+        },
+        "name": "ChatGPT website",
+        "webLink": { "href": "https://chatgpt.com/download/" },
+        "mainMessage": "You can install ChatGPT (Linux .deb package) for Zorin OS from the web",
+        "desktopLauncher": "chatgpt.desktop"
+    },
+    {
+        "regex": {
+            "windows": "microsoft.*.copilot.*.installer.*.exe"
+        },
+        "name": "Microsoft Copilot",
+        "webLink": { "href": "https://copilot.microsoft.com/" },
+        "mainMessage": "You can use Microsoft Copilot on the web"
+    },
+    {
+        "regex": {
+            "windows": "perplexity.*.setup.*.exe"
+        },
+        "name": "Perplexity",
+        "webLink": { "href": "https://www.perplexity.ai/" },
+        "mainMessage": "You can use Perplexity on the web"
+    },
+    {
+        "regex": {
+            "windows": "tradingview.msix"
+        },
+        "name": "TradingView website",
+        "webLink": { "href": "https://www.tradingview.com/desktop/" },
+        "mainMessage": "You can install TradingView (Linux .deb package) for Zorin OS from the web",
+        "desktopLauncher": "tradingview.desktop"
+    },
+    {
+        "regex": {
+            "windows": "mt5setup.exe"
+        },
+        "name": "MetaTrader 5",
+        "webLink": { "href": "https://www.mql5.com/en/articles/625?utm_source=www.metatrader5.com&utm_campaign=download.mt5.linux" },
+        "mainMessage": "Learn how to install MetaTrader 5 in Zorin OS",
+        "alternative": {
+            "name": "MetaTrader 5 installation instructions"
+        }
+    },
+    {
+        "regex": {
+            "windows": "webull.*.desktop.*.exe"
+        },
+        "name": "Webull website",
+        "webLink": { "href": "https://www.webull.com/trading-platforms/desktop-app" },
+        "mainMessage": "You can install Webull Desktop (Linux .deb package) for Zorin OS from the web",
+        "desktopLauncher": "webulldesktop.desktop"
+    },
+    {
+        "regex": {
+            "windows": "rufus.*.exe"
+        },
+        "name": "Rufus",
+        "desktopLauncher": "com.system76.Popsicle.desktop",
+        "flatpak": { "remote": "flathub", "id": "com.system76.Popsicle" },
+        "alternative": {
+            "name": "Popsicle"
+        }
+    },
+    {
+        "regex": {
+            "windows": "imager[-_](\\d|latest).*.exe"
+        },
+        "name": "Raspberry Pi Imager",
+        "apt": "rpi-imager",
+        "desktopLauncher": "org.raspberrypi.rpi-imager.desktop"
+    },
+    {
+        "regex": {
+            "windows": "balenaetcher.*.setup.*.exe"
+        },
+        "name": "balenaEtcher website",
+        "webLink": { "href": "https://etcher.balena.io/#download-etcher" },
+        "mainMessage": "You can download balenaEtcher (.zip 64-bit package for Linux) for Zorin OS from the web"
+    },
+    {
+        "regex": {
+            "windows": "citrixworkspace.*.exe"
+        },
+        "name": "Citrix Workspace",
+        "webLink": { "href": "https://help.zorin.com/docs/apps-games/install-citrix-workspace/" },
+        "mainMessage": "Learn how to install Citrix Workspace in Zorin OS",
+        "alternative": {
+            "name": "Citrix Workspace installation instructions"
+        }
+    },
+    {
+        "regex": {
+            "windows": "quicken.exe"
+        },
+        "name": "Quicken",
+        "webLink": { "href": "https://www.quicken.com/" },
+        "mainMessage": "You can use Quicken on the web"
+    },
+    {
+        "regex": {
+            "windows": "quickbooks.*.exe"
+        },
+        "name": "QuickBooks Online migration guide",
+        "webLink": { "href": "https://quickbooks.intuit.com/learn-support/en-us/help-article/import-export-data-files/move-quickbooks-desktop-file-quickbooks-online/L6af3Z0Fb_US_en_US" },
+        "mainMessage": "You can use Intuit QuickBooks Online on the web"
+    },
+    {
+        "regex": {
+            "windows": "(windows.*.|)(turbotax|ttbinc).*.exe"
+        },
+        "name": "Intuit TurboTax",
+        "webLink": { "href": "https://turbotax.intuit.com/" },
+        "mainMessage": "You can use Intuit TurboTax on the web"
+    },
+    {
+        "regex": {
+            "windows": "hrblock.*.exe"
+        },
+        "name": "H&R Block Online",
+        "webLink": { "href": "https://www.hrblock.com/online-tax-filing/" },
+        "mainMessage": "You can use H&amp;R Block Online on the web"
+    },
+    {
+        "regex": {
+            "windows": "mstsc.*.(exe|msi)"
+        },
+        "name": "Microsoft Remote Desktop",
+        "flatpak": { "remote": "flathub", "id": "org.remmina.Remmina" },
+        "desktopLauncher": "org.remmina.Remmina.desktop",
+        "alternative": {
+            "name": "Remmina"
+        }
+    },
+    {
+        "regex": {
+            "windows": "windows.*.app.*.installer.*.(exe|msi)"
+        },
+        "name": "Windows App",
+        "flatpak": { "remote": "flathub", "id": "org.remmina.Remmina" },
+        "desktopLauncher": "org.remmina.Remmina.desktop",
+        "alternative": {
+            "name": "Remmina"
+        }
+    },
+    {
+        "regex": {
+            "windows": "(windows.*(setup|install)|mediacreationtool).*.exe"
+        },
+        "name": "Microsoft Windows",
+        "desktopLauncher": "org.gnome.Boxes.desktop",
+        "flatpak": { "remote": "flathub", "id": "org.gnome.Boxes" },
+        "mainMessage": "Install GNOME Boxes to run Microsoft Windows inside a Virtual Machine in Zorin OS",
+        "alternative": {
+            "name": "GNOME Boxes"
+        }
+    }
+]

@@ -18,6 +18,7 @@ pub enum BackendName {
     Packagekit,
     Pkgar,
     RpmOstree,
+    Bottle,
 }
 
 impl BackendName {
@@ -29,6 +30,7 @@ impl BackendName {
             BackendName::Packagekit => "packagekit",
             BackendName::Pkgar => "pkgar",
             BackendName::RpmOstree => "rpm-ostree",
+            BackendName::Bottle => "ultima-bottle",
         }
     }
 
@@ -54,6 +56,7 @@ impl std::str::FromStr for BackendName {
             "packagekit" => Ok(BackendName::Packagekit),
             "pkgar" => Ok(BackendName::Pkgar),
             "rpm-ostree" => Ok(BackendName::RpmOstree),
+            "ultima-bottle" => Ok(BackendName::Bottle),
             _ => Err(format!("unknown backend name: {}", s)),
         }
     }
@@ -70,6 +73,8 @@ mod pkgar;
 
 #[cfg(feature = "rpm-ostree")]
 mod rpm_ostree;
+
+pub(crate) mod bottle;
 
 #[derive(Clone, Debug)]
 pub struct Package {
@@ -233,6 +238,21 @@ pub fn backends<'a>(
         });
 
         backends.push(rx)
+    }
+
+    {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let locale = locale.to_owned();
+        tokio::task::spawn_blocking(move || {
+            _ = tx.send(match bottle::Bottle::new(&locale) {
+                Ok(backend) => Some((BackendName::Bottle, Arc::new(backend) as Arc<dyn Backend>)),
+                Err(err) => {
+                    log::warn!("failed to load ultima-bottle backend: {err}");
+                    None
+                }
+            });
+        });
+        backends.push(rx);
     }
 
     backends

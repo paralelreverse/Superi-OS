@@ -4,7 +4,9 @@
 //!   to thaw ALL frozen cgroups prior to suspend (`systemd#37590` defense)
 //! - Reports live frozen counts to Control Dashboard's `AI Freezer` tile & footer.
 
-use std::path::Path;
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultima_freezer::cgroup::{
@@ -13,7 +15,28 @@ use ultima_freezer::cgroup::{
 use ultima_freezer::monitor::{
     detect_active_audio_apps, read_battery_power_state, scan_app_slice_cgroups,
 };
+use ultima_security_core::policy::AppPermissionPolicy;
 use zbus::{interface, ConnectionBuilder};
+
+fn default_policy_store_path() -> PathBuf {
+    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from) {
+        if xdg.is_absolute() {
+            return xdg.join("ultima/security/policies.json");
+        }
+    }
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    home.join(".local/share/ultima/security/policies.json")
+}
+
+fn load_background_access_map(path: &Path) -> HashMap<String, bool> {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<BTreeMap<String, AppPermissionPolicy>>(&s).ok())
+        .map(|m| m.into_iter().map(|(k, p)| (k, p.background_access)).collect())
+        .unwrap_or_default()
+}
 
 #[zbus::proxy(
     interface = "org.freedesktop.login1.Manager",
@@ -27,6 +50,7 @@ trait Login1Manager {
 
 struct FreezerState {
     focus_tracking_online: bool,
+    background_access_prefs: HashMap<String, bool>,
     tracked: Vec<TrackedAppCgroup>,
 }
 
@@ -63,6 +87,9 @@ impl FreezerService {
 
     fn set_background_access(&self, app_id: &str, allowed: bool) -> bool {
         let mut guard = self.state.lock().expect("freezer lock");
+        guard
+            .background_access_prefs
+            .insert(app_id.to_string(), allowed);
         if let Some(app) = guard.tracked.iter_mut().find(|a| a.app_id == app_id) {
             app.background_access = allowed;
             if allowed && app.frozen {
@@ -71,7 +98,38 @@ impl FreezerService {
             }
             return true;
         }
-        false
+        true
+    }
+
+    fn forget_app(&self, app_id: &str) -> bool {
+        let mut guard = self.state.lock().expect("freezer lock");
+        let before = guard.tracked.len();
+        for app in guard.tracked.iter_mut() {
+            if app.app_id == app_id && app.frozen {
+                let _ = set_cgroup_freeze(&app.cgroup_dir, false);
+                app.frozen = false;
+            }
+        }
+        guard.tracked.retain(|a| a.app_id != app_id);
+        guard.background_access_prefs.remove(app_id);
+        guard.tracked.len() != before
+    }
+
+    fn list_tracked_json(&self) -> String {
+        let guard = self.state.lock().expect("freezer lock");
+        let rows: Vec<serde_json::Value> = guard
+            .tracked
+            .iter()
+            .map(|a| {
+                serde_json::json!({
+                    "app_id": a.app_id,
+                    "frozen": a.frozen,
+                    "background_access": a.background_access,
+                    "focused": a.focused,
+                })
+            })
+            .collect();
+        serde_json::Value::Array(rows).to_string()
     }
 
     fn thaw_all(&self) -> u32 {
@@ -90,8 +148,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::warn!("Could not read UID from /proc/self/status; assuming 1000");
         1000
     });
+    let policy_path = default_policy_store_path();
+    let background_access_prefs = load_background_access_map(&policy_path);
+    tracing::info!(
+        prefs = background_access_prefs.len(),
+        "Loaded persisted background_access preferences"
+    );
     let state = Arc::new(Mutex::new(FreezerState {
         focus_tracking_online: false,
+        background_access_prefs,
         tracked: Vec::new(),
     }));
 
@@ -135,13 +200,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let focus_online = guard.focus_tracking_online;
         for (app_id, dir) in scopes {
             if !guard.tracked.iter().any(|a| a.cgroup_dir == dir) {
+                let bg = guard
+                    .background_access_prefs
+                    .get(&app_id)
+                    .copied()
+                    .unwrap_or(false);
                 guard.tracked.push(TrackedAppCgroup {
                     app_id,
                     cgroup_dir: dir,
                     focused: false,
                     unfocused_for: Duration::ZERO,
                     estimated_watts: power.total_watts,
-                    background_access: false,
+                    background_access: bg,
                     active_pipewire_audio: false,
                     active_download: false,
                     frozen: false,

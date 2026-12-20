@@ -5,4 +5,5 @@
 pub mod auditor;
 pub mod overrides;
 pub mod store;
+pub mod uninstall;
 pub mod watcher;

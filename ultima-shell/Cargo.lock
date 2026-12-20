@@ -5493,6 +5493,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultima-winhandler-gui"
+version = "0.1.0"
+dependencies = [
+ "libcosmic",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "unic-langid"
 version = "0.9.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"

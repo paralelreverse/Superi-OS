@@ -149,10 +149,11 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 - `scripts/build-iso.sh` Gate 2 now checks 21 binaries and the new Phase 1 files.
 
 ### Remaining steps (in order)
-2. **Phase 2 apps** — Ultima Clock (+ `ultima-alarmd`), Calendar (EDS), Files (xattr Inspector), Music, Player, Photos, Store, Backup & Recovery. Only helper crates exist today.
-3. **Phase 3 gaps** — secpakd storage-scope presets (Music / Media / custom) + 1-click `--persist` reset; perm-guard WirePlumber ACL wiring; explicit per-app Background Access toggles in freezer + Settings permission matrix. Plus Windows apps: per-app sandbox, uninstall service, `.exe` handler and the signed recipe catalog (W1–W8 in `docs/windows-apps.md`).
-4. **Phase 5 gaps** — two-way cloud folder sync (rclone), KDE Connect / scrcpy, malcontent parental controls, Remote Help (RemoteDesktop portal + libei), Accessibility push-to-talk dictation & live captions.
-5. **Apps/surfaces only in the UI mockups** (see `docs/ui-mockups.md`): Ultima Contacts (faces), Remote Help, Sync & Devices, Family & Parental Controls, Bottles & Gaming, Accessibility & Voice, Clipboard History panel applet, Live Captions overlay, Task View workspace strip. Unified Settings category names must be aligned with mockups 370/390/391.
+2. **Phase 2 apps** — ✅ Merged into `phase2-core-apps` (Store, Calendar, The Hub, Clock + `ultima-alarmd`, Photos, Files, Player, Backup & Recovery, Music).
+3. **Phase 3 (PR #13)** — ✅ `ultima-secpakd` storage presets + `Uninstall(app_id, keep_data)`, `ultima-perm-guard` WirePlumber ACLs + live `nftables` kill switch, `ultima-freezer` Background Access toggles, `ultima-winbox` (`bottles-cli new` inside sandbox, `bottle.yml` `Parameters: sandbox: false`, `--new-session`, `bwrap`), `ultima-winhandler` (using `sha2` crate + real upstream Zorin DB + `LICENSE_GPL` + starter `catalog.json` + `org.ultima.WinHandler.desktop` registered in `mimeapps.list`), `ultima-winhandler-gui` (`libcosmic` dialog), Store `ultima-bottle` backend (catalog + Installed tab + Uninstall via `org.ultima.Secpak`), Settings → Apps page, Start Menu `[Win]` badge & context menu. Live COSMIC runtime test pending.
+4. **Phase 4 (PR #14)** — Pre-computed metadata, dual-tier local search, Start Menu inline search.
+5. **Phase 5 (PR #15)** — Local AI assistant, voice/captions daemon, Tier A + Continuity extensions.
+6. **Phase 6 (PR #16)** — Structural themes/GLSL shaders, Windows dual-boot & migrator, ATL Android sandbox, Visual Computer Use.
 
 ### Known blockers
 - Signed images: `build-ultima-image.yml` builds the `Containerfile` and pushes and signs only when the `SIGNING_SECRET` secret is set. The owner creates the key and commits `cosign.pub` to the repo root. Installed systems can only pull updates once the GHCR package (or the repo) is public. Signature enforcement on clients (`/etc/containers/policy.json`) is added once `cosign.pub` exists. `ultima-atomic-nvidia` needs prebuilt, signed NVIDIA kernel modules and RPM Fusion before it can build.
