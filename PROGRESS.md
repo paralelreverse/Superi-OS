@@ -1,7 +1,7 @@
 # Ultima OS (`Superi-OS`) — Engineering Progress & Agent Handoff
 
 > **Last updated:** 2026-12-20  
-> **Repository:** `paralelreverse/Superi-OS` (private)  
+> **Repository:** `paralelreverse/Superi-OS` (public since 2026-12-20)  
 > **Plan:** `docs/master-plan.md` (the owner's master plan + decisions log). Windows apps: `docs/windows-apps.md`.  
 > **Target base OS:** Fedora COSMIC Atomic 45 (`quay.io/fedora-ostree-desktops/cosmic-atomic:45`, `bootc`)  
 > **Current state:** Phases 1–5 implemented across 7 decoupled modules (27 Rust crates, 20 binaries). **All 6 Rust workspaces passed `cargo test --workspace` and `cargo build --release --workspace` on Fedora 45 (`rustc 1.100.0`, `libcosmic 1.0.0`, `iced 0.14.0`).** Full live Wayland desktop testing, cloud ISO packaging, and real GGUF/ONNX model pinning are the next milestones.
