@@ -1,12 +1,17 @@
 //! Atomic JSON persistence for `ultima-hubd` notifications and DND state
-//! (`~/.local/share/ultima/hub/notifications.json`), pruning dismissed items > 7 days old.
+//! (`~/.local/share/ultima/hub/notifications.json`).
+//!
+//! Dismissed items older than 7 days are pruned, transient notifications are
+//! never written, and the history is capped so the file stays small.
 
 use crate::ranker::HubNotification;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const PRUNE_AGE_SECS: i64 = 7 * 24 * 3600;
+pub const PRUNE_AGE_SECS: i64 = 7 * 24 * 3600;
+/// Most notifications kept on disk (newest win).
+pub const MAX_STORED: usize = 400;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PersistedHubState {
@@ -31,34 +36,44 @@ pub fn load_persisted_state(path: &Path) -> PersistedHubState {
     let mut state: PersistedHubState = fs::read_to_string(path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_else(|| PersistedHubState {
-            next_id: 1,
-            dnd_enabled: false,
-            notifications: Vec::new(),
-        });
+        .unwrap_or_default();
     if state.next_id == 0 {
         state.next_id = 1;
     }
+    // Ids must stay unique even if the counter was lost.
+    let max_id = state.notifications.iter().map(|n| n.id).max().unwrap_or(0);
+    if state.next_id <= max_id {
+        state.next_id = max_id.saturating_add(1);
+    }
     state
+}
+
+/// Drop what should not be kept: old dismissed items, transient items, overflow.
+pub fn prune(notifications: &[HubNotification], now_unix: i64) -> Vec<HubNotification> {
+    let mut kept: Vec<HubNotification> = notifications
+        .iter()
+        .filter(|n| !n.transient && !(n.dismissed && now_unix - n.created_at_unix > PRUNE_AGE_SECS))
+        .cloned()
+        .collect();
+    if kept.len() > MAX_STORED {
+        kept.sort_by_key(|n| n.created_at_unix);
+        let excess = kept.len() - MAX_STORED;
+        kept.drain(..excess);
+    }
+    kept
 }
 
 pub fn save_persisted_state(path: &Path, state: &PersistedHubState) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let now = chrono::Utc::now().timestamp();
     let pruned = PersistedHubState {
         next_id: state.next_id,
         dnd_enabled: state.dnd_enabled,
-        notifications: state
-            .notifications
-            .iter()
-            .filter(|n| !(n.dismissed && now - n.created_at_unix > PRUNE_AGE_SECS))
-            .cloned()
-            .collect(),
+        notifications: prune(&state.notifications, chrono::Utc::now().timestamp()),
     };
     let tmp = path.with_extension("json.tmp");
-    let json = serde_json::to_string_pretty(&pruned).unwrap_or_else(|_| "{}".into());
+    let json = serde_json::to_string_pretty(&pruned).map_err(std::io::Error::other)?;
     fs::write(&tmp, json)?;
     fs::rename(&tmp, path)?;
     Ok(())
@@ -67,50 +82,22 @@ pub fn save_persisted_state(path: &Path, state: &PersistedHubState) -> std::io::
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ranker::{NotificationClass, NotificationSource};
+    use crate::ranker::{test_notification, NotificationClass};
 
     #[test]
-    fn saves_reloads_and_prunes_old_dismissed_notifications() {
-        let tmp = std::env::temp_dir().join("ultima_hub_persist_test.json");
+    fn saves_reloads_and_prunes_old_dismissed_and_transient_notifications() {
+        let tmp = std::env::temp_dir().join(format!("ultima_hub_persist_{}.json", std::process::id()));
         let _ = fs::remove_file(&tmp);
         let now = chrono::Utc::now().timestamp();
+        let keep = test_notification(1, NotificationClass::Action, 80, 0, now);
+        let mut old = test_notification(2, NotificationClass::Passive, 40, PRUNE_AGE_SECS + 100, now);
+        old.dismissed = true;
+        let mut transient = test_notification(3, NotificationClass::System, 50, 0, now);
+        transient.transient = true;
         let state = PersistedHubState {
             next_id: 5,
             dnd_enabled: true,
-            notifications: vec![
-                HubNotification {
-                    id: 1,
-                    app_name: "Slack".into(),
-                    summary: "Design".into(),
-                    body: "New comment".into(),
-                    class: NotificationClass::Action,
-                    base_urgency: 80,
-                    effective_score: 80.0,
-                    created_at_unix: now,
-                    replied: false,
-                    confirmed: false,
-                    dismissed: false,
-                    inline_reply_supported: true,
-                    proposed_event: None,
-                    source: NotificationSource::Native,
-                },
-                HubNotification {
-                    id: 2,
-                    app_name: "Old".into(),
-                    summary: "Old".into(),
-                    body: "Expired".into(),
-                    class: NotificationClass::Passive,
-                    base_urgency: 40,
-                    effective_score: 0.0,
-                    created_at_unix: now - PRUNE_AGE_SECS - 100,
-                    replied: false,
-                    confirmed: false,
-                    dismissed: true,
-                    inline_reply_supported: false,
-                    proposed_event: None,
-                    source: NotificationSource::Native,
-                },
-            ],
+            notifications: vec![keep, old, transient],
         };
         save_persisted_state(&tmp, &state).unwrap();
         let loaded = load_persisted_state(&tmp);
@@ -119,5 +106,30 @@ mod tests {
         assert_eq!(loaded.notifications.len(), 1);
         assert_eq!(loaded.notifications[0].id, 1);
         let _ = fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn caps_history_and_repairs_the_id_counter() {
+        let now = 1_800_000_000;
+        let many: Vec<_> = (0..(MAX_STORED as u32 + 10))
+            .map(|i| test_notification(i + 1, NotificationClass::Passive, 50, i64::from(1000 - i), now))
+            .collect();
+        let kept = prune(&many, now);
+        assert_eq!(kept.len(), MAX_STORED);
+        assert!(kept.iter().all(|n| n.id > 10), "the oldest items go first");
+
+        let tmp = std::env::temp_dir().join(format!("ultima_hub_ids_{}.json", std::process::id()));
+        let state = PersistedHubState { next_id: 2, dnd_enabled: false, notifications: kept };
+        fs::write(&tmp, serde_json::to_string(&state).unwrap()).unwrap();
+        assert_eq!(load_persisted_state(&tmp).next_id, MAX_STORED as u32 + 11);
+        let _ = fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn reads_stores_written_before_the_new_fields() {
+        let old_json = r#"{"next_id":3,"dnd_enabled":false,"notifications":[{"id":2,"app_name":"Slack","summary":"s","body":"b","class":"Action","base_urgency":80,"effective_score":80.0,"created_at_unix":1,"replied":false,"confirmed":false,"dismissed":false,"inline_reply_supported":true,"proposed_event":{"title":"Meet","time_label":"20:00","button_label":"Confirm"},"source":"Native"}]}"#;
+        let state: PersistedHubState = serde_json::from_str(old_json).unwrap();
+        assert_eq!(state.notifications[0].urgency, 1);
+        assert!(state.notifications[0].proposed_event.as_ref().unwrap().date.is_none());
     }
 }
