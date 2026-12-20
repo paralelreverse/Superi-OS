@@ -79,12 +79,14 @@ pub fn parse_vlm_action_response(
         parsed.action
     };
 
+    let requires_confirmation = !matches!(action, GuiAction::Done { .. } | GuiAction::Abort { .. });
+
     Ok(PlannedStep {
         step_index,
         thought: parsed.thought,
         action,
         confidence: parsed.confidence,
-        requires_confirmation: !is_terminal,
+        requires_confirmation,
     })
 }
 
