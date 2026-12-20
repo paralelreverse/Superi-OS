@@ -1,12 +1,25 @@
-//! XDG Desktop Portal (`ScreenCast` + `RemoteDesktop` + `ConnectToEIS`) D-Bus
-//! proxies, keysym table, screenshot capture helper, and pure-Rust Base64 encoder.
+//! XDG Desktop Portal (`ScreenCast` + `RemoteDesktop` + `Request`/`Response` handshake)
+//! D-Bus proxies, keysym table, screenshot capture helper, and pure-Rust Base64 encoder.
 
 use crate::guard::{GuiAction, MonitorGeometry};
 use crate::ComputerUseError;
+use futures_util::StreamExt;
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
-use zbus::zvariant::{OwnedFd, OwnedObjectPath, Value};
+use std::sync::atomic::{AtomicU64, Ordering};
+use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue, Value};
+
+static TOKEN_SEQ: AtomicU64 = AtomicU64::new(1);
+
+#[zbus::proxy(
+    interface = "org.freedesktop.portal.Request",
+    default_service = "org.freedesktop.portal.Desktop"
+)]
+pub trait RequestPortal {
+    #[zbus(signal)]
+    fn response(&self, response: u32, results: HashMap<String, OwnedValue>) -> zbus::Result<()>;
+}
 
 #[zbus::proxy(
     interface = "org.freedesktop.portal.ScreenCast",
@@ -81,6 +94,157 @@ pub trait RemoteDesktopPortal {
         keysym: i32,
         state: u32,
     ) -> zbus::Result<()>;
+}
+
+/// Active verified XDG RemoteDesktop + ScreenCast portal session.
+pub struct ActivePortalSession {
+    pub connection: zbus::Connection,
+    pub session_handle: OwnedObjectPath,
+    pub stream_node_id: u32,
+    pub monitor: MonitorGeometry,
+}
+
+fn next_handle_token(prefix: &str) -> String {
+    let seq = TOKEN_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("ultima_cu_{prefix}_{}_{seq}", std::process::id())
+}
+
+fn expected_request_path(conn: &zbus::Connection, token: &str) -> Result<String, ComputerUseError> {
+    let unique = conn
+        .unique_name()
+        .ok_or_else(|| ComputerUseError::Portal("Missing D-Bus unique name".into()))?
+        .as_str()
+        .trim_start_matches(':')
+        .replace('.', "_");
+    Ok(format!("/org/freedesktop/portal/desktop/request/{unique}/{token}"))
+}
+
+async fn await_portal_response(
+    conn: &zbus::Connection,
+    request_path: &str,
+) -> Result<HashMap<String, OwnedValue>, ComputerUseError> {
+    let proxy = RequestPortalProxy::builder(conn)
+        .path(request_path)
+        .map_err(|e| ComputerUseError::Portal(e.to_string()))?
+        .build()
+        .await
+        .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
+    let mut stream = proxy
+        .receive_response()
+        .await
+        .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
+    let sig = tokio::time::timeout(std::time::Duration::from_secs(60), stream.next())
+        .await
+        .map_err(|_| ComputerUseError::Portal("Timed out waiting for portal user response".into()))?
+        .ok_or_else(|| ComputerUseError::Portal("Portal request closed without response".into()))?;
+    let args = sig
+        .args()
+        .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
+    if args.response != 0 {
+        return Err(ComputerUseError::Portal(format!(
+            "Portal request denied or cancelled (code={})",
+            args.response
+        )));
+    }
+    Ok(args.results)
+}
+
+/// Performs the full XDG Desktop Portal `Request`/`Response` handshake:
+/// `RemoteDesktop.CreateSession` → `SelectDevices` → `ScreenCast.SelectSources` → `Start`.
+pub async fn open_remote_desktop_session(
+    conn: &zbus::Connection,
+) -> Result<ActivePortalSession, ComputerUseError> {
+    let rd = RemoteDesktopPortalProxy::new(conn)
+        .await
+        .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
+    let sc = ScreenCastPortalProxy::new(conn)
+        .await
+        .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
+
+    // 1. CreateSession
+    let req_tok = next_handle_token("create");
+    let sess_tok = next_handle_token("sess");
+    let req_path = expected_request_path(conn, &req_tok)?;
+    let mut opts: HashMap<&str, Value<'_>> = HashMap::new();
+    opts.insert("handle_token", Value::from(req_tok.as_str()));
+    opts.insert("session_handle_token", Value::from(sess_tok.as_str()));
+    let resp_fut = await_portal_response(conn, &req_path);
+    let create_fut = rd.create_session(opts);
+    let (create_res, results) = tokio::join!(create_fut, resp_fut);
+    create_res.map_err(|e| ComputerUseError::Portal(e.to_string()))?;
+    let results = results?;
+    let session_str: String = results
+        .get("session_handle")
+        .and_then(|v| v.clone().try_into().ok())
+        .ok_or_else(|| ComputerUseError::Portal("Portal CreateSession omitted session_handle".into()))?;
+    let session_handle = OwnedObjectPath::try_from(session_str)
+        .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
+
+    // 2. SelectDevices (1 = keyboard, 2 = pointer -> 3 = both)
+    let dev_tok = next_handle_token("dev");
+    let dev_path = expected_request_path(conn, &dev_tok)?;
+    let mut dev_opts: HashMap<&str, Value<'_>> = HashMap::new();
+    dev_opts.insert("handle_token", Value::from(dev_tok.as_str()));
+    dev_opts.insert("types", Value::from(3u32));
+    let dev_resp_fut = await_portal_response(conn, &dev_path);
+    let dev_call_fut = rd.select_devices(&session_handle, dev_opts);
+    let (dev_res, dev_resp) = tokio::join!(dev_call_fut, dev_resp_fut);
+    dev_res.map_err(|e| ComputerUseError::Portal(e.to_string()))?;
+    dev_resp?;
+
+    // 3. ScreenCast.SelectSources (1 = monitor)
+    let src_tok = next_handle_token("src");
+    let src_path = expected_request_path(conn, &src_tok)?;
+    let mut src_opts: HashMap<&str, Value<'_>> = HashMap::new();
+    src_opts.insert("handle_token", Value::from(src_tok.as_str()));
+    src_opts.insert("types", Value::from(1u32));
+    let src_resp_fut = await_portal_response(conn, &src_path);
+    let src_call_fut = sc.select_sources(&session_handle, src_opts);
+    let (src_res, src_resp) = tokio::join!(src_call_fut, src_resp_fut);
+    src_res.map_err(|e| ComputerUseError::Portal(e.to_string()))?;
+    src_resp?;
+
+    // 4. RemoteDesktop.Start (interactive user consent)
+    let start_tok = next_handle_token("start");
+    let start_path = expected_request_path(conn, &start_tok)?;
+    let mut start_opts: HashMap<&str, Value<'_>> = HashMap::new();
+    start_opts.insert("handle_token", Value::from(start_tok.as_str()));
+    let start_resp_fut = await_portal_response(conn, &start_path);
+    let start_call_fut = rd.start(&session_handle, "", start_opts);
+    let (start_res, start_results) = tokio::join!(start_call_fut, start_resp_fut);
+    start_res.map_err(|e| ComputerUseError::Portal(e.to_string()))?;
+    let start_results = start_results?;
+
+    let stream_node_id = start_results
+        .get("streams")
+        .and_then(|v| {
+            let arr: Vec<(u32, HashMap<String, OwnedValue>)> = v.clone().try_into().ok()?;
+            arr.first().map(|(id, _)| *id)
+        })
+        .unwrap_or(0);
+
+    let (width, height) = start_results
+        .get("streams")
+        .and_then(|v| {
+            let arr: Vec<(u32, HashMap<String, OwnedValue>)> = v.clone().try_into().ok()?;
+            let props = &arr.first()?.1;
+            let (w, h): (i32, i32) = props.get("size")?.clone().try_into().ok()?;
+            Some((w.max(1) as u32, h.max(1) as u32))
+        })
+        .unwrap_or((1920, 1080));
+
+    Ok(ActivePortalSession {
+        connection: conn.clone(),
+        session_handle,
+        stream_node_id,
+        monitor: MonitorGeometry {
+            x: 0,
+            y: 0,
+            width,
+            height,
+            scale: 1.0,
+        },
+    })
 }
 
 /// Maps common key names (or single printable ASCII chars) to X11/Wayland keysyms.

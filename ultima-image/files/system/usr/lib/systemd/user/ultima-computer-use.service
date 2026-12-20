@@ -1,0 +1,12 @@
+[Unit]
+Description=Ultima OS Opt-In Visual Computer Use Daemon (ScreenCast + libei)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ultima-computer-use
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

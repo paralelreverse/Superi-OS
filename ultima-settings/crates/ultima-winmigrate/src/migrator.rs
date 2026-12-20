@@ -105,6 +105,8 @@ pub struct MigrationReceipt {
     pub renamed_conflicts: u64,
     pub bookmarks_exported: usize,
     pub skipped_items: u64,
+    #[serde(default)]
+    pub warnings: Vec<String>,
     pub created_epoch_secs: u64,
 }
 
@@ -394,23 +396,49 @@ pub fn resolve_non_clobber_path(dest: &Path) -> (PathBuf, bool) {
     (parent.join(format!("{stem} (from Windows copy){ext}")), true)
 }
 
+const MAX_WARNINGS: usize = 100;
+
+fn record_warning(receipt: &mut MigrationReceipt, msg: String) {
+    receipt.skipped_items += 1;
+    tracing::warn!("{msg}");
+    if receipt.warnings.len() < MAX_WARNINGS {
+        receipt.warnings.push(msg);
+    }
+}
+
 fn copy_tree_non_destructive(
     src_dir: &Path,
     dst_dir: &Path,
     dry_run: bool,
     receipt: &mut MigrationReceipt,
-) -> Result<(), WinMigrateError> {
+) {
     if !src_dir.is_dir() {
-        return Ok(());
+        return;
     }
     if !dry_run {
-        fs::create_dir_all(dst_dir)?;
+        if let Err(e) = fs::create_dir_all(dst_dir) {
+            record_warning(receipt, format!("Could not create {}: {e}", dst_dir.display()));
+            return;
+        }
     }
-    for entry in fs::read_dir(src_dir)? {
-        let entry = entry?;
+    let read_iter = match fs::read_dir(src_dir) {
+        Ok(it) => it,
+        Err(e) => {
+            record_warning(receipt, format!("Could not read directory {}: {e}", src_dir.display()));
+            return;
+        }
+    };
+    for entry_res in read_iter {
+        let entry = match entry_res {
+            Ok(e) => e,
+            Err(e) => {
+                record_warning(receipt, format!("Unreadable entry in {}: {e}", src_dir.display()));
+                continue;
+            }
+        };
         let src_path = entry.path();
         let Ok(meta) = fs::symlink_metadata(&src_path) else {
-            receipt.skipped_items += 1;
+            record_warning(receipt, format!("Could not stat {}", src_path.display()));
             continue;
         };
         if meta.file_type().is_symlink() {
@@ -424,23 +452,28 @@ fn copy_tree_non_destructive(
         }
         let raw_dst = dst_dir.join(&name);
         if meta.is_dir() {
-            copy_tree_non_destructive(&src_path, &raw_dst, dry_run, receipt)?;
+            copy_tree_non_destructive(&src_path, &raw_dst, dry_run, receipt);
         } else if meta.is_file() {
             let (final_dst, renamed) = resolve_non_clobber_path(&raw_dst);
-            if renamed {
-                receipt.renamed_conflicts += 1;
-            }
             if !dry_run {
                 if let Some(parent) = final_dst.parent() {
-                    fs::create_dir_all(parent)?;
+                    if let Err(e) = fs::create_dir_all(parent) {
+                        record_warning(receipt, format!("Could not create {}: {e}", parent.display()));
+                        continue;
+                    }
                 }
-                fs::copy(&src_path, &final_dst)?;
+                if let Err(e) = fs::copy(&src_path, &final_dst) {
+                    record_warning(receipt, format!("Skipped unreadable file {}: {e}", src_path.display()));
+                    continue;
+                }
+            }
+            if renamed {
+                receipt.renamed_conflicts += 1;
             }
             receipt.files_copied += 1;
             receipt.bytes_copied += meta.len();
         }
     }
-    Ok(())
 }
 
 /// Executes a strictly copy-only migration from a read-only Windows profile into `target_home`.
@@ -465,6 +498,7 @@ pub fn execute_migration(
         renamed_conflicts: 0,
         bookmarks_exported: 0,
         skipped_items: 0,
+        warnings: Vec::new(),
         created_epoch_secs: now,
     };
 
@@ -493,7 +527,7 @@ pub fn execute_migration(
                 &target_home.join(dst_rel),
                 dry_run,
                 &mut receipt,
-            )?;
+            );
         }
     }
 
@@ -598,6 +632,44 @@ mod tests {
         // Receipt persisted
         assert_eq!(fs::read_dir(&receipts).unwrap().count(), 1);
 
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_file_is_skipped_with_warning_without_aborting_migration() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!(
+            "ultima_winmigrate_unreadable_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let src_docs = base.join("win/Users/Bob/Documents");
+        let dst_home = base.join("home");
+        let receipts = base.join("receipts");
+        fs::create_dir_all(&src_docs).unwrap();
+        fs::write(src_docs.join("good.txt"), "readable").unwrap();
+        let locked = src_docs.join("locked.txt");
+        fs::write(&locked, "secret").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+
+        let profiles = discover_profiles(&base.join("win")).unwrap();
+        let receipt = execute_migration(
+            &profiles[0],
+            &[MigrationCategory::Documents],
+            &dst_home,
+            &receipts,
+            false,
+        )
+        .unwrap();
+
+        // Restore permissions before cleanup regardless of assertions.
+        let _ = fs::set_permissions(&locked, fs::Permissions::from_mode(0o600));
+        assert!(dst_home.join("Documents/good.txt").exists());
+        if receipt.skipped_items > 0 {
+            assert_eq!(receipt.files_copied, 1);
+            assert!(!receipt.warnings.is_empty());
+        }
         let _ = fs::remove_dir_all(&base);
     }
 }

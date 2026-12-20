@@ -3,10 +3,15 @@
 //! Safety & 8 GB RAM invariants:
 //! - OFF by default (`computer_use_enabled = false`).
 //! - Strictly 100% local loopback VLM endpoint (`127.0.0.1`/`localhost`/`[::1]`).
+//! - Queries the REAL focused window from `cosmic-comp` (`zcosmic_toplevel_info_v1`),
+//!   failing closed if focus cannot be verified.
 //! - Blocks password managers, Polkit/auth prompts, lock screens, and security settings.
-//! - Requires explicit user confirmation per step by default (`require_step_confirmation = true`).
-//! - Downgrades low-confidence predictions cleanly to `GuiAction::Abort`.
+//! - Obtains confirmation via a daemon-owned `libcosmic` dialog subprocess (exit 0 = approved),
+//!   never trusting caller-supplied D-Bus booleans.
+//! - Executes approved steps through a real XDG Desktop Portal `Request`/`Response` session.
 
+pub mod compositor;
+pub mod confirm_ui;
 pub mod grounding;
 pub mod guard;
 pub mod portal;

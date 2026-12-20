@@ -134,24 +134,62 @@ pub fn query_live_efi_state() -> Result<EfiBootState, WinMigrateError> {
 }
 
 /// Executes a one-shot Windows BootNext switch ONLY when `confirmed == true`.
+/// Non-root callers go through the polkit-gated `org.ultima.BootNextHelper` system D-Bus service.
 pub fn execute_reboot_to_windows(plan: &SwitchPlan, confirmed: bool) -> Result<String, WinMigrateError> {
     if !confirmed {
         return Err(WinMigrateError::ConfirmationRequired);
     }
-    let out = Command::new(&plan.command[0])
-        .args(&plan.command[1..])
+    let is_root = std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find(|l| l.starts_with("Uid:"))
+                .and_then(|l| l.split_whitespace().nth(2))
+                .and_then(|u| u.parse::<u32>().ok())
+        })
+        == Some(0);
+
+    if is_root {
+        let out = Command::new(&plan.command[0])
+            .args(&plan.command[1..])
+            .output()?;
+        if !out.status.success() {
+            return Ok(format!(
+                "Failed to schedule BootNext {}: {}",
+                plan.target_entry_id,
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        return Ok(format!(
+            "Scheduled one-shot boot into {} (BootNext {}). Reboot when ready; Ultima OS remains default.",
+            plan.target_label, plan.target_entry_id
+        ));
+    }
+
+    let out = Command::new("busctl")
+        .args([
+            "call",
+            "org.ultima.BootNextHelper",
+            "/org/ultima/BootNextHelper",
+            "org.ultima.BootNextHelper",
+            "SetWindowsBootNext",
+        ])
         .output()?;
     if !out.status.success() {
         return Ok(format!(
-            "Failed to schedule BootNext {}: {}",
-            plan.target_entry_id,
+            "Failed to schedule BootNext via polkit helper: {}",
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
-    Ok(format!(
-        "Scheduled one-shot boot into {} (BootNext {}). Reboot when ready; Ultima OS remains default.",
-        plan.target_label, plan.target_entry_id
-    ))
+    let msg = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Ok(if msg.is_empty() {
+        format!(
+            "Scheduled one-shot boot into {} (BootNext {}). Ultima OS remains default.",
+            plan.target_label, plan.target_entry_id
+        )
+    } else {
+        msg
+    })
 }
 
 #[cfg(test)]

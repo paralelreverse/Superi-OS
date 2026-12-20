@@ -33,6 +33,21 @@ const TIER_A_PATHS: &[&str] = &[
     "/org/ultima/SettingsExtension/AccessibilityVoice",
 ];
 
+const PHASE6_PATHS: &[&str] = &[
+    "/org/ultima/SettingsExtension/StructuralThemes",
+    "/org/ultima/SettingsExtension/WindowsDualBoot",
+    "/org/ultima/SettingsExtension/AndroidAtl",
+    "/org/ultima/SettingsExtension/ComputerUse",
+];
+
+fn extension_bus_name(obj_path: &str) -> &'static str {
+    if PHASE6_PATHS.contains(&obj_path) {
+        "org.ultima.SettingsExtension.Phase6"
+    } else {
+        "org.ultima.SettingsExtension.TierA"
+    }
+}
+
 fn settings_json_path() -> PathBuf {
     std::env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -407,17 +422,23 @@ impl cosmic::Application for UltimaSettingsApp {
             async move {
                 let mut loaded = Vec::new();
                 if let Ok(conn) = zbus::Connection::session().await {
-                    for &obj_path in TIER_A_PATHS {
-                        if let Ok(proxy) = SettingsExtensionProxy::builder(&conn)
-                            .destination("org.ultima.SettingsExtension.TierA")
-                            .and_then(|b| b.path(obj_path))
-                            .unwrap()
-                            .build()
-                            .await
-                        {
-                            if let Ok(json) = proxy.get_page_schema().await {
-                                if let Ok(schema) = serde_json::from_str::<ExtensionPageSchema>(&json) {
-                                    loaded.push((obj_path.to_string(), schema));
+                    let sources = [
+                        ("org.ultima.SettingsExtension.TierA", TIER_A_PATHS),
+                        ("org.ultima.SettingsExtension.Phase6", PHASE6_PATHS),
+                    ];
+                    for (bus_name, paths) in sources {
+                        for &obj_path in paths {
+                            if let Ok(proxy) = SettingsExtensionProxy::builder(&conn)
+                                .destination(bus_name)
+                                .and_then(|b| b.path(obj_path))
+                                .unwrap()
+                                .build()
+                                .await
+                            {
+                                if let Ok(json) = proxy.get_page_schema().await {
+                                    if let Ok(schema) = serde_json::from_str::<ExtensionPageSchema>(&json) {
+                                        loaded.push((obj_path.to_string(), schema));
+                                    }
                                 }
                             }
                         }
@@ -557,7 +578,7 @@ impl cosmic::Application for UltimaSettingsApp {
                     async move {
                         if let Ok(conn) = zbus::Connection::session().await {
                             if let Ok(proxy) = SettingsExtensionProxy::builder(&conn)
-                                .destination("org.ultima.SettingsExtension.TierA")
+                                .destination(extension_bus_name(&path))
                                 .and_then(|b| b.path(path.clone()))
                                 .unwrap()
                                 .build()
@@ -587,7 +608,7 @@ impl cosmic::Application for UltimaSettingsApp {
                     async move {
                         if let Ok(conn) = zbus::Connection::session().await {
                             if let Ok(proxy) = SettingsExtensionProxy::builder(&conn)
-                                .destination("org.ultima.SettingsExtension.TierA")
+                                .destination(extension_bus_name(&path))
                                 .and_then(|b| b.path(path.clone()))
                                 .unwrap()
                                 .build()
@@ -621,7 +642,7 @@ impl cosmic::Application for UltimaSettingsApp {
                     async move {
                         if let Ok(conn) = zbus::Connection::session().await {
                             if let Ok(proxy) = SettingsExtensionProxy::builder(&conn)
-                                .destination("org.ultima.SettingsExtension.TierA")
+                                .destination(extension_bus_name(&path))
                                 .and_then(|b| b.path(path.clone()))
                                 .unwrap()
                                 .build()

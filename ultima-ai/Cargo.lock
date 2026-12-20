@@ -5790,7 +5790,10 @@ name = "ultima-computer-use"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "cosmic-protocols",
  "dirs 5.0.1",
+ "futures-util",
+ "libcosmic",
  "reqwest",
  "serde",
  "serde_json",
@@ -5798,6 +5801,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "wayland-client",
  "zbus 4.4.0",
 ]
 

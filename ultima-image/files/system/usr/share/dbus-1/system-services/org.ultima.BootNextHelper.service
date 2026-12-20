@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.ultima.BootNextHelper
+Exec=/usr/bin/false
+User=root
+SystemdService=ultima-bootnext-helper.service

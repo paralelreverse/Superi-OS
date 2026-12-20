@@ -5349,6 +5349,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultima-bootnext-helper"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 1.0.69",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "ultima-winmigrate",
+ "zbus 4.4.0",
+]
+
+[[package]]
 name = "ultima-ext-phase6"
 version = "0.1.0"
 dependencies = [

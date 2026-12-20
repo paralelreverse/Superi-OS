@@ -161,7 +161,7 @@ RUN dnf5 install -y \
         mesa-va-drivers intel-media-driver libva-utils python3-pyfuse3 \
         tesseract ffmpeg-free \
         wtype wl-clipboard rclone kde-connect malcontent-control \
-        libratbag-ratbagd wayvnc scrcpy whisper-cpp || true) && \
+        libratbag-ratbagd wayvnc scrcpy whisper-cpp efibootmgr grim || true) && \
     if [ -x /usr/bin/cosmic-notifications ] && [ ! -e /usr/libexec/ultima/cosmic-notifications.upstream ]; then \
         mv /usr/bin/cosmic-notifications /usr/libexec/ultima/cosmic-notifications.upstream; fi && \
     install -m0755 /usr/libexec/ultima/cosmic-notifications-launcher /usr/bin/cosmic-notifications && \
@@ -203,6 +203,8 @@ RUN dnf5 install -y \
         ultima-voice-daemon.service \
         ultima-alarmd.service \
         ultima-ext-tier-a.service \
+        ultima-ext-phase6.service \
+        ultima-computer-use.service \
         ultima-clipboard-persist.service
 
 # Flavor 1: AMD & Intel (open Mesa / amdgpu / xe / i915)

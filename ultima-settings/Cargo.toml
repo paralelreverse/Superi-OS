@@ -8,6 +8,7 @@ members = [
     "crates/ultima-themer",
     "crates/ultima-winmigrate",
     "crates/ultima-android-atl",
+    "crates/ultima-bootnext-helper",
     "crates/ultima-ext-phase6",
 ]
 

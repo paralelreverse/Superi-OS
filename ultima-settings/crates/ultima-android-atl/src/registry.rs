@@ -247,6 +247,27 @@ mod tests {
         uninstall_app(&paths, "org.example.notes").unwrap();
         assert!(list_installed(&paths).unwrap().is_empty());
 
+        let missing_runtime = AtlRuntimeProbe {
+            atl_binary: None,
+            bwrap_binary: Some(PathBuf::from("/usr/bin/bwrap")),
+            lib_atl_present: false,
+            lib_bionic_present: false,
+            container_free: true,
+            ready: false,
+            guidance: "Install android-translation-layer".into(),
+        };
+        assert!(matches!(
+            build_sandboxed_atl_command(
+                &installed.apk_path,
+                &installed.data_dir,
+                &installed.report.default_policy,
+                &missing_runtime,
+                None,
+                None,
+            ),
+            Err(AtlError::RuntimeUnavailable(_))
+        ));
+
         let _ = fs::remove_dir_all(&root);
     }
 }

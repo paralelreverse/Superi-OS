@@ -214,7 +214,7 @@ pub fn atl_schema(st: &Phase6ExtState) -> ExtensionPageSchema {
                     title: if probe.ready {
                         "ATL Runtime Ready".into()
                     } else {
-                        "ATL Runtime Not Installed".into()
+                        "Not Installed (Optional Phase 6 Runtime)".into()
                     },
                     detail: probe.guidance,
                 },
