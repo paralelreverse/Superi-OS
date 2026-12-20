@@ -178,6 +178,7 @@ impl HubApplet {
             PopupKind::Toast => (1.0, TOAST_MAX_HEIGHT_PX),
         };
         cosmic::task::message(cosmic::Action::Surface(app_popup::<Self>(
+            |_| Default::default(),
             move |state: &mut Self| {
                 let new_id = Id::unique();
                 state.popup = Some((new_id, kind));
