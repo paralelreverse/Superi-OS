@@ -332,6 +332,8 @@ impl App {
 
                         commands.push(self.installed_results());
                         commands.push(self.explore_results_all());
+                        // Ultima: sandbox pills
+                        commands.push(self.ultima_load_sandbox_profiles());
                     }
                     Mode::GStreamer { .. } => {}
                 }
@@ -718,6 +720,9 @@ impl App {
                     return self.search();
                 }
             }
+            Message::Ultima(message) => {
+                return self.ultima_update(message);
+            }
             Message::Select(backend_name, id, icon, info) => {
                 return self.select(backend_name, id, icon, info);
             }
@@ -1000,6 +1005,7 @@ impl App {
                 self.updates = Some(updates);
                 self.waiting_updates
                     .retain(|(name, _, _)| *name != backend_name);
+                self.ultima_update_nav_counts();
             }
 
             Message::WindowClose => {

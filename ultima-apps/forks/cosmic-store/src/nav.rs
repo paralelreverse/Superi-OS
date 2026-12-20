@@ -23,6 +23,8 @@ pub enum Category {
     Settings,
     System,
     Utility,
+    /// Ultima: freedesktop `Security` additional category
+    Security,
     CosmicApplet,
 }
 
@@ -40,6 +42,7 @@ impl Category {
             Self::Settings => "Settings",
             Self::System => "System",
             Self::Utility => "Utility",
+            Self::Security => "Security",
             Self::CosmicApplet => "CosmicApplet",
         }
     }
@@ -65,24 +68,40 @@ pub enum NavPage {
 }
 
 impl NavPage {
+    /// Ultima: the sidebar of mockup 371. Learn, Relax and Socialize are folded into
+    /// Productivity and Creative & Design.
     pub fn all() -> &'static [Self] {
         &[
             Self::Explore,
-            Self::Create,
-            Self::Work,
-            Self::Develop,
-            Self::Learn,
-            Self::Game,
-            Self::Relax,
-            Self::Socialize,
-            Self::Utilities,
-            Self::Applets,
             Self::Installed,
             Self::Updates,
+            Self::Work,
+            Self::Create,
+            Self::Develop,
+            Self::Game,
+            Self::Utilities,
+            Self::Applets,
         ]
     }
 
+    /// Ultima: first category page; a divider separates it from Explore/Installed/Updates.
+    pub fn first_category() -> Self {
+        Self::Work
+    }
+
     pub fn title(&self) -> String {
+        match self {
+            Self::Work => fl!("ultima-productivity"),
+            Self::Create => fl!("ultima-creative-and-design"),
+            Self::Develop => fl!("ultima-development"),
+            Self::Game => fl!("ultima-games"),
+            Self::Utilities => fl!("ultima-security-and-utilities"),
+            Self::Applets => fl!("ultima-system-extensions"),
+            _ => self.upstream_title(),
+        }
+    }
+
+    fn upstream_title(&self) -> String {
         match self {
             Self::Explore => fl!("explore"),
             Self::Create => fl!("create"),
@@ -103,13 +122,24 @@ impl NavPage {
     pub fn categories(&self) -> Option<&'static [Category]> {
         match self {
             Self::Create => Some(&[Category::AudioVideo, Category::Graphics]),
-            Self::Work => Some(&[Category::Development, Category::Office, Category::Science]),
+            // Ultima: Productivity also takes Learn's and Socialize's apps
+            Self::Work => Some(&[
+                Category::Office,
+                Category::Network,
+                Category::Education,
+                Category::Science,
+            ]),
             Self::Develop => Some(&[Category::Development]),
             Self::Learn => Some(&[Category::Education]),
             Self::Game => Some(&[Category::Game]),
             Self::Relax => Some(&[Category::AudioVideo]),
             Self::Socialize => Some(&[Category::Network]),
-            Self::Utilities => Some(&[Category::Settings, Category::System, Category::Utility]),
+            Self::Utilities => Some(&[
+                Category::Security,
+                Category::Settings,
+                Category::System,
+                Category::Utility,
+            ]),
             Self::Applets => Some(&[Category::CosmicApplet]),
             _ => None,
         }

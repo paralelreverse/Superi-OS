@@ -22,7 +22,7 @@ fn url_to_path(url: &str, version: &str) -> Option<PathBuf> {
     url.hash(&mut hasher);
     version.hash(&mut hasher);
     let hash = format!("{:016x}", hasher.finish());
-    dirs::cache_dir().map(|dir| dir.join("cosmic-store/previews").join(&hash))
+    dirs::cache_dir().map(|dir| dir.join("ultima-store/previews").join(&hash))
 }
 
 /// Get cached image data from disk (returns None if not cached)
@@ -88,7 +88,7 @@ pub async fn wait_for_work() {
 
 /// Evict least-recently-accessed entries until total cache size is within the limit.
 pub fn enforce_size_limit() {
-    let Some(cache_dir) = dirs::cache_dir().map(|d| d.join("cosmic-store/previews")) else {
+    let Some(cache_dir) = dirs::cache_dir().map(|d| d.join("ultima-store/previews")) else {
         return;
     };
     let Ok(entries) = std::fs::read_dir(&cache_dir) else {

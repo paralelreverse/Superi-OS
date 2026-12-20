@@ -1,5 +1,5 @@
-name := 'cosmic-store'
-export APPID := 'com.system76.CosmicStore'
+name := 'ultima-store'
+export APPID := 'org.ultima.Store'
 
 rootdir := ''
 prefix := '/usr'

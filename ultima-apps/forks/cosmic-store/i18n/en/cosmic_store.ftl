@@ -156,3 +156,18 @@ theme = Theme
 match-desktop = Match desktop
 dark = Dark
 light = Light
+
+# Ultima Store
+ultima-app-name = Ultima Store
+ultima-comment = Install sandboxed apps from Flathub
+ultima-productivity = Productivity
+ultima-creative-and-design = Creative & Design
+ultima-development = Development
+ultima-games = Games
+ultima-security-and-utilities = Security & Utilities
+ultima-system-extensions = System Extensions
+ultima-updates-count = Updates ({$count})
+ultima-flathub-verified-repo = Flathub Verified Repo
+ultima-permissions = Permissions
+ultima-network-access = Uses the network. You can cut it off with the network kill switch in Settings › Apps & Permissions.
+ultima-verified-by = Verified Official · {$by}

@@ -48,7 +48,9 @@ pub fn format_downloads(x: u64) -> String {
 }
 
 pub fn card_tags<'a>(info: &'a AppInfo, spacing: &cosmic_theme::Spacing) -> Element<'a, Message> {
-    let mut tags = Vec::with_capacity(3);
+    // Ultima: "Verified" and the sandbox pill come first; they replace the developer name.
+    let mut tags = crate::ultima::card_pills(info);
+    let has_pills = !tags.is_empty();
     if info.monthly_downloads > 0 {
         tags.push(
             widget::row::with_children(vec![
@@ -62,7 +64,7 @@ pub fn card_tags<'a>(info: &'a AppInfo, spacing: &cosmic_theme::Spacing) -> Elem
             .into(),
         );
     }
-    if !info.developer_name.is_empty() {
+    if !info.developer_name.is_empty() && !has_pills {
         if !tags.is_empty() {
             tags.push(widget::divider::vertical::default().into());
         }
@@ -538,6 +540,11 @@ impl App {
                             widget::text::title2(&selected.info.name).into(),
                             widget::text(&selected.info.summary).into(),
                             widget::space::vertical()
+                                .height(Length::Fixed(space_xxs.into()))
+                                .into(),
+                            // Ultima: Verified Official and sandbox pills
+                            crate::ultima::header_pills(&selected.info),
+                            widget::space::vertical()
                                 .height(Length::Fixed(space_s.into()))
                                 .into(),
                             widget::row::with_children(buttons).spacing(space_xs).into(),
@@ -547,6 +554,8 @@ impl App {
                     .align_y(Alignment::Center)
                     .spacing(space_m),
                 );
+                // Ultima: what the app can reach on Ultima
+                column = column.push_maybe(crate::ultima::permissions_section(&selected.info));
 
                 let sources_widget =
                     widget::column::with_children([if selected.sources.len() == 1 {

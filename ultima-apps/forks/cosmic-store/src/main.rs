@@ -96,6 +96,9 @@ mod view;
 
 mod update;
 
+// Ultima Store additions
+mod ultima;
+
 pub const CARD_TEXT_WIDTH: u16 = 180;
 pub const ICON_SIZE_SEARCH: u16 = 64;
 pub const ICON_SIZE_PACKAGE: u16 = 64;
@@ -364,6 +367,7 @@ pub enum Message {
     SelectPlacement(cosmic::widget::segmented_button::Entity),
     PlaceApplet(AppId),
     PreviewTick,
+    Ultima(ultima::UltimaMessage),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -722,16 +726,17 @@ impl App {
             async move {
                 tokio::task::spawn_blocking(move || {
                     let start = Instant::now();
-                    let applet_provide = AppProvide::Id("com.system76.CosmicApplet".to_string());
                     let results =
-                        Self::generic_search(&apps, &backends, |_id, info, _installed| {
+                        Self::generic_search(&apps, &backends, |id, info, _installed| {
                             if !matches!(info.kind, AppKind::DesktopApplication) {
                                 return None;
                             }
                             for category in categories {
                                 //TODO: this hack makes it easier to add applets to the nav bar
                                 if matches!(category, Category::CosmicApplet) {
-                                    if info.provides.contains(&applet_provide) {
+                                    // Ultima: System Extensions = applets, Settings
+                                    // extensions and hardware companion apps
+                                    if ultima::is_system_extension(id, info) {
                                         return Some(-(info.monthly_downloads as i64));
                                     }
                                 } else {
@@ -1746,7 +1751,7 @@ impl App {
 
     fn update_title(&mut self) -> Task<Message> {
         if let Some(window_id) = &self.core.main_window_id() {
-            self.set_window_title(fl!("app-name"), *window_id)
+            self.set_window_title(fl!("ultima-app-name"), *window_id)
         } else {
             Task::none()
         }
@@ -2112,7 +2117,7 @@ impl Application for App {
     type Message = Message;
 
     /// The unique application ID to supply to the window manager.
-    const APP_ID: &'static str = "com.system76.CosmicStore";
+    const APP_ID: &'static str = "org.ultima.Store";
 
     fn core(&self) -> &Core {
         &self.core
@@ -2160,6 +2165,7 @@ impl Application for App {
                 .icon(nav_page.icon())
                 .text(nav_page.title())
                 .data::<NavPage>(nav_page)
+                .divider_above(nav_page == NavPage::first_category())
                 .id();
             if nav_page == NavPage::default() {
                 //TODO: save last page?
@@ -2275,6 +2281,27 @@ impl Application for App {
             Mode::GStreamer { .. } => None,
             _ => Some(&self.nav_model),
         }
+    }
+
+    /// Ultima: libcosmic's nav bar plus the "Flathub Verified Repo" status line.
+    fn nav_bar(&self) -> Element<'_, cosmic::Action<Message>> {
+        let Some(nav_model) = self.nav_model() else {
+            return widget::space().into();
+        };
+        let nav = widget::nav_bar(nav_model, |id| {
+            cosmic::Action::Cosmic(cosmic::app::Action::NavBar(id))
+        })
+        .on_context(|id| cosmic::Action::Cosmic(cosmic::app::Action::NavBarContext(id)))
+        .context_menu(self.nav_context_menu())
+        .window_id_maybe(self.core().main_window_id())
+        .on_surface_action(|action| cosmic::Action::Surface(action.flatten()));
+        widget::column::with_children([
+            nav.into_container().height(Length::Fill).into(),
+            ultima::nav_footer(),
+        ])
+        .spacing(theme::spacing().space_xxs)
+        .height(Length::Fill)
+        .into()
     }
 
     #[cfg(feature = "single-instance")]
@@ -2869,6 +2896,12 @@ impl Application for App {
                 std::time::Duration::from_secs(self.config.update_check_interval_minutes * 60);
             subscriptions
                 .push(cosmic::iced::time::every(duration).map(|_| Message::PeriodicUpdateCheck));
+        }
+
+        // Ultima: org.ultima.AppAutomation
+        #[cfg(feature = "dbus")]
+        if matches!(self.mode, Mode::Normal) {
+            subscriptions.push(ultima::automation_subscription());
         }
 
         // Periodically queue preview images for visible items (catches scrollbar drag, etc.)

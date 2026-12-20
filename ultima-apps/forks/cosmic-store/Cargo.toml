@@ -4,6 +4,12 @@ version = "1.12.0"
 edition = "2024"
 rust-version = "1.90"
 
+# Ultima: the binary is `ultima-store` (app ID org.ultima.Store); the package keeps upstream's
+# name so `git subtree pull` merges stay simple.
+[[bin]]
+name = "ultima-store"
+path = "src/main.rs"
+
 [dependencies]
 chrono = "0.4"
 clap = { version = "4", features = ["derive"] }
@@ -21,6 +27,8 @@ serde = { version = "1", features = ["rc", "serde_derive"] }
 spdx = { git = "https://github.com/jackpot51/spdx.git" }
 tokio = { version = "1", features = ["fs", "sync"] }
 xdg = "3"
+# Ultima: badges, sandbox pills, System Extensions and AppAutomation actions
+ultima-store-catalog = { path = "../../crates/ultima-store-catalog" }
 # Internationalization
 i18n-embed = { version = "0.16", features = [
     "fluent-system",

@@ -191,7 +191,7 @@ impl AppstreamCache {
 
     /// Directory where cache should be stored
     fn cache_dir(&self, cache_name: &str) -> Option<PathBuf> {
-        dirs::cache_dir().map(|x| x.join("cosmic-store").join(cache_name))
+        dirs::cache_dir().map(|x| x.join("ultima-store").join(cache_name))
     }
 
     /// Versioned filename of cache
@@ -646,18 +646,18 @@ impl AppstreamCache {
 
                             let id = AppId::new(&component.id.0);
                             let monthly_downloads = stats::monthly_downloads(&id).unwrap_or(0);
-                            return Some((
-                                id,
-                                Arc::new(AppInfo::new(
-                                    &self.source_id,
-                                    &self.source_name,
-                                    origin_opt.map(|x| x.as_str()),
-                                    component,
-                                    &self.locale,
-                                    monthly_downloads,
-                                    priority,
-                                )),
-                            ));
+                            let mut info = AppInfo::new(
+                                &self.source_id,
+                                &self.source_name,
+                                origin_opt.map(|x| x.as_str()),
+                                component,
+                                &self.locale,
+                                monthly_downloads,
+                                priority,
+                            );
+                            // Ultima: Flathub's "Verified Official" flag from <custom>
+                            info.ultima_verified = crate::ultima::flathub_verification(e);
+                            return Some((id, Arc::new(info)));
                         }
                         Err(err) => {
                             log::error!(

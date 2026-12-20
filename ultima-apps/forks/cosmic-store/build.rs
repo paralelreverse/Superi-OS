@@ -2,10 +2,10 @@ use std::{env, fs, path::PathBuf};
 use xdgen::{App, Context, FluentString};
 
 fn main() {
-    let id = "com.system76.CosmicStore";
+    let id = "org.ultima.Store";
     let ctx = Context::new("i18n", env::var("CARGO_PKG_NAME").unwrap()).unwrap();
-    let app = App::new(FluentString("app-name"))
-        .comment(FluentString("comment"))
+    let app = App::new(FluentString("ultima-app-name"))
+        .comment(FluentString("ultima-comment"))
         .keywords(FluentString("keywords"));
     let output = PathBuf::from("target/xdgen");
     fs::create_dir_all(&output).unwrap();
