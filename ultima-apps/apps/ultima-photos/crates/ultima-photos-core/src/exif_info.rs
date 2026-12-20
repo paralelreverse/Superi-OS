@@ -162,7 +162,7 @@ pub fn resolve_date(
         return (t, DateSource::FileName);
     }
     (
-        modified.unwrap_or(NaiveDateTime::UNIX_EPOCH),
+        modified.unwrap_or(DateTime::UNIX_EPOCH.naive_utc()),
         DateSource::Modified,
     )
 }
