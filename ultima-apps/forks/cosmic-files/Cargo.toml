@@ -65,6 +65,10 @@ thiserror = "2.0.21"
 atomic_float = "1.1.0"
 num_enum = "0.7.6"
 bstr = "1.13.1"
+# Ultima Files: user.ultima.* xattrs, tags, blake3, season; org.ultima.AppAutomation.
+ultima-files-xattr = { path = "../../crates/ultima-files-xattr" }
+serde_json = "1"
+zbus = { version = "6", features = ["tokio-multithread"] }
 
 # Completion-based IO runtime to enable io_uring / IOCP file IO support.
 [dependencies.compio]

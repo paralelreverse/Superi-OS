@@ -25,6 +25,9 @@ pub fn scan_search<F: Fn(SearchItem) -> bool + Sync>(
         }
     };
 
+    // Ultima: `tag:<name>` matches files by their user.ultima.tags xattr.
+    let tag_filter = crate::ultima::parse_tag_query(term);
+
     match search_location {
         SearchLocation::Path(tab_path) => {
             ignore::WalkBuilder::new(tab_path)
@@ -45,7 +48,11 @@ pub fn scan_search<F: Fn(SearchItem) -> bool + Sync>(
                             return ignore::WalkState::Skip;
                         };
 
-                        if regex.is_match(file_name) {
+                        let matched = match tag_filter {
+                            Some(tag) => crate::ultima::path_has_tag(entry.path(), tag),
+                            None => regex.is_match(file_name),
+                        };
+                        if matched {
                             let path = entry.path();
 
                             let metadata = match entry.metadata() {

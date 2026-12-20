@@ -3,8 +3,7 @@
 //! tag search, Windows drive detection, and the `org.ultima.AppAutomation` service.
 //! UI wiring lives in `src/app/ultima.rs`.
 
-// TODO(next session): `pub mod automation;` (org.ultima.AppAutomation over zbus 6), then
-// declare `pub mod ultima;` in src/lib.rs. This module is not compiled until then.
+pub mod automation;
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;

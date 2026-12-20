@@ -39,6 +39,8 @@ pub mod tab;
 mod thumbnail_cacher;
 mod thumbnailer;
 pub(crate) mod trash;
+// Ultima Files additions (xattrs, tags, AppAutomation).
+pub mod ultima;
 mod zoom;
 
 pub(crate) type FxOrderMap<K, V> = ordermap::OrderMap<K, V, rustc_hash::FxBuildHasher>;

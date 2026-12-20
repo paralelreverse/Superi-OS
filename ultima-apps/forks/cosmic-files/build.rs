@@ -1,25 +1,16 @@
 use std::path::PathBuf;
-use std::{env, fs};
-use xdgen::{App, Context, FluentString};
+use std::fs;
 
+// Ultima Files ships its own desktop entry and metainfo (res/org.ultima.Files.*) instead
+// of upstream's xdgen-translated com.system76.CosmicFiles ones. They are copied to
+// target/xdgen, where the justfile's install recipe expects them.
 fn main() {
-    let id = "com.system76.CosmicFiles";
-    let ctx = Context::new("i18n", env::var("CARGO_PKG_NAME").unwrap()).unwrap();
-    let app = App::new(FluentString("cosmic-files"))
-        .comment(FluentString("comment"))
-        .keywords(FluentString("keywords"));
+    let id = "org.ultima.Files";
     let output = PathBuf::from("target/xdgen");
     fs::create_dir_all(&output).unwrap();
-    fs::write(
-        output.join(format!("{}.desktop", id)),
-        app.expand_desktop(format!("res/{}.desktop", id), &ctx)
-            .unwrap(),
-    )
-    .unwrap();
-    fs::write(
-        output.join(format!("{}.metainfo.xml", id)),
-        app.expand_metainfo(format!("res/{}.metainfo.xml", id), &ctx)
-            .unwrap(),
-    )
-    .unwrap();
+    for ext in ["desktop", "metainfo.xml"] {
+        let src = format!("res/{id}.{ext}");
+        println!("cargo:rerun-if-changed={src}");
+        fs::copy(&src, output.join(format!("{id}.{ext}"))).unwrap();
+    }
 }
