@@ -158,7 +158,8 @@ RUN dnf5 install -y \
         gstreamer1-plugins-good \
         gstreamer1-plugins-bad-free && \
     (dnf5 install -y --skip-unavailable playerctl umu-launcher wl-clip-persist \
-        mesa-va-drivers intel-media-driver libva-utils python3-pyfuse3 || true) && \
+        mesa-va-drivers intel-media-driver libva-utils python3-pyfuse3 \
+        tesseract ffmpeg-free || true) && \
     if [ -x /usr/bin/cosmic-notifications ] && [ ! -e /usr/libexec/ultima/cosmic-notifications.upstream ]; then \
         mv /usr/bin/cosmic-notifications /usr/libexec/ultima/cosmic-notifications.upstream; fi && \
     install -m0755 /usr/libexec/ultima/cosmic-notifications-launcher /usr/bin/cosmic-notifications && \

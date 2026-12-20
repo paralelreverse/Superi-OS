@@ -3,6 +3,7 @@
 
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::path::Path;
 use thiserror::Error;
 
@@ -12,13 +13,14 @@ pub enum SearchDbError {
     Sql(#[from] rusqlite::Error),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ChunkType {
     Filename,
     DocText,
     ImageOcr,
     AudioTranscript,
     VideoScene,
+    Metadata,
 }
 
 impl ChunkType {
@@ -29,6 +31,7 @@ impl ChunkType {
             Self::ImageOcr => "image_ocr",
             Self::AudioTranscript => "audio_transcript",
             Self::VideoScene => "video_scene",
+            Self::Metadata => "metadata",
         }
     }
 }
@@ -65,9 +68,43 @@ pub struct ChunkRecord {
     pub end_sec: Option<i64>,
 }
 
-/// Sanitize arbitrary user input before passing to SQLite FTS5 `MATCH`, preventing
-/// syntax errors from quotes, boolean keywords, column filters, or wildcards.
-pub fn sanitize_fts5_query(raw: &str) -> String {
+/// Concatenate all structured metadata columns of a `FileRecord` into one searchable
+/// `ChunkType::Metadata` text blob for FTS5 indexing.
+pub fn build_metadata_chunk_text(file: &FileRecord) -> String {
+    let mut parts = Vec::new();
+    if let Some(ref s) = file.season {
+        if !s.trim().is_empty() {
+            parts.push(s.trim().to_string());
+        }
+    }
+    if let Some(ref c) = file.location_city {
+        if !c.trim().is_empty() {
+            parts.push(c.trim().to_string());
+        }
+    }
+    if let Some(ref c) = file.location_country {
+        if !c.trim().is_empty() {
+            parts.push(c.trim().to_string());
+        }
+    }
+    if let Some(ref s) = file.summary {
+        if !s.trim().is_empty() {
+            parts.push(s.trim().to_string());
+        }
+    }
+    if !file.tags_csv.trim().is_empty() {
+        parts.push(file.tags_csv.trim().to_string());
+    }
+    if !file.objects_csv.trim().is_empty() {
+        parts.push(file.objects_csv.trim().to_string());
+    }
+    if !file.people_csv.trim().is_empty() {
+        parts.push(file.people_csv.trim().to_string());
+    }
+    parts.join(" ")
+}
+
+fn sanitize_fts5_tokens(raw: &str) -> Vec<String> {
     let mut tokens = Vec::new();
     for word in raw.split_whitespace() {
         let cleaned: String = word
@@ -84,12 +121,99 @@ pub fn sanitize_fts5_query(raw: &str) -> String {
             tokens.push(format!("\"{escaped}\"*"));
         }
     }
-    tokens.join(" ")
+    tokens
+}
+
+/// Sanitize arbitrary user input before passing to SQLite FTS5 `MATCH` (implicit AND).
+pub fn sanitize_fts5_query(raw: &str) -> String {
+    sanitize_fts5_tokens(raw).join(" ")
+}
+
+/// Sanitize arbitrary user input into an FTS5 `OR` fallback query.
+pub fn sanitize_fts5_or_query(raw: &str) -> String {
+    sanitize_fts5_tokens(raw).join(" OR ")
 }
 
 pub struct SearchDb {
     conn: Connection,
     vec_enabled: bool,
+}
+
+fn refresh_metadata_chunk_tx(tx: &rusqlite::Transaction<'_>, file_id: i64) -> Result<(), SearchDbError> {
+    let file = tx.query_row(
+        "SELECT path, filename, device_id, inode, blake3_hash, mime_type, file_type,
+                size_bytes, created_at, modified_at, season, location_city,
+                location_country, summary, tags_csv, objects_csv, people_csv, thumbnail_path
+         FROM files WHERE id = ?1",
+        params![file_id],
+        row_to_file_record,
+    )?;
+
+    tx.execute(
+        "DELETE FROM chunks_fts WHERE rowid IN (SELECT id FROM chunks WHERE file_id = ?1 AND chunk_type = 'metadata')",
+        params![file_id],
+    )?;
+    tx.execute(
+        "DELETE FROM chunks WHERE file_id = ?1 AND chunk_type = 'metadata'",
+        params![file_id],
+    )?;
+
+    let meta_text = build_metadata_chunk_text(&file);
+    if !meta_text.is_empty() {
+        tx.execute(
+            "INSERT INTO chunks (file_id, chunk_type, chunk_index, text, start_sec, end_sec)
+             VALUES (?1, 'metadata', -1, ?2, NULL, NULL)",
+            params![file_id, meta_text],
+        )?;
+        let chunk_id = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO chunks_fts (rowid, text, chunk_type, file_id)
+             VALUES (?1, ?2, 'metadata', ?3)",
+            params![chunk_id, meta_text, file_id],
+        )?;
+    }
+    Ok(())
+}
+
+fn row_to_file_record(r: &rusqlite::Row<'_>) -> rusqlite::Result<FileRecord> {
+    Ok(FileRecord {
+        path: r.get(0)?,
+        filename: r.get(1)?,
+        device_id: r.get(2)?,
+        inode: r.get(3)?,
+        blake3_hash: r.get(4)?,
+        mime_type: r.get(5)?,
+        file_type: r.get(6)?,
+        size_bytes: r.get(7)?,
+        created_at: r.get(8)?,
+        modified_at: r.get(9)?,
+        season: r.get(10)?,
+        location_city: r.get(11)?,
+        location_country: r.get(12)?,
+        summary: r.get(13)?,
+        tags_csv: r.get(14)?,
+        objects_csv: r.get(15)?,
+        people_csv: r.get(16)?,
+        thumbnail_path: r.get(17)?,
+    })
+}
+
+fn non_empty_opt(s: &Option<String>) -> Option<String> {
+    s.as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string)
+}
+
+fn merge_csv(existing: &str, incoming: &str) -> String {
+    let mut out = Vec::new();
+    for raw in existing.split(',').chain(incoming.split(',')) {
+        let t = raw.trim();
+        if !t.is_empty() && !out.iter().any(|e: &String| e.eq_ignore_ascii_case(t)) {
+            out.push(t.to_string());
+        }
+    }
+    out.join(", ")
 }
 
 impl SearchDb {
@@ -198,14 +322,123 @@ impl SearchDb {
             .ok()
     }
 
-    /// Upsert a file record and replace all its indexed chunks + FTS5 entries
-    /// in a single atomic SQLite transaction.
+    pub fn get_file_by_path(&self, path: &str) -> Option<FileRecord> {
+        self.conn
+            .query_row(
+                "SELECT path, filename, device_id, inode, blake3_hash, mime_type, file_type,
+                        size_bytes, created_at, modified_at, season, location_city,
+                        location_country, summary, tags_csv, objects_csv, people_csv, thumbnail_path
+                 FROM files WHERE path = ?1",
+                params![path],
+                row_to_file_record,
+            )
+            .ok()
+    }
+
+    /// Collect concatenated searchable text (filename + metadata + chunks) for embedding.
+    pub fn get_searchable_text_for_file(&self, path: &str) -> Option<(i64, String)> {
+        let file_id = self.file_id_by_path(path)?;
+        let file = self.get_file_by_path(path)?;
+        let mut parts = vec![file.filename.clone(), build_metadata_chunk_text(&file)];
+        if let Ok(mut stmt) = self
+            .conn
+            .prepare("SELECT text FROM chunks WHERE file_id = ?1 AND chunk_type != 'metadata' ORDER BY chunk_index ASC LIMIT 24")
+        {
+            if let Ok(rows) = stmt.query_map(params![file_id], |r| r.get::<_, String>(0)) {
+                for text in rows.flatten() {
+                    if !text.trim().is_empty() {
+                        parts.push(text);
+                    }
+                }
+            }
+        }
+        let combined = parts
+            .into_iter()
+            .filter(|s| !s.trim().is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        if combined.is_empty() {
+            None
+        } else {
+            Some((file_id, combined))
+        }
+    }
+
+    pub fn has_any_embeddings(&self) -> bool {
+        self.conn
+            .query_row("SELECT EXISTS(SELECT 1 FROM chunk_embeddings LIMIT 1)", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .map(|v| v != 0)
+            .unwrap_or(false)
+    }
+
+    /// Return distinct known contact names from `faces` and `files.people_csv`.
+    pub fn distinct_known_people(&self) -> Vec<String> {
+        let mut names = BTreeSet::new();
+        if let Ok(mut stmt) = self.conn.prepare("SELECT DISTINCT contact_name FROM faces") {
+            if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
+                for n in rows.flatten() {
+                    let t = n.trim();
+                    if !t.is_empty() {
+                        names.insert(t.to_string());
+                    }
+                }
+            }
+        }
+        if let Ok(mut stmt) = self
+            .conn
+            .prepare("SELECT people_csv FROM files WHERE people_csv != ''")
+        {
+            if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
+                for csv in rows.flatten() {
+                    for part in csv.split(',') {
+                        let t = part.trim();
+                        if !t.is_empty() {
+                            names.insert(t.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        names.into_iter().collect()
+    }
+
+    /// Upsert a file record and replace its Classic chunks + refresh the `Metadata` FTS5 chunk
+    /// in a single atomic SQLite transaction, preserving existing enrichment fields when omitted.
     pub fn upsert_file_atomic(
         &mut self,
         file: &FileRecord,
         chunks: &[ChunkRecord],
     ) -> Result<i64, SearchDbError> {
         let tx = self.conn.transaction()?;
+
+        let existing: Option<(Option<String>, String, String, String, Option<String>)> = tx
+            .query_row(
+                "SELECT summary, tags_csv, objects_csv, people_csv, thumbnail_path
+                 FROM files WHERE path = ?1",
+                params![file.path],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .ok();
+
+        let (summary, tags_csv, objects_csv, people_csv, thumbnail_path) = match existing {
+            Some((ex_sum, ex_tags, ex_obj, ex_ppl, ex_thumb)) => (
+                non_empty_opt(&file.summary).or_else(|| non_empty_opt(&ex_sum)),
+                merge_csv(&ex_tags, &file.tags_csv),
+                merge_csv(&ex_obj, &file.objects_csv),
+                merge_csv(&ex_ppl, &file.people_csv),
+                non_empty_opt(&file.thumbnail_path).or_else(|| non_empty_opt(&ex_thumb)),
+            ),
+            None => (
+                non_empty_opt(&file.summary),
+                file.tags_csv.clone(),
+                file.objects_csv.clone(),
+                file.people_csv.clone(),
+                non_empty_opt(&file.thumbnail_path),
+            ),
+        };
+
         tx.execute(
             "INSERT INTO files (
                  path, filename, device_id, inode, blake3_hash, mime_type, file_type,
@@ -248,11 +481,11 @@ impl SearchDb {
                 file.season,
                 file.location_city,
                 file.location_country,
-                file.summary,
-                file.tags_csv,
-                file.objects_csv,
-                file.people_csv,
-                file.thumbnail_path,
+                summary,
+                tags_csv,
+                objects_csv,
+                people_csv,
+                thumbnail_path,
             ],
         )?;
 
@@ -290,27 +523,86 @@ impl SearchDb {
             )?;
         }
 
+        refresh_metadata_chunk_tx(&tx, file_id)?;
         tx.commit()?;
         Ok(file_id)
     }
 
-    pub fn update_tags(&self, path: &str, tags: &[String]) -> Result<bool, SearchDbError> {
+    pub fn update_tags(&mut self, path: &str, tags: &[String]) -> Result<bool, SearchDbError> {
+        let tx = self.conn.transaction()?;
         let csv = tags.join(", ");
-        let changed = self.conn.execute(
+        let changed = tx.execute(
             "UPDATE files SET tags_csv = ?1 WHERE path = ?2",
             params![csv, path],
         )?;
+        if changed > 0 {
+            if let Ok(file_id) = tx.query_row(
+                "SELECT id FROM files WHERE path = ?1",
+                params![path],
+                |r| r.get::<_, i64>(0),
+            ) {
+                refresh_metadata_chunk_tx(&tx, file_id)?;
+            }
+        }
+        tx.commit()?;
         Ok(changed > 0)
     }
 
-    pub fn update_summary(&self, path: &str, summary: &str) -> Result<bool, SearchDbError> {
-        let changed = self.conn.execute(
+    pub fn update_summary(&mut self, path: &str, summary: &str) -> Result<bool, SearchDbError> {
+        let tx = self.conn.transaction()?;
+        let changed = tx.execute(
             "UPDATE files SET summary = ?1 WHERE path = ?2",
             params![summary, path],
+        )?;
+        if changed > 0 {
+            if let Ok(file_id) = tx.query_row(
+                "SELECT id FROM files WHERE path = ?1",
+                params![path],
+                |r| r.get::<_, i64>(0),
+            ) {
+                refresh_metadata_chunk_tx(&tx, file_id)?;
+            }
+        }
+        tx.commit()?;
+        Ok(changed > 0)
+    }
+
+    pub fn update_thumbnail(&self, path: &str, thumb: &str) -> Result<bool, SearchDbError> {
+        let changed = self.conn.execute(
+            "UPDATE files SET thumbnail_path = ?1 WHERE path = ?2",
+            params![thumb, path],
         )?;
         Ok(changed > 0)
     }
 
+    pub fn upsert_faces(
+        &mut self,
+        path: &str,
+        faces: &[(String, f32, Option<i64>)],
+    ) -> Result<(), SearchDbError> {
+        let tx = self.conn.transaction()?;
+        let file_id: i64 = match tx.query_row(
+            "SELECT id FROM files WHERE path = ?1",
+            params![path],
+            |r| r.get(0),
+        ) {
+            Ok(id) => id,
+            Err(_) => return Ok(()),
+        };
+        tx.execute("DELETE FROM faces WHERE file_id = ?1", params![file_id])?;
+        for (name, conf, ts) in faces {
+            tx.execute(
+                "INSERT INTO faces (file_id, contact_name, confidence, timestamp_sec)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![file_id, name, *conf as f64, ts],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Update Tier 1 metadata (`people`, `objects`, and OCR/ASR/scene chunks), replacing
+    /// any previous chunks of the incoming Tier 1 types to avoid duplicates on re-runs.
     pub fn update_tier1_metadata(
         &mut self,
         path: &str,
@@ -339,6 +631,27 @@ impl SearchDb {
                 params![objects.join(", "), file_id],
             )?;
         }
+
+        let mut replace_types = BTreeSet::new();
+        for ch in extra_chunks {
+            if matches!(
+                ch.chunk_type,
+                ChunkType::ImageOcr | ChunkType::AudioTranscript | ChunkType::VideoScene
+            ) {
+                replace_types.insert(ch.chunk_type.as_str());
+            }
+        }
+        for ctype in replace_types {
+            tx.execute(
+                "DELETE FROM chunks_fts WHERE rowid IN (SELECT id FROM chunks WHERE file_id = ?1 AND chunk_type = ?2)",
+                params![file_id, ctype],
+            )?;
+            tx.execute(
+                "DELETE FROM chunks WHERE file_id = ?1 AND chunk_type = ?2",
+                params![file_id, ctype],
+            )?;
+        }
+
         for ch in extra_chunks {
             tx.execute(
                 "INSERT INTO chunks (file_id, chunk_type, chunk_index, text, start_sec, end_sec)
@@ -359,11 +672,18 @@ impl SearchDb {
                 params![chunk_id, ch.text, ch.chunk_type.as_str(), file_id],
             )?;
         }
+
+        refresh_metadata_chunk_tx(&tx, file_id)?;
         tx.commit()?;
         Ok(())
     }
 
-    pub fn upsert_embedding(&self, file_id: i64, chunk_id: i64, vec256: &[f32]) -> Result<(), SearchDbError> {
+    pub fn upsert_embedding(
+        &self,
+        file_id: i64,
+        chunk_id: i64,
+        vec256: &[f32],
+    ) -> Result<(), SearchDbError> {
         let blob = encode_f32_vec(vec256);
         self.conn.execute(
             "INSERT INTO chunk_embeddings (chunk_id, file_id, vec_blob)
@@ -371,7 +691,59 @@ impl SearchDb {
              ON CONFLICT(chunk_id) DO UPDATE SET vec_blob = excluded.vec_blob",
             params![chunk_id, file_id, blob],
         )?;
+        if self.vec_enabled {
+            let _ = self.conn.execute(
+                "INSERT OR REPLACE INTO chunks_vec (chunk_id, embedding) VALUES (?1, ?2)",
+                params![chunk_id, blob],
+            );
+        }
         Ok(())
+    }
+
+    /// Remove a file and all associated FTS5, chunk, face, and embedding records.
+    pub fn delete_file_by_path(&mut self, path: &str) -> Result<bool, SearchDbError> {
+        let vec_enabled = self.vec_enabled;
+        let tx = self.conn.transaction()?;
+        let file_id: i64 = match tx.query_row(
+            "SELECT id FROM files WHERE path = ?1",
+            params![path],
+            |r| r.get(0),
+        ) {
+            Ok(id) => id,
+            Err(_) => return Ok(false),
+        };
+        if vec_enabled {
+            let _ = tx.execute(
+                "DELETE FROM chunks_vec WHERE chunk_id IN (SELECT chunk_id FROM chunk_embeddings WHERE file_id = ?1)",
+                params![file_id],
+            );
+        }
+        tx.execute(
+            "DELETE FROM chunks_fts WHERE rowid IN (SELECT id FROM chunks WHERE file_id = ?1)",
+            params![file_id],
+        )?;
+        tx.execute("DELETE FROM chunks WHERE file_id = ?1", params![file_id])?;
+        tx.execute("DELETE FROM faces WHERE file_id = ?1", params![file_id])?;
+        tx.execute("DELETE FROM chunk_embeddings WHERE file_id = ?1", params![file_id])?;
+        let changed = tx.execute("DELETE FROM files WHERE id = ?1", params![file_id])?;
+        tx.commit()?;
+        Ok(changed > 0)
+    }
+
+    /// Delete database entries whose paths no longer exist on disk.
+    pub fn prune_missing_files(&mut self) -> Result<usize, SearchDbError> {
+        let paths: Vec<String> = {
+            let mut stmt = self.conn.prepare("SELECT path FROM files")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            rows.flatten().collect()
+        };
+        let mut removed = 0;
+        for p in paths {
+            if !Path::new(&p).exists() && self.delete_file_by_path(&p)? {
+                removed += 1;
+            }
+        }
+        Ok(removed)
     }
 
     pub fn query_top_k_vectors(&self, query_vec: &[f32], k: usize) -> Vec<i64> {
@@ -438,36 +810,49 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
 mod tests {
     use super::*;
 
+    fn sample_file(path: &str, file_type: &str) -> FileRecord {
+        FileRecord {
+            path: path.into(),
+            filename: Path::new(path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("file")
+                .into(),
+            device_id: 1,
+            inode: 42,
+            blake3_hash: "abc123".into(),
+            mime_type: "application/octet-stream".into(),
+            file_type: file_type.into(),
+            size_bytes: 1024,
+            created_at: 1700000000,
+            modified_at: 1700000000,
+            season: Some("summer".into()),
+            location_city: Some("Prague".into()),
+            location_country: Some("Czechia".into()),
+            summary: Some("Initial summary".into()),
+            tags_csv: "engineering, cad".into(),
+            objects_csv: "bracket".into(),
+            people_csv: "Alex M.".into(),
+            thumbnail_path: Some("/tmp/thumb.jpg".into()),
+        }
+    }
+
     #[test]
-    fn sanitizes_hostile_fts5_queries() {
+    fn sanitizes_hostile_fts5_and_or_queries() {
         let q = sanitize_fts5_query("chassis:bracket \"v2\" OR NOT * (spec)");
         assert_eq!(q, "\"chassisbracket\"* \"v2\"* \"OR\"* \"NOT\"* \"spec\"*");
+        assert_eq!(
+            sanitize_fts5_or_query("dog beach"),
+            "\"dog\"* OR \"beach\"*"
+        );
         assert!(sanitize_fts5_query("   ***   ").is_empty());
     }
 
     #[test]
     fn atomic_upsert_indexes_and_matches_diacritics_insensitive_fts5() {
         let mut db = SearchDb::open_in_memory().unwrap();
-        let file = FileRecord {
-            path: "/home/alex/Music/The Beatles - Yesterday.flac".into(),
-            filename: "The Beatles - Yesterday.flac".into(),
-            device_id: 1,
-            inode: 42,
-            blake3_hash: "abc123".into(),
-            mime_type: "audio/flac".into(),
-            file_type: "audio".into(),
-            size_bytes: 3_200_000,
-            created_at: 1700000000,
-            modified_at: 1700000000,
-            season: None,
-            location_city: None,
-            location_country: None,
-            summary: None,
-            tags_csv: "classic, 1965, rock".into(),
-            objects_csv: String::new(),
-            people_csv: String::new(),
-            thumbnail_path: None,
-        };
+        let mut file = sample_file("/home/alex/Music/The Beatles - Yesterday.flac", "audio");
+        file.tags_csv = "classic, 1965, rock".into();
         let chunks = vec![ChunkRecord {
             chunk_type: ChunkType::AudioTranscript,
             chunk_index: 0,
@@ -487,5 +872,92 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 1);
+
+        // Metadata chunk makes tags & location directly FTS-searchable
+        let meta_hits: i64 = db
+            .connection()
+            .query_row(
+                "SELECT COUNT(*) FROM chunks_fts WHERE chunks_fts MATCH ?1",
+                params![sanitize_fts5_query("engineering classic Prague")],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(meta_hits, 0);
+        let classic_hits: i64 = db
+            .connection()
+            .query_row(
+                "SELECT COUNT(*) FROM chunks_fts WHERE chunks_fts MATCH ?1",
+                params![sanitize_fts5_query("classic Prague")],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(classic_hits, 1);
+    }
+
+    #[test]
+    fn preserves_enrichment_fields_on_classic_reupsert_and_cleans_on_delete() {
+        let mut db = SearchDb::open_in_memory().unwrap();
+        let enriched = sample_file("/home/alex/Docs/bracket.pdf", "docs");
+        let fid = db.upsert_file_atomic(&enriched, &[]).unwrap();
+        db.upsert_faces(&enriched.path, &[("Alex M.".into(), 0.91, None)])
+            .unwrap();
+        db.upsert_embedding(fid, fid, &[1.0, 0.0, 0.0]).unwrap();
+        assert!(db.has_any_embeddings());
+        assert_eq!(db.distinct_known_people(), vec!["Alex M.".to_string()]);
+
+        // Re-run classic upsert with empty enrichment fields -> existing fields survive!
+        let classic_only = FileRecord {
+            summary: None,
+            tags_csv: String::new(),
+            objects_csv: String::new(),
+            people_csv: String::new(),
+            thumbnail_path: None,
+            ..enriched.clone()
+        };
+        db.upsert_file_atomic(&classic_only, &[]).unwrap();
+        let stored = db.get_file_by_path(&enriched.path).unwrap();
+        assert_eq!(stored.summary.as_deref(), Some("Initial summary"));
+        assert_eq!(stored.tags_csv, "engineering, cad");
+        assert_eq!(stored.objects_csv, "bracket");
+        assert_eq!(stored.people_csv, "Alex M.");
+        assert_eq!(stored.thumbnail_path.as_deref(), Some("/tmp/thumb.jpg"));
+
+        // Re-running Tier 1 replaces old OCR chunk without duplicating
+        let ocr1 = vec![ChunkRecord {
+            chunk_type: ChunkType::ImageOcr,
+            chunk_index: 1000,
+            text: "OLD OCR".into(),
+            start_sec: None,
+            end_sec: None,
+        }];
+        let ocr2 = vec![ChunkRecord {
+            chunk_type: ChunkType::ImageOcr,
+            chunk_index: 1000,
+            text: "NEW OCR".into(),
+            start_sec: None,
+            end_sec: None,
+        }];
+        db.update_tier1_metadata(&enriched.path, &[], &[], &ocr1)
+            .unwrap();
+        db.update_tier1_metadata(&enriched.path, &[], &[], &ocr2)
+            .unwrap();
+        let ocr_count: i64 = db
+            .connection()
+            .query_row(
+                "SELECT COUNT(*) FROM chunks WHERE file_id = ?1 AND chunk_type = 'image_ocr'",
+                params![fid],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(ocr_count, 1);
+
+        // Vector query matches
+        assert_eq!(db.query_top_k_vectors(&[0.9, 0.1, 0.0], 5), vec![fid]);
+
+        // Delete removes everything cleanly
+        assert!(db.delete_file_by_path(&enriched.path).unwrap());
+        assert!(db.get_file_by_path(&enriched.path).is_none());
+        assert!(!db.has_any_embeddings());
+        assert!(db.distinct_known_people().is_empty());
     }
 }

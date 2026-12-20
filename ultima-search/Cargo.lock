@@ -2038,7 +2038,9 @@ dependencies = [
 name = "ultima-searchd"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "dirs",
+ "reqwest",
  "rusqlite",
  "serde",
  "serde_json",

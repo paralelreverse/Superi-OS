@@ -8,7 +8,25 @@ use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{button, container, image, scrollable, text, Column, Row};
 use cosmic::Element;
 use std::path::Path;
-use ultima_shell_common::dbus::{SearchCategory, SearchHit, SearchResponse};
+use ultima_shell_common::dbus::{SearchCategory, SearchHit, SearchResponse, UltimaSearchProxy};
+
+/// Shared async query helper calling `org.ultima.Search` over session D-Bus.
+pub async fn fetch_search_results(query: String, category: SearchCategory) -> SearchResponse {
+    let cat = category.as_str().to_string();
+    let Ok(conn) = zbus::Connection::session().await else {
+        return SearchResponse { query, ..Default::default() };
+    };
+    let Ok(proxy) = UltimaSearchProxy::new(&conn).await else {
+        return SearchResponse { query, ..Default::default() };
+    };
+    match proxy.search(&query, &cat, 20).await {
+        Ok(json) => serde_json::from_str(&json).unwrap_or_else(|_| SearchResponse {
+            query,
+            ..Default::default()
+        }),
+        Err(_) => SearchResponse { query, ..Default::default() },
+    }
+}
 
 #[derive(Debug, Clone)]
 pub enum SearchViewMessage {
@@ -113,19 +131,31 @@ fn render_hit_card<'a>(hit: &'a SearchHit) -> Element<'a, SearchViewMessage> {
         .push(text(subtitle).size(11));
 
     if !hit.snippet.is_empty() {
+        let prefix = if hit.category == SearchCategory::Audio && hit.start_sec.is_some() {
+            "♪ "
+        } else {
+            ""
+        };
         let snippet_text = match (hit.start_sec, hit.end_sec) {
             (Some(s), Some(e)) => format!(
-                "{} [{}:{:02} - {}:{:02}]",
+                "{prefix}{} [{}:{:02} - {}:{:02}]",
                 hit.snippet,
                 s / 60,
                 s % 60,
                 e / 60,
                 e % 60
             ),
-            (Some(s), None) => format!("{} [{}:{:02}]", hit.snippet, s / 60, s % 60),
-            _ => hit.snippet.clone(),
+            (Some(s), None) => format!("{prefix}{} [{}:{:02}]", hit.snippet, s / 60, s % 60),
+            _ => format!("{prefix}{}", hit.snippet),
         };
         meta_lines = meta_lines.push(text(snippet_text).size(12));
+    }
+
+    if let Some(ref summary) = hit.summary {
+        let clean = summary.trim();
+        if !clean.is_empty() {
+            meta_lines = meta_lines.push(text(format!("user.ultima.summary: {clean}")).size(11));
+        }
     }
 
     let mut xattr_badges = Vec::new();

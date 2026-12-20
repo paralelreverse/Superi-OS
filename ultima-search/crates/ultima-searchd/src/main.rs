@@ -8,6 +8,7 @@ use service::SearchService;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use ultima_search_core::db::SearchDb;
+use ultima_search_core::xattr_store::MetadataFallbackDb;
 use zbus::ConnectionBuilder;
 
 #[tokio::main]
@@ -22,7 +23,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&data_dir)?;
 
     let db = SearchDb::open(&data_dir.join("search.db"))?;
-    let svc = SearchService::new(Arc::new(Mutex::new(db)));
+    let fallback_db = MetadataFallbackDb::open(&data_dir.join("metadata_store.db"))?;
+    let svc = SearchService::new(Arc::new(Mutex::new(db)), Arc::new(Mutex::new(fallback_db)));
 
     let _conn = ConnectionBuilder::session()?
         .name("org.ultima.Search")?

@@ -378,6 +378,46 @@ pub fn has_transcript_xattr(track: &Path) -> bool {
     }
 }
 
+/// Parse `busctl --user -j call ... GetFileTranscript` output (`{"type":"s","data":["..."]}`).
+pub fn parse_searchd_transcript_busctl_json(raw: &str) -> Option<String> {
+    let val = serde_json::from_str::<serde_json::Value>(raw).ok()?;
+    let text = val
+        .get("data")?
+        .as_array()?
+        .first()?
+        .as_str()?
+        .trim();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text.to_string())
+    }
+}
+
+/// Fallback for transcripts > 2 KB that spilled out of `user.ultima.transcript` into
+/// `ultima-searchd` / `metadata_store.db`.
+pub fn read_transcript_from_searchd(track: &Path) -> Option<(String, String)> {
+    let out = std::process::Command::new("busctl")
+        .args([
+            "--user",
+            "-j",
+            "call",
+            "org.ultima.Search",
+            "/org/ultima/Search",
+            "org.ultima.Search",
+            "GetFileTranscript",
+            "s",
+        ])
+        .arg(track)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = parse_searchd_transcript_busctl_json(&String::from_utf8_lossy(&out.stdout))?;
+    Some(("org.ultima.Search".to_string(), text))
+}
+
 /// Load lyrics for a track from every source. `embedded` is the tag text read with the art.
 pub fn load_for_track(track: &Path, lrc_hint: Option<&Path>, embedded: Option<String>) -> Lyrics {
     let lrc_path = lrc_hint
@@ -388,7 +428,8 @@ pub fn load_for_track(track: &Path, lrc_hint: Option<&Path>, embedded: Option<St
         let bytes = std::fs::read(&p).ok()?;
         Some((p, String::from_utf8_lossy(&bytes).into_owned()))
     });
-    choose_lyrics(lrc_file, embedded, read_transcript_xattr(track))
+    let transcript = read_transcript_xattr(track).or_else(|| read_transcript_from_searchd(track));
+    choose_lyrics(lrc_file, embedded, transcript)
 }
 
 /// `mm:ss` (or `h:mm:ss`) for display.
@@ -554,6 +595,21 @@ mod tests {
         let lyrics = load_for_track(&track, None, None);
         assert_eq!(lyrics.source, LyricsSource::LrcFile(lrc));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn parses_large_searchd_busctl_transcript_response() {
+        let body = (0..60)
+            .map(|i| format!("[{:02}:00 - {:02}:30] Long spoken lyric segment number {i} for overflow testing", i / 2, i / 2))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(body.len() > 2048);
+        let payload = serde_json::json!({ "type": "s", "data": [body] }).to_string();
+        let parsed = parse_searchd_transcript_busctl_json(&payload).unwrap();
+        let lyrics = choose_lyrics(None, None, Some(("org.ultima.Search".into(), parsed)));
+        assert!(lyrics.is_transcript());
+        assert_eq!(lyrics.lines.len(), 60);
+        assert_eq!(lyrics.source_label(), "Processed via local ASR · org.ultima.Search");
     }
 
     #[test]
