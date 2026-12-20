@@ -175,7 +175,11 @@ pub async fn open_remote_desktop_session(
     let results = results?;
     let session_str: String = results
         .get("session_handle")
-        .and_then(|v| v.clone().try_into().ok())
+        .and_then(|v| match &**v {
+            Value::Str(s) => Some(s.as_str().to_string()),
+            Value::ObjectPath(p) => Some(p.as_str().to_string()),
+            _ => None,
+        })
         .ok_or_else(|| ComputerUseError::Portal("Portal CreateSession omitted session_handle".into()))?;
     let session_handle = OwnedObjectPath::try_from(session_str)
         .map_err(|e| ComputerUseError::Portal(e.to_string()))?;
@@ -213,25 +217,23 @@ pub async fn open_remote_desktop_session(
     let start_call_fut = rd.start(&session_handle, "", start_opts);
     let (start_res, start_results) = tokio::join!(start_call_fut, start_resp_fut);
     start_res.map_err(|e| ComputerUseError::Portal(e.to_string()))?;
-    let start_results = start_results?;
+    let mut start_results = start_results?;
 
-    let stream_node_id = start_results
-        .get("streams")
+    let (stream_node_id, (width, height)) = start_results
+        .remove("streams")
         .and_then(|v| {
-            let arr: Vec<(u32, HashMap<String, OwnedValue>)> = v.clone().try_into().ok()?;
-            arr.first().map(|(id, _)| *id)
+            let mut arr: Vec<(u32, HashMap<String, OwnedValue>)> = v.try_into().ok()?;
+            let (id, mut props) = arr.drain(..).next()?;
+            let size = props
+                .remove("size")
+                .and_then(|sv| {
+                    let (w, h): (i32, i32) = sv.try_into().ok()?;
+                    Some((w.max(1) as u32, h.max(1) as u32))
+                })
+                .unwrap_or((1920, 1080));
+            Some((id, size))
         })
-        .unwrap_or(0);
-
-    let (width, height) = start_results
-        .get("streams")
-        .and_then(|v| {
-            let arr: Vec<(u32, HashMap<String, OwnedValue>)> = v.clone().try_into().ok()?;
-            let props = &arr.first()?.1;
-            let (w, h): (i32, i32) = props.get("size")?.clone().try_into().ok()?;
-            Some((w.max(1) as u32, h.max(1) as u32))
-        })
-        .unwrap_or((1920, 1080));
+        .unwrap_or((0, (1920, 1080)));
 
     Ok(ActivePortalSession {
         connection: conn.clone(),
