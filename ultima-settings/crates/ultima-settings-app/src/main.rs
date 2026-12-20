@@ -26,6 +26,11 @@ const TIER_A_PATHS: &[&str] = &[
     "/org/ultima/SettingsExtension/QmkVia",
     "/org/ultima/SettingsExtension/BluetoothAudio",
     "/org/ultima/SettingsExtension/VrPeripherals",
+    "/org/ultima/SettingsExtension/CloudSync",
+    "/org/ultima/SettingsExtension/PhoneLink",
+    "/org/ultima/SettingsExtension/ParentalControls",
+    "/org/ultima/SettingsExtension/RemoteHelp",
+    "/org/ultima/SettingsExtension/AccessibilityVoice",
 ];
 
 fn settings_json_path() -> PathBuf {
@@ -251,7 +256,14 @@ impl UltimaSettingsApp {
                             .align_y(Alignment::Center)
                             .push(text("Tier 2 Multimodal Search (EmbeddingGemma 2 + rare doc summaries on AC power)").width(Length::Fill))
                             .push(toggler(self.tier2_multimodal_search).on_toggle(Message::ToggleTier2Search)),
-                    );
+                    )
+                    .push(
+                        Row::new()
+                            .spacing(8)
+                            .push(button::standard("Probe AI Hardware Backend").on_press(Message::RunSystemAction("ai_probe")))
+                            .push(button::standard("Toggle Master AI Switch").on_press(Message::RunSystemAction("ai_master_toggle"))),
+                    )
+                    .push(text(&self.status_output).size(12));
             }
             SettingsCategory::PowerBattery => {
                 page = page
@@ -327,8 +339,20 @@ impl UltimaSettingsApp {
                             },
                         ));
                     }
-                    DeclarativeWidget::Dropdown { label, selected, .. } => {
-                        page = page.push(text(format!("{label}: {selected}")).size(13));
+                    DeclarativeWidget::Dropdown { id, label, options, selected } => {
+                        let mut opts_row = Row::new().spacing(6).align_y(Alignment::Center);
+                        for opt in options {
+                            let msg = Message::ExtensionAction {
+                                path: dbus_path.clone(),
+                                action_id: format!("__set_widget__:{id}:{opt}"),
+                            };
+                            if opt == selected {
+                                opts_row = opts_row.push(button::suggested(opt).on_press(msg));
+                            } else {
+                                opts_row = opts_row.push(button::standard(opt).on_press(msg));
+                            }
+                        }
+                        page = page.push(text(label).size(12)).push(opts_row);
                     }
                     DeclarativeWidget::ActionButton { id, label } => {
                         page = page.push(button::suggested(label).on_press(Message::ExtensionAction {
@@ -490,6 +514,24 @@ impl cosmic::Application for UltimaSettingsApp {
                         "secpak_audit" => run_status_cmd("busctl", &["--user", "call", "org.ultima.Secpak", "/org/ultima/Secpak", "org.ultima.Secpak", "AuditAllInstalled"]),
                         "freezer_thaw" => run_status_cmd("busctl", &["--user", "call", "org.ultima.Freezer", "/org/ultima/Freezer", "org.ultima.Freezer", "ThawAll"]),
                         "via" => run_status_cmd("busctl", &["call", "org.ultima.HidHelper", "/org/ultima/HidHelper", "org.ultima.HidHelper", "ListViaHidrawDevices"]),
+                        "ai_probe" => run_status_cmd("ultima-ai-dispatch", &["--probe"]),
+                        "ai_master_toggle" => {
+                            let path = settings_json_path();
+                            let mut val = fs::read_to_string(&path)
+                                .ok()
+                                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                                .unwrap_or_else(|| serde_json::json!({}));
+                            let cur = val.get("ai_master_enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                            let next = !cur;
+                            if let Some(obj) = val.as_object_mut() {
+                                obj.insert("ai_master_enabled".into(), serde_json::json!(next));
+                            }
+                            if let Some(parent) = path.parent() {
+                                let _ = fs::create_dir_all(parent);
+                            }
+                            let _ = fs::write(path, serde_json::to_string_pretty(&val).unwrap_or_default());
+                            format!("Master AI switch is now {}", if next { "ON" } else { "OFF" })
+                        }
                         _ => String::new(),
                     }
                 },
@@ -499,59 +541,102 @@ impl cosmic::Application for UltimaSettingsApp {
                 self.status_output = out;
                 Task::none()
             }
-            Message::ExtensionToggle { path, widget_id, val } => Task::perform(
-                async move {
-                    if let Ok(conn) = zbus::Connection::session().await {
-                        if let Ok(proxy) = SettingsExtensionProxy::builder(&conn)
-                            .destination("org.ultima.SettingsExtension.TierA")
-                            .and_then(|b| b.path(path.clone()))
-                            .unwrap()
-                            .build()
-                            .await
-                        {
-                            let _ = proxy.set_widget_value(&widget_id, &val.to_string()).await;
-                        }
-                    }
-                    format!("Updated {widget_id} = {val}")
-                },
-                |out| cosmic::Action::App(Message::StatusOutput(out)),
-            ),
-            Message::ExtensionSlider { path, widget_id, val } => Task::perform(
-                async move {
-                    if let Ok(conn) = zbus::Connection::session().await {
-                        if let Ok(proxy) = SettingsExtensionProxy::builder(&conn)
-                            .destination("org.ultima.SettingsExtension.TierA")
-                            .and_then(|b| b.path(path.clone()))
-                            .unwrap()
-                            .build()
-                            .await
-                        {
-                            let _ = proxy.set_widget_value(&widget_id, &val.to_string()).await;
-                        }
-                    }
-                    format!("Updated {widget_id} = {val:.1}")
-                },
-                |out| cosmic::Action::App(Message::StatusOutput(out)),
-            ),
-            Message::ExtensionAction { path, action_id } => Task::perform(
-                async move {
-                    if let Ok(conn) = zbus::Connection::session().await {
-                        if let Ok(proxy) = SettingsExtensionProxy::builder(&conn)
-                            .destination("org.ultima.SettingsExtension.TierA")
-                            .and_then(|b| b.path(path.clone()))
-                            .unwrap()
-                            .build()
-                            .await
-                        {
-                            if let Ok(res) = proxy.trigger_action(&action_id).await {
-                                return res;
+            Message::ExtensionToggle { path, widget_id, val } => {
+                if let Some((_, ext)) = self.extensions.iter_mut().find(|(p, _)| *p == path) {
+                    for sec in &mut ext.sections {
+                        for w in &mut sec.widgets {
+                            if let DeclarativeWidget::Toggle { id, value, .. } = w {
+                                if *id == widget_id {
+                                    *value = val;
+                                }
                             }
                         }
                     }
-                    format!("Triggered {action_id}")
-                },
-                |out| cosmic::Action::App(Message::StatusOutput(out)),
-            ),
+                }
+                Task::perform(
+                    async move {
+                        if let Ok(conn) = zbus::Connection::session().await {
+                            if let Ok(proxy) = SettingsExtensionProxy::builder(&conn)
+                                .destination("org.ultima.SettingsExtension.TierA")
+                                .and_then(|b| b.path(path.clone()))
+                                .unwrap()
+                                .build()
+                                .await
+                            {
+                                let _ = proxy.set_widget_value(&widget_id, &val.to_string()).await;
+                            }
+                        }
+                        format!("Updated {widget_id} = {val}")
+                    },
+                    |out| cosmic::Action::App(Message::StatusOutput(out)),
+                )
+            }
+            Message::ExtensionSlider { path, widget_id, val } => {
+                if let Some((_, ext)) = self.extensions.iter_mut().find(|(p, _)| *p == path) {
+                    for sec in &mut ext.sections {
+                        for w in &mut sec.widgets {
+                            if let DeclarativeWidget::Slider { id, value, .. } = w {
+                                if *id == widget_id {
+                                    *value = val;
+                                }
+                            }
+                        }
+                    }
+                }
+                Task::perform(
+                    async move {
+                        if let Ok(conn) = zbus::Connection::session().await {
+                            if let Ok(proxy) = SettingsExtensionProxy::builder(&conn)
+                                .destination("org.ultima.SettingsExtension.TierA")
+                                .and_then(|b| b.path(path.clone()))
+                                .unwrap()
+                                .build()
+                                .await
+                            {
+                                let _ = proxy.set_widget_value(&widget_id, &val.to_string()).await;
+                            }
+                        }
+                        format!("Updated {widget_id} = {val:.1}")
+                    },
+                    |out| cosmic::Action::App(Message::StatusOutput(out)),
+                )
+            }
+            Message::ExtensionAction { path, action_id } => {
+                if let Some(rest) = action_id.strip_prefix("__set_widget__:") {
+                    if let Some((wid, chosen)) = rest.split_once(':') {
+                        if let Some((_, ext)) = self.extensions.iter_mut().find(|(p, _)| *p == path) {
+                            for sec in &mut ext.sections {
+                                for w in &mut sec.widgets {
+                                    if let DeclarativeWidget::Dropdown { id, selected, .. } = w {
+                                        if *id == wid {
+                                            *selected = chosen.to_string();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Task::perform(
+                    async move {
+                        if let Ok(conn) = zbus::Connection::session().await {
+                            if let Ok(proxy) = SettingsExtensionProxy::builder(&conn)
+                                .destination("org.ultima.SettingsExtension.TierA")
+                                .and_then(|b| b.path(path.clone()))
+                                .unwrap()
+                                .build()
+                                .await
+                            {
+                                if let Ok(res) = proxy.trigger_action(&action_id).await {
+                                    return res;
+                                }
+                            }
+                        }
+                        format!("Triggered {action_id}")
+                    },
+                    |out| cosmic::Action::App(Message::StatusOutput(out)),
+                )
+            }
             Message::Apps(msg) => self.apps_page.update(msg),
         }
     }

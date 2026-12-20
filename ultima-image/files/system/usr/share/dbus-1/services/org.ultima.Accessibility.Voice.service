@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.ultima.Accessibility.Voice
+Exec=/usr/bin/ultima-voice-daemon
+SystemdService=ultima-voice-daemon.service

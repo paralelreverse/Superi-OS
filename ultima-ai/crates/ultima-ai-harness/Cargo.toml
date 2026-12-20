@@ -8,6 +8,10 @@ license.workspace = true
 name = "ultima-ai-rankerd"
 path = "src/bin/ultima-ai-rankerd.rs"
 
+[[bin]]
+name = "ultima-voice-daemon"
+path = "src/bin/ultima-voice-daemon.rs"
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true

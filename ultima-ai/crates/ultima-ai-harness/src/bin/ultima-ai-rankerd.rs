@@ -13,7 +13,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let _conn = ConnectionBuilder::session()?
         .name("org.ultima.AI.RankNotification")?
-        .serve_at("/org/ultima/AI/RankNotification", NotificationRankerService)?
+        .serve_at("/org/ultima/AI/RankNotification", NotificationRankerService::default())?
         .build()
         .await?;
 
