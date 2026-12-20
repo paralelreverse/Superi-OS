@@ -162,10 +162,14 @@ RUN dnf5 install -y \
     if [ -x /usr/bin/cosmic-notifications ] && [ ! -e /usr/libexec/ultima/cosmic-notifications.upstream ]; then \
         mv /usr/bin/cosmic-notifications /usr/libexec/ultima/cosmic-notifications.upstream; fi && \
     install -m0755 /usr/libexec/ultima/cosmic-notifications-launcher /usr/bin/cosmic-notifications && \
-    for entry in com.system76.CosmicStore com.system76.CosmicPlayer; do \
+    for entry in com.system76.CosmicStore com.system76.CosmicPlayer com.system76.CosmicFiles; do \
         f="/usr/share/applications/${entry}.desktop"; \
         if [ -f "$f" ] && ! grep -q '^NoDisplay=true' "$f"; then sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; fi; \
     done && \
+    { echo '[Default Applications]'; \
+      for app in org.ultima.Files org.ultima.Player org.ultima.Music; do \
+          sed -n 's/^MimeType=//p' "/usr/share/applications/${app}.desktop" | tr ';' '\n' | sed '/^$/d' | sed "s|\$|=${app}.desktop|" || exit 1; \
+      done; } > /etc/xdg/mimeapps.list && \
     dnf5 clean all && \
     rm -rf /var/cache/libdnf5 /var/cache/dnf /var/log/dnf* /tmp/* && \
     glib-compile-schemas /usr/share/glib-2.0/schemas && \

@@ -1,8 +1,8 @@
 [
-    "com.system76.CosmicFiles",
+    "org.ultima.Files",
     "firefox",
     "com.system76.CosmicTerm",
-    "com.system76.CosmicStore",
-    "com.system76.CosmicPlayer",
+    "org.ultima.Store",
+    "org.ultima.Player",
     "com.valvesoftware.Steam",
 ]
