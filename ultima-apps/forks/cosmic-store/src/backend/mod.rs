@@ -97,6 +97,11 @@ pub trait Backend: fmt::Debug + Send + Sync {
         op: &Operation,
         f: Box<dyn FnMut(f32) + 'static>,
     ) -> Result<(), Box<dyn Error>>;
+    /// Ultima: `(app ID, Flatpak metadata)` for the apps this backend knows, used for the
+    /// sandbox pills. Backends without Flatpak metadata return nothing.
+    fn ultima_sandbox_metadata(&self) -> Result<Vec<(String, String)>, Box<dyn Error>> {
+        Ok(Vec::new())
+    }
 }
 
 // BTreeMap for stable sort order

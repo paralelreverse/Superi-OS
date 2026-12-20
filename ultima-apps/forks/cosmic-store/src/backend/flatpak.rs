@@ -284,6 +284,52 @@ impl Backend for Flatpak {
         &self.appstream_caches
     }
 
+    fn ultima_sandbox_metadata(&self) -> Result<Vec<(String, String)>, Box<dyn Error>> {
+        let inst = self.installation()?;
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
+        // Installed apps first: their metadata is local and is what actually runs.
+        for r in inst.list_installed_refs(Cancellable::NONE)? {
+            if r.kind() != libflatpak::RefKind::App {
+                continue;
+            }
+            let (Some(name), Ok(bytes)) = (r.name(), r.load_metadata(Cancellable::NONE)) else {
+                continue;
+            };
+            if seen.insert(name.to_string()) {
+                out.push((name.to_string(), String::from_utf8_lossy(&bytes).into_owned()));
+            }
+        }
+        // Remote apps: metadata comes with the remote's summary.
+        for remote in inst.list_remotes(Cancellable::NONE)? {
+            let Some(remote_name) = remote.name() else {
+                continue;
+            };
+            if remote.is_disabled() {
+                continue;
+            }
+            let refs = match inst.list_remote_refs_sync(&remote_name, Cancellable::NONE) {
+                Ok(refs) => refs,
+                Err(err) => {
+                    log::warn!("failed to list refs of remote {remote_name}: {err}");
+                    continue;
+                }
+            };
+            for r in refs {
+                if r.kind() != libflatpak::RefKind::App {
+                    continue;
+                }
+                let (Some(name), Some(bytes)) = (r.name(), r.metadata()) else {
+                    continue;
+                };
+                if seen.insert(name.to_string()) {
+                    out.push((name.to_string(), String::from_utf8_lossy(&bytes).into_owned()));
+                }
+            }
+        }
+        Ok(out)
+    }
+
     fn installed(&self) -> Result<Vec<Package>, Box<dyn Error>> {
         let inst = self.installation()?;
         let packages = self.refs_to_packages(inst.list_installed_refs(Cancellable::NONE)?);

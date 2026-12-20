@@ -167,6 +167,8 @@ pub struct AppInfo {
     pub urls: Vec<AppUrl>,
     pub monthly_downloads: u64,
     pub priority: i64,
+    /// Ultima: `Some(verified website or account)` when Flathub verified the developer.
+    pub ultima_verified: Option<String>,
 }
 
 impl AppInfo {

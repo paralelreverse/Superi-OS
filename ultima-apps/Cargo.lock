@@ -1216,10 +1216,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultima-security-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ultima-store-catalog"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
+ "ultima-app-automation",
+ "ultima-security-core",
 ]
 
 [[package]]
