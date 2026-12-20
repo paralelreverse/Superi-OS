@@ -42,7 +42,7 @@ echo "=== [PROOF GATE 1/3] Compiling & testing all 6 Rust workspaces + building 
   "${REPO_ROOT}"
 
 echo "=== [PROOF GATE 2/3] Verifying binaries, desktop assets, wallpaper & .ron configs inside image ==="
-"${PODMAN[@]}" run --rm "${IMAGE_TAG}" bash -euo pipefail -c '
+"${PODMAN[@]}" run --rm -e "IMAGE_TAG=${IMAGE_TAG}" "${IMAGE_TAG}" bash -euo pipefail -c '
   for bin in \
     ultima-applet-start \
     ultima-applet-control-dashboard \
