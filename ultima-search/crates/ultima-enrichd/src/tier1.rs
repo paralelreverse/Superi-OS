@@ -437,26 +437,15 @@ fn run_audio_asr(path: &Path, models: &Tier1ModelPaths) -> Vec<ChunkRecord> {
     let mut result = Vec::new();
 
     if models.parakeet_tdt_v3_dir.exists() {
-        if let Ok(out) = Command::new("ultima-parakeet-asr")
-            .args(["--model-dir", &models.parakeet_tdt_v3_dir.to_string_lossy()])
-            .arg(input)
-            .output()
-        {
+        let mut cmd = Command::new("sherpa-onnx-offline");
+        cmd.arg(format!("--tokens={}/tokens.txt", models.parakeet_tdt_v3_dir.display()));
+        if models.silero_vad_onnx.exists() {
+            cmd.arg(format!("--silero-vad-model={}", models.silero_vad_onnx.display()));
+        }
+        cmd.arg(input);
+        if let Ok(out) = cmd.output() {
             if out.status.success() {
                 result = parse_timestamped_transcript(&String::from_utf8_lossy(&out.stdout));
-            }
-        }
-        if result.is_empty() {
-            let mut cmd = Command::new("sherpa-onnx-offline");
-            cmd.arg(format!("--tokens={}/tokens.txt", models.parakeet_tdt_v3_dir.display()));
-            if models.silero_vad_onnx.exists() {
-                cmd.arg(format!("--silero-vad-model={}", models.silero_vad_onnx.display()));
-            }
-            cmd.arg(input);
-            if let Ok(out) = cmd.output() {
-                if out.status.success() {
-                    result = parse_timestamped_transcript(&String::from_utf8_lossy(&out.stdout));
-                }
             }
         }
     }

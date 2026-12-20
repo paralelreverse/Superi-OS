@@ -261,10 +261,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         if let Some(ref thumb) = res.thumbnail_path {
                             let _ = search_db.update_thumbnail(&path_str, thumb);
                         }
+                        let formatted_transcript = {
+                            let lines: Vec<String> = res
+                                .chunks
+                                .iter()
+                                .filter(|c| c.chunk_type == ultima_search_core::db::ChunkType::AudioTranscript)
+                                .map(|c| {
+                                    let s = c.start_sec.unwrap_or(0).max(0);
+                                    let e = c.end_sec.unwrap_or(s).max(s);
+                                    format!(
+                                        "[{:02}:{:02} - {:02}:{:02}] {}",
+                                        s / 60,
+                                        s % 60,
+                                        e / 60,
+                                        e % 60,
+                                        c.text.trim()
+                                    )
+                                })
+                                .collect();
+                            if lines.is_empty() {
+                                None
+                            } else {
+                                Some(lines.join("\n"))
+                            }
+                        };
                         let patch = UltimaXattrs {
                             people: res.people,
                             objects: res.objects,
                             ocr: res.ocr_snippet,
+                            transcript: formatted_transcript,
                             ..Default::default()
                         };
                         let _ = fallback_db.merge_and_save_for_file(&job.path, &patch);

@@ -191,6 +191,10 @@ impl SearchService {
         "{}".into()
     }
 
+    fn get_file_transcript(&self, path: &str) -> String {
+        read_transcript_for_path(&self.db, &self.fallback_db, path)
+    }
+
     fn remove_file(&self, path: &str) -> bool {
         let mut guard = self.db.lock().expect("search db lock");
         guard.delete_file_by_path(path).unwrap_or(false)
@@ -212,5 +216,106 @@ impl SearchService {
             vec_enabled: guard.vec_enabled(),
         };
         serde_json::to_string(&stats).unwrap_or_else(|_| "{}".into())
+    }
+}
+
+/// Read a full timestamped transcript from `search.db` (`audio_transcript` chunks, no 2 KB cap),
+/// falling back to `metadata_store.db` overflow when needed.
+pub fn read_transcript_for_path(
+    db: &Arc<Mutex<SearchDb>>,
+    fallback_db: &Arc<Mutex<MetadataFallbackDb>>,
+    path: &str,
+) -> String {
+    let lines: Vec<String> = {
+        let guard = db.lock().expect("search db lock");
+        let mut stmt = match guard.connection().prepare(
+            "SELECT c.start_sec, c.end_sec, c.text
+             FROM chunks c
+             INNER JOIN files f ON f.id = c.file_id
+             WHERE f.path = ?1 AND c.chunk_type = 'audio_transcript'
+             ORDER BY COALESCE(c.start_sec, 0), c.chunk_index",
+        ) {
+            Ok(s) => s,
+            Err(_) => return String::new(),
+        };
+        stmt.query_map([path], |row| {
+            let start_sec: i64 = row.get::<_, Option<i64>>(0)?.unwrap_or(0).max(0);
+            let end_sec: i64 = row.get::<_, Option<i64>>(1)?.unwrap_or(start_sec).max(start_sec);
+            let text: String = row.get(2)?;
+            Ok(format!(
+                "[{:02}:{:02} - {:02}:{:02}] {}",
+                start_sec / 60,
+                start_sec % 60,
+                end_sec / 60,
+                end_sec % 60,
+                text.trim()
+            ))
+        })
+        .ok()
+        .map(|rows| rows.filter_map(Result::ok).collect())
+        .unwrap_or_default()
+    };
+
+    if !lines.is_empty() {
+        return lines.join("\n");
+    }
+
+    let fb = fallback_db.lock().expect("fallback db lock");
+    fb.load_for_file(Path::new(path))
+        .and_then(|a| a.transcript)
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ultima_search_core::db::{ChunkRecord, ChunkType, FileRecord};
+
+    #[test]
+    fn returns_full_transcript_larger_than_2kb_from_search_db() {
+        let db = Arc::new(Mutex::new(SearchDb::open_in_memory().unwrap()));
+        let fb = Arc::new(Mutex::new(MetadataFallbackDb::open_in_memory().unwrap()));
+        let long_text = "word ".repeat(600);
+        assert!(long_text.len() > 2048);
+
+        {
+            let mut guard = db.lock().unwrap();
+            let rec = FileRecord {
+                path: "/music/podcast.flac".into(),
+                filename: "podcast.flac".into(),
+                device_id: 1,
+                inode: 42,
+                blake3_hash: "abc".into(),
+                mime_type: "audio/flac".into(),
+                file_type: "audio".into(),
+                size_bytes: 4096,
+                created_at: 1,
+                modified_at: 1,
+                season: None,
+                location_city: None,
+                location_country: None,
+                summary: None,
+                tags_csv: String::new(),
+                objects_csv: String::new(),
+                people_csv: String::new(),
+                thumbnail_path: None,
+            };
+            guard
+                .upsert_file_atomic(
+                    &rec,
+                    &[ChunkRecord {
+                        chunk_type: ChunkType::AudioTranscript,
+                        chunk_index: 0,
+                        text: long_text.clone(),
+                        start_sec: Some(14),
+                        end_sec: Some(95),
+                    }],
+                )
+                .unwrap();
+        }
+
+        let got = read_transcript_for_path(&db, &fb, "/music/podcast.flac");
+        assert!(got.starts_with("[00:14 - 01:35] "));
+        assert!(got.len() > 2048);
     }
 }

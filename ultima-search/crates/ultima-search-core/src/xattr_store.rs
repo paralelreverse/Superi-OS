@@ -21,6 +21,7 @@ pub const XATTR_OCR: &str = "user.ultima.ocr";
 pub const XATTR_LOCATION: &str = "user.ultima.location";
 pub const XATTR_SEASON: &str = "user.ultima.season";
 pub const XATTR_HASH: &str = "user.ultima.hash";
+pub const XATTR_TRANSCRIPT: &str = "user.ultima.transcript";
 
 #[derive(Debug, Error)]
 pub enum MetadataStoreError {
@@ -42,6 +43,8 @@ pub struct UltimaXattrs {
     pub location: Option<String>,
     pub season: Option<String>,
     pub hash: Option<String>,
+    #[serde(default)]
+    pub transcript: Option<String>,
 }
 
 fn merge_string_list_dedup(target: &mut Vec<String>, incoming: &[String]) {
@@ -89,6 +92,11 @@ impl UltimaXattrs {
                 self.hash = Some(s.clone());
             }
         }
+        if let Some(ref s) = patch.transcript {
+            if !s.trim().is_empty() {
+                self.transcript = Some(s.clone());
+            }
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -100,6 +108,7 @@ impl UltimaXattrs {
             && self.location.as_deref().map_or(true, |s| s.trim().is_empty())
             && self.season.as_deref().map_or(true, |s| s.trim().is_empty())
             && self.hash.as_deref().map_or(true, |s| s.trim().is_empty())
+            && self.transcript.as_deref().map_or(true, |s| s.trim().is_empty())
     }
 }
 
@@ -131,6 +140,7 @@ pub fn read_native_xattrs(path: &Path) -> Option<UltimaXattrs> {
         location: get(XATTR_LOCATION),
         season: get(XATTR_SEASON),
         hash: get(XATTR_HASH),
+        transcript: get(XATTR_TRANSCRIPT),
     };
     if attrs.is_empty() {
         None
@@ -242,7 +252,8 @@ impl MetadataFallbackDb {
         let xattr_written = try_write_native_xattrs(path, attrs);
         let needs_overflow = !xattr_written
             || attrs.ocr.as_ref().map_or(false, |s| s.len() > XATTR_INLINE_LIMIT_BYTES)
-            || attrs.summary.as_ref().map_or(false, |s| s.len() > XATTR_INLINE_LIMIT_BYTES);
+            || attrs.summary.as_ref().map_or(false, |s| s.len() > XATTR_INLINE_LIMIT_BYTES)
+            || attrs.transcript.as_ref().map_or(false, |s| s.len() > XATTR_INLINE_LIMIT_BYTES);
 
         if needs_overflow {
             let json = serde_json::to_string(attrs)?;
@@ -379,6 +390,11 @@ fn try_write_native_xattrs(path: &Path, attrs: &UltimaXattrs) -> bool {
     if let Some(hash) = &attrs.hash {
         pairs.push((XATTR_HASH, hash.clone()));
     }
+    if let Some(transcript) = &attrs.transcript {
+        if transcript.len() <= XATTR_INLINE_LIMIT_BYTES {
+            pairs.push((XATTR_TRANSCRIPT, transcript.clone()));
+        }
+    }
 
     for (key, val) in pairs {
         if xattr::set(path, key, val.as_bytes()).is_err() {
@@ -396,6 +412,32 @@ fn try_write_native_xattrs(_path: &Path, _attrs: &UltimaXattrs) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_transcript_spills_to_overflow_db_and_roundtrips() {
+        let dir = std::env::temp_dir().join(format!(
+            "ultima_xattr_transcript_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("long_track.flac");
+        std::fs::write(&file, b"fake-audio-data").unwrap();
+
+        let big_transcript = "[00:00 - 00:05] ".to_string() + &"lyrics line ".repeat(350);
+        assert!(big_transcript.len() > XATTR_INLINE_LIMIT_BYTES);
+
+        let db = MetadataFallbackDb::open_in_memory().expect("in-memory db");
+        let attrs = UltimaXattrs {
+            transcript: Some(big_transcript.clone()),
+            ..Default::default()
+        };
+        db.save_for_file(&file, &attrs).unwrap();
+        let loaded = db.load_for_file(&file).expect("loaded overflow metadata");
+        assert_eq!(loaded.transcript.as_deref(), Some(big_transcript.as_str()));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn fallback_db_relinks_by_blake3_fingerprint_after_move() {
