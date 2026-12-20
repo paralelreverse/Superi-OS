@@ -9,6 +9,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 
 pub const MIN_NVIDIA_VRAM_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
@@ -144,6 +145,28 @@ pub fn parse_cpuinfo(content: &str) -> CpuInfo {
     }
 }
 
+/// Parse `nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits` output (MiB)
+/// into bytes, taking the largest GPU when multiple devices are reported.
+pub fn parse_nvidia_smi_mib(output: &str) -> Option<u64> {
+    output
+        .lines()
+        .filter_map(|line| line.trim().parse::<u64>().ok())
+        .max()
+        .map(|mib| mib.saturating_mul(1024 * 1024))
+}
+
+/// Fallback VRAM probe for NVIDIA GPUs whose sysfs `mem_info_vram_total` is absent or 0.
+pub fn probe_nvidia_vram_bytes() -> Option<u64> {
+    let out = Command::new("nvidia-smi")
+        .args(["--query-gpu=memory.total", "--format=csv,noheader,nounits"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    parse_nvidia_smi_mib(&String::from_utf8_lossy(&out.stdout))
+}
+
 /// Probe `/sys/class/drm` and `/proc/cpuinfo` on Linux.
 pub fn probe_host_hardware() -> (Vec<GpuDeviceInfo>, CpuInfo) {
     let cpu = fs::read_to_string("/proc/cpuinfo")
@@ -173,10 +196,15 @@ pub fn probe_host_hardware() -> (Vec<GpuDeviceInfo>, CpuInfo) {
                 .unwrap_or("")
                 .trim()
                 .to_string();
-            let vram_bytes = fs::read_to_string(dev.join("mem_info_vram_total"))
+            let mut vram_bytes = fs::read_to_string(dev.join("mem_info_vram_total"))
                 .ok()
                 .and_then(|s| s.trim().parse::<u64>().ok())
                 .unwrap_or(0);
+            if driver == "nvidia" && vram_bytes == 0 {
+                if let Some(smi_bytes) = probe_nvidia_vram_bytes() {
+                    vram_bytes = smi_bytes;
+                }
+            }
             if !driver.is_empty() {
                 gpus.push(GpuDeviceInfo {
                     vendor_hex,
@@ -228,5 +256,15 @@ mod tests {
         let b = select_backend(&gpus, &cpu);
         assert_eq!(b, InferenceBackend::CpuOnly { ngl: 0, threads: 4, simd: CpuSimd::Avx2 });
         assert_eq!(b.llama_server_args(), vec!["-ngl", "0", "-t", "4"]);
+    }
+
+    #[test]
+    fn parses_nvidia_smi_vram_mib_fallback() {
+        assert_eq!(parse_nvidia_smi_mib("8192\n"), Some(8 * 1024 * 1024 * 1024));
+        assert_eq!(
+            parse_nvidia_smi_mib("4096\n12288\n"),
+            Some(12 * 1024 * 1024 * 1024)
+        );
+        assert_eq!(parse_nvidia_smi_mib("not available\n"), None);
     }
 }
