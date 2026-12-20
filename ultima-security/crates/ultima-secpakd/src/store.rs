@@ -7,7 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use ultima_security_core::policy::AppPermissionPolicy;
 use ultima_security_core::windows_sandbox::{
-    build_bottle_scoped_launch_args, generate_bottle_isolation_spec,
+    build_bottle_scoped_launch_args, generate_bottle_isolation_spec, render_winapp_desktop_entry,
+    sanitize_winapp_slug,
 };
 
 pub fn default_policy_store_path() -> PathBuf {
@@ -51,12 +52,21 @@ impl PolicyStore {
         self.save()
     }
 
+    pub fn remove(&mut self, app_id: &str) -> std::io::Result<Option<AppPermissionPolicy>> {
+        let removed = self.policies.remove(app_id);
+        if removed.is_some() {
+            self.save()?;
+        }
+        Ok(removed)
+    }
+
     pub fn all(&self) -> Vec<&AppPermissionPolicy> {
         self.policies.values().collect()
     }
 }
 
-/// Write a hardened Ultima isolation config + scoped launcher script for a Bottles Windows app.
+/// Write a hardened Ultima isolation config + scoped `ultima-winbox` launcher script and Start
+/// Menu `.desktop` entry for a Bottles Windows app.
 pub fn write_bottle_hardening(
     bottles_meta_dir: &Path,
     bottle_name: &str,
@@ -79,11 +89,21 @@ pub fn write_bottle_hardening(
             .join(" ")
     );
     fs::write(&launcher_path, script)?;
+
+    let slug = sanitize_winapp_slug(bottle_name);
+    let display = policy
+        .display_name
+        .as_deref()
+        .unwrap_or(bottle_name);
+    let desktop_path = bottles_meta_dir.join(format!("ultima-winapp-{slug}.desktop"));
+    let desktop = render_winapp_desktop_entry(&slug, display, "application-x-ms-dos-executable");
+    let _ = fs::write(&desktop_path, desktop);
+
     Ok(launcher_path)
 }
 
 /// Write the hardened `~/Games`-only `ultima-umu-run` wrapper preventing anti-cheat/DRM
-/// from snooping `~/Documents`, `~/.ssh`, or browser profiles.
+/// from snooping `~/Documents`, `~/.ssh`, or browser profiles (W8: delegates to `ultima-winbox umu`).
 pub fn write_umu_games_wrapper(bin_dir: &Path) -> std::io::Result<PathBuf> {
     fs::create_dir_all(bin_dir)?;
     let target = bin_dir.join("ultima-umu-run");
@@ -91,7 +111,13 @@ pub fn write_umu_games_wrapper(bin_dir: &Path) -> std::io::Result<PathBuf> {
 # Ultima OS Anti-DRM Snooping Sandbox for Proton / umu-launcher (~/Games ONLY)\n\
 set -euo pipefail\n\
 mkdir -p \"${HOME}/Games\"\n\
-exec flatpak run --nofilesystem=home --filesystem=\"${HOME}/Games\" org.ultima.UmuRunner umu-run \"$@\"\n";
+GAME_ID=\"${GAMEID:-umu-game}\"\n\
+EXE=\"${1:-}\"\n\
+if [[ -z \"${EXE}\" ]]; then\n\
+  echo \"Usage: ultima-umu-run <game.exe>\" >&2\n\
+  exit 1\n\
+fi\n\
+exec ultima-winbox umu --game-id \"${GAME_ID}\" --games-dir \"${HOME}/Games\" --exe \"${EXE}\"\n";
     fs::write(&target, script)?;
     Ok(target)
 }
@@ -116,11 +142,18 @@ mod tests {
         let text = fs::read_to_string(launcher).unwrap();
         assert!(text.contains("systemd-run"));
         assert!(text.contains("--scope"));
+        assert!(text.contains("ultima-winbox"));
+        let desktop = fs::read_to_string(dir.join("bottles/ultima-winapp-cad.desktop")).unwrap();
+        assert!(desktop.contains("X-Ultima-Runtime=Windows"));
 
         let umu = write_umu_games_wrapper(&dir.join("bin")).unwrap();
         let umu_text = fs::read_to_string(umu).unwrap();
-        assert!(umu_text.contains("--nofilesystem=home"));
-        assert!(umu_text.contains("--filesystem=\"${HOME}/Games\""));
+        assert!(umu_text.contains("ultima-winbox umu"));
+        assert!(umu_text.contains("--games-dir \"${HOME}/Games\""));
+        assert!(!umu_text.contains("org.ultima.UmuRunner"));
+
+        assert!(store.remove("bottle:freecad-win").unwrap().is_some());
+        assert_eq!(PolicyStore::load_or_empty(dir.join("policies.json")).all().len(), 0);
         let _ = fs::remove_dir_all(&dir);
     }
 }

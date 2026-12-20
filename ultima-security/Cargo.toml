@@ -5,6 +5,8 @@ members = [
     "crates/ultima-secpakd",
     "crates/ultima-perm-guard",
     "crates/ultima-freezer",
+    "crates/ultima-winbox",
+    "crates/ultima-winhandler",
 ]
 
 [workspace.package]

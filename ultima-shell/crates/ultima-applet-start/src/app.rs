@@ -9,7 +9,10 @@ use cosmic::app::{Core, Task};
 use cosmic::iced::window::Id;
 use cosmic::iced::{Alignment, Length, Limits};
 use cosmic::surface::action::{app_popup, destroy_popup};
-use cosmic::widget::{button, container, divider, icon, scrollable, text, text_input, Column, Row};
+use cosmic::widget::{
+    button, container, divider, icon, mouse_area, scrollable, text, text_input, toggler, Column,
+    Row,
+};
 use cosmic::Element;
 use std::path::Path;
 use std::process::Command;
@@ -29,9 +32,12 @@ pub const APP_ID: &str = "org.ultima.Shell.StartMenu";
 
 #[derive(Debug, Clone)]
 pub struct AppTile {
+    pub app_id: String,
     pub label: String,
     pub icon_name: String,
     pub exec_cmd: String,
+    pub is_windows: bool,
+    pub is_system: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -46,6 +52,15 @@ pub enum Message {
     SelectTab(String),
     AddCustomCategory,
     LaunchApp(String),
+    OpenAppContext(AppTile),
+    CloseAppContext,
+    TogglePinApp(String),
+    OpenAppSettings(String),
+    RequestUninstall,
+    CancelUninstall,
+    ToggleKeepData(bool),
+    ConfirmUninstall,
+    UninstallFinished { ok: bool, message: String },
     TogglePowerMenu,
     ExecutePower(FooterPowerAction),
 }
@@ -61,6 +76,11 @@ pub struct StartMenuApplet {
     search_response: SearchResponse,
     steam_games: Vec<SteamGame>,
     power_menu_open: bool,
+    pinned_apps: Vec<String>,
+    context_target: Option<AppTile>,
+    confirm_uninstall: bool,
+    keep_data_on_uninstall: bool,
+    uninstall_status: Option<String>,
 }
 
 impl StartMenuApplet {
@@ -70,12 +90,14 @@ impl StartMenuApplet {
         if !user.start_menu_categories.is_empty() {
             self.config.categories = user.start_menu_categories;
         }
+        self.pinned_apps = user.pinned_apps;
     }
 
     fn persist_user_settings(&self) {
         let mut user = UltimaUserSettings::load();
         user.clear_wall_start_menu = self.config.mode == StartMenuMode::ClearWall;
         user.start_menu_categories = self.config.categories.clone();
+        user.pinned_apps = self.pinned_apps.clone();
         let _ = user.save();
     }
 
@@ -84,20 +106,29 @@ impl StartMenuApplet {
             .desktop_apps
             .iter()
             .filter(|a| matches_ultima_tab(a, &self.active_tab_id))
-            .take(30)
             .map(|a| AppTile {
+                app_id: a.policy_app_id().to_string(),
                 label: a.name.clone(),
                 icon_name: a.icon_name.clone(),
                 exec_cmd: a.exec_cmd.clone(),
+                is_windows: a.is_windows_app(),
+                is_system: a.is_system_app,
             })
             .collect();
+
+        // Keep pinned apps first, preserving relative alphabetical order.
+        tiles.sort_by_key(|t| !self.pinned_apps.iter().any(|p| p == &t.app_id));
+        tiles.truncate(30);
 
         if self.active_tab_id == "games" {
             for g in &self.steam_games {
                 tiles.push(AppTile {
+                    app_id: format!("steam:{}", g.app_id),
                     label: g.name.clone(),
                     icon_name: "applications-games-symbolic".into(),
                     exec_cmd: g.launch_uri.clone(),
+                    is_windows: false,
+                    is_system: true,
                 });
             }
         }
@@ -105,10 +136,70 @@ impl StartMenuApplet {
         tiles
     }
 
+    fn render_context_bar(&self) -> Option<Element<'_, Message>> {
+        let target = self.context_target.as_ref()?;
+        let is_pinned = self.pinned_apps.iter().any(|p| p == &target.app_id);
+        let pin_label = if is_pinned { "Unpin" } else { "Pin" };
+
+        let mut bar = Column::new().spacing(6).width(Length::Fill);
+        let mut actions = Row::new()
+            .spacing(6)
+            .align_y(Alignment::Center)
+            .width(Length::Fill)
+            .push(text(target.label.clone()).size(12).width(Length::Fill))
+            .push(
+                button::standard(pin_label)
+                    .on_press(Message::TogglePinApp(target.app_id.clone())),
+            )
+            .push(
+                button::standard("App settings")
+                    .on_press(Message::OpenAppSettings(target.app_id.clone())),
+            );
+        if !target.is_system {
+            actions = actions.push(
+                button::destructive("Uninstall").on_press(Message::RequestUninstall),
+            );
+        }
+        actions = actions.push(button::text("×").on_press(Message::CloseAppContext));
+        bar = bar.push(actions);
+
+        if self.confirm_uninstall && !target.is_system {
+            bar = bar.push(
+                Row::new()
+                    .spacing(8)
+                    .align_y(Alignment::Center)
+                    .push(text("Keep app data").size(12).width(Length::Fill))
+                    .push(
+                        toggler(self.keep_data_on_uninstall)
+                            .on_toggle(Message::ToggleKeepData),
+                    )
+                    .push(
+                        button::destructive("Confirm").on_press(Message::ConfirmUninstall),
+                    )
+                    .push(button::standard("Cancel").on_press(Message::CancelUninstall)),
+            );
+        }
+
+        Some(
+            container(bar)
+                .padding(8)
+                .width(Length::Fill)
+                .class(cosmic::theme::Container::Card)
+                .into(),
+        )
+    }
+
     fn render_app_grid(&self) -> Element<'_, Message> {
         let tiles = self.tiles_for_active_tab();
         let cols = self.config.grid_columns.max(1);
         let mut grid = Column::new().spacing(12).width(Length::Fill);
+
+        if let Some(status) = &self.uninstall_status {
+            grid = grid.push(text(status.clone()).size(11));
+        }
+        if let Some(bar) = self.render_context_bar() {
+            grid = grid.push(bar);
+        }
 
         if tiles.is_empty() {
             grid = grid.push(
@@ -120,19 +211,28 @@ impl StartMenuApplet {
             for chunk in tiles.chunks(cols) {
                 let mut r = Row::new().spacing(10).width(Length::Fill);
                 for tile in chunk {
+                    let is_pinned = self.pinned_apps.iter().any(|p| p == &tile.app_id);
+                    let display_label = match (is_pinned, tile.is_windows) {
+                        (true, true) => format!("• {} [Win]", tile.label),
+                        (true, false) => format!("• {}", tile.label),
+                        (false, true) => format!("{} [Win]", tile.label),
+                        (false, false) => tile.label.clone(),
+                    };
                     let tile_btn = button::custom(
                         Column::new()
                             .spacing(6)
                             .align_x(Alignment::Center)
                             .width(Length::Fill)
                             .push(icon::from_name(tile.icon_name.clone()).size(40))
-                            .push(text(tile.label.clone()).size(12)),
+                            .push(text(display_label).size(12)),
                     )
                     .padding(8)
                     .width(Length::Fill)
                     .class(cosmic::theme::Button::Text)
                     .on_press(Message::LaunchApp(tile.exec_cmd.clone()));
-                    r = r.push(tile_btn);
+                    let wrapped =
+                        mouse_area(tile_btn).on_right_press(Message::OpenAppContext(tile.clone()));
+                    r = r.push(wrapped);
                 }
                 grid = grid.push(r);
             }
@@ -234,6 +334,11 @@ impl cosmic::Application for StartMenuApplet {
                 search_response: SearchResponse::default(),
                 steam_games,
                 power_menu_open: false,
+                pinned_apps: user.pinned_apps,
+                context_target: None,
+                confirm_uninstall: false,
+                keep_data_on_uninstall: true,
+                uninstall_status: None,
             },
             Task::none(),
         )
@@ -431,6 +536,103 @@ impl cosmic::Application for StartMenuApplet {
             }
             Message::LaunchApp(exec_cmd) => {
                 launch_desktop_exec(&exec_cmd);
+                Task::none()
+            }
+            Message::OpenAppContext(tile) => {
+                self.context_target = Some(tile);
+                self.confirm_uninstall = false;
+                self.uninstall_status = None;
+                Task::none()
+            }
+            Message::CloseAppContext => {
+                self.context_target = None;
+                self.confirm_uninstall = false;
+                Task::none()
+            }
+            Message::TogglePinApp(app_id) => {
+                if let Some(pos) = self.pinned_apps.iter().position(|p| p == &app_id) {
+                    self.pinned_apps.remove(pos);
+                } else {
+                    self.pinned_apps.push(app_id);
+                }
+                self.persist_user_settings();
+                Task::none()
+            }
+            Message::OpenAppSettings(app_id) => {
+                let _ = Command::new("ultima-settings-app")
+                    .args(["--app", &app_id])
+                    .spawn();
+                self.context_target = None;
+                self.confirm_uninstall = false;
+                Task::none()
+            }
+            Message::RequestUninstall => {
+                self.confirm_uninstall = true;
+                Task::none()
+            }
+            Message::CancelUninstall => {
+                self.confirm_uninstall = false;
+                Task::none()
+            }
+            Message::ToggleKeepData(v) => {
+                self.keep_data_on_uninstall = v;
+                Task::none()
+            }
+            Message::ConfirmUninstall => {
+                let Some(target) = self.context_target.clone() else {
+                    return Task::none();
+                };
+                if target.is_system {
+                    return Task::none();
+                }
+                let keep_data = self.keep_data_on_uninstall;
+                self.confirm_uninstall = false;
+                self.context_target = None;
+                Task::perform(
+                    async move {
+                        let Ok(conn) = zbus::Connection::session().await else {
+                            return (false, "Session D-Bus unavailable".to_string());
+                        };
+                        let res = conn
+                            .call_method(
+                                Some("org.ultima.Secpak"),
+                                "/org/ultima/Secpak",
+                                Some("org.ultima.Secpak"),
+                                "Uninstall",
+                                &(target.app_id.as_str(), keep_data),
+                            )
+                            .await;
+                        match res {
+                            Ok(reply) => match reply.body().deserialize::<String>() {
+                                Ok(json) => {
+                                    let val: serde_json::Value =
+                                        serde_json::from_str(&json).unwrap_or_default();
+                                    let ok = val
+                                        .get("ok")
+                                        .and_then(|v| v.as_bool())
+                                        .unwrap_or(false);
+                                    let msg = val
+                                        .get("message")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("Uninstall complete.")
+                                        .to_string();
+                                    (ok, msg)
+                                }
+                                Err(e) => (false, format!("Invalid uninstall reply: {e}")),
+                            },
+                            Err(e) => (false, format!("Secpak uninstall error: {e}")),
+                        }
+                    },
+                    |(ok, message)| {
+                        cosmic::Action::App(Message::UninstallFinished { ok, message })
+                    },
+                )
+            }
+            Message::UninstallFinished { ok, message } => {
+                self.uninstall_status = Some(message);
+                if ok {
+                    self.desktop_apps = scan_desktop_entries();
+                }
                 Task::none()
             }
             Message::TogglePowerMenu => {

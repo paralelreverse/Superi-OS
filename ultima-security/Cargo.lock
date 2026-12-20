@@ -1176,6 +1176,7 @@ name = "ultima-freezer"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -1217,6 +1218,28 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ultima-winbox"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+ "ultima-security-core",
+]
+
+[[package]]
+name = "ultima-winhandler"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "serde",
+ "serde_json",
+ "ultima-security-core",
 ]
 
 [[package]]

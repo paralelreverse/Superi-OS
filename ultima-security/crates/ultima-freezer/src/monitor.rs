@@ -52,7 +52,8 @@ pub fn read_battery_power_state(power_supply_root: &Path) -> BatteryPowerReading
 }
 
 /// Extract canonical `app_id` from a systemd scope name such as
-/// `app-flatpak-org.mozilla.firefox-1234.scope` or `app-ultima-bottle-cad.scope`.
+/// `app-flatpak-org.mozilla.firefox-1234.scope`, `app-ultima-bottle-cad.scope`, or
+/// `app-ultima-umu-cyberpunk.scope`.
 pub fn extract_app_id_from_scope(scope_name: &str) -> Option<String> {
     let stripped = scope_name.strip_suffix(".scope")?;
     if let Some(rest) = stripped.strip_prefix("app-flatpak-") {
@@ -64,6 +65,9 @@ pub fn extract_app_id_from_scope(scope_name: &str) -> Option<String> {
     }
     if let Some(rest) = stripped.strip_prefix("app-ultima-bottle-") {
         return Some(format!("bottle:{rest}"));
+    }
+    if let Some(rest) = stripped.strip_prefix("app-ultima-umu-") {
+        return Some(format!("umu:{rest}"));
     }
     None
 }
@@ -126,6 +130,10 @@ mod tests {
         assert_eq!(
             extract_app_id_from_scope("app-ultima-bottle-cad-tool.scope").as_deref(),
             Some("bottle:cad-tool")
+        );
+        assert_eq!(
+            extract_app_id_from_scope("app-ultima-umu-cyberpunk-2077.scope").as_deref(),
+            Some("umu:cyberpunk-2077")
         );
     }
 }

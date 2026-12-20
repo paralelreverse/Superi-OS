@@ -128,10 +128,13 @@ pub fn generate_per_app_override(
     if sockets.iter().any(|s| s == "x11") && sockets.iter().any(|s| s == "wayland") {
         out.push_str("sockets=!x11;\n");
     }
-    // `devices=all` covers cameras, but also the GPU: keep `dri` so apps stay hardware
-    // accelerated. Leave `all` alone when the user has allowed the camera.
+    // `devices=all` covers cameras and USB devices, plus the GPU: keep `dri` so apps stay
+    // hardware accelerated. Leave `all` alone when the user has allowed camera or USB devices.
     let devices = parse_context_list(metadata_ini, "devices");
-    if devices.iter().any(|d| d == "all") && policy.camera_policy == MicCamState::Deny {
+    if devices.iter().any(|d| d == "all")
+        && policy.camera_policy == MicCamState::Deny
+        && !policy.usb_devices_enabled
+    {
         out.push_str("devices=!all;dri;\n");
     }
     out.push_str(&format!("filesystems={};\n", ordered_fs.join(";")));

@@ -4,8 +4,10 @@
 //! - Persisted `~/.config/ultima/settings.json` (`Clear Wall` Start Menu & Tier 2 search)
 //! - Live `org.ultima.SettingsExtension.TierA` discovery & D-Bus action dispatch under `EXTENSIONS`.
 
+mod apps_page;
 mod categories;
 
+use apps_page::{load_apps_task, AppsMessage, AppsPageState};
 use categories::{switchboard_tabs, SettingsCategory, ALL_15_CATEGORIES};
 use cosmic::app::{Core, Task};
 use cosmic::iced::{Alignment, Length};
@@ -98,6 +100,7 @@ pub enum Message {
     ExtensionToggle { path: String, widget_id: String, val: bool },
     ExtensionSlider { path: String, widget_id: String, val: f32 },
     ExtensionAction { path: String, action_id: String },
+    Apps(AppsMessage),
 }
 
 pub struct UltimaSettingsApp {
@@ -108,6 +111,7 @@ pub struct UltimaSettingsApp {
     tier2_multimodal_search: bool,
     status_output: String,
     extensions: Vec<(String, ExtensionPageSchema)>,
+    apps_page: AppsPageState,
 }
 
 impl UltimaSettingsApp {
@@ -182,6 +186,15 @@ impl UltimaSettingsApp {
             page = page.push(sb).push(divider::horizontal::default());
         }
 
+        if cat == SettingsCategory::Apps {
+            page = page.push(
+                container(self.apps_page.view().map(Message::Apps))
+                    .height(Length::Fill)
+                    .width(Length::Fill),
+            );
+            return page.height(Length::Fill).into();
+        }
+
         match cat {
             SettingsCategory::Network => {
                 page = page
@@ -222,11 +235,7 @@ impl UltimaSettingsApp {
                     .push(button::standard("Clear Earlier Hub Notifications").on_press(Message::RunSystemAction("hub_clear")))
                     .push(text(&self.status_output).size(12));
             }
-            SettingsCategory::Apps => {
-                page = page
-                    .push(button::standard("List Installed Flatpak Apps").on_press(Message::RunSystemAction("flatpak_list")))
-                    .push(text(&self.status_output).size(12));
-            }
+            SettingsCategory::Apps => unreachable!(),
             SettingsCategory::SecurityPrivacy => {
                 page = page
                     .push(button::suggested("Re-Audit All Flatpaks (ultima-secpakd)").on_press(Message::RunSystemAction("secpak_audit")))
@@ -356,7 +365,7 @@ impl UltimaSettingsApp {
 
 impl cosmic::Application for UltimaSettingsApp {
     type Executor = cosmic::SingleThreadExecutor;
-    type Flags = ();
+    type Flags = Option<String>;
     type Message = Message;
     const APP_ID: &'static str = APP_ID;
 
@@ -368,7 +377,7 @@ impl cosmic::Application for UltimaSettingsApp {
         &mut self.core
     }
 
-    fn init(core: Core, _flags: Self::Flags) -> (Self, Task<Self::Message>) {
+    fn init(core: Core, initial_app: Self::Flags) -> (Self, Task<Self::Message>) {
         let (clear_wall_start_menu, tier2_multimodal_search) = load_persisted_flags();
         let discover = Task::perform(
             async move {
@@ -395,17 +404,27 @@ impl cosmic::Application for UltimaSettingsApp {
             |exts| cosmic::Action::App(Message::ExtensionsLoaded(exts)),
         );
 
+        let mut apps_page = AppsPageState::default();
+        let active_nav = if let Some(app_id) = initial_app {
+            apps_page.selected_app_id = Some(app_id);
+            ActiveNav::Category(SettingsCategory::Apps)
+        } else {
+            ActiveNav::Category(SettingsCategory::Network)
+        };
+        let apps_task = load_apps_task();
+
         (
             Self {
                 core,
-                active_nav: ActiveNav::Category(SettingsCategory::Network),
+                active_nav,
                 active_switchboard_tab: 0,
                 clear_wall_start_menu,
                 tier2_multimodal_search,
                 status_output: String::new(),
                 extensions: Vec::new(),
+                apps_page,
             },
-            discover,
+            Task::batch(vec![discover, apps_task]),
         )
     }
 
@@ -427,10 +446,15 @@ impl cosmic::Application for UltimaSettingsApp {
     fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
         match message {
             Message::SelectNav(nav) => {
+                let refresh_apps = nav == ActiveNav::Category(SettingsCategory::Apps);
                 self.active_nav = nav;
                 self.active_switchboard_tab = 0;
                 self.status_output.clear();
-                Task::none()
+                if refresh_apps {
+                    load_apps_task()
+                } else {
+                    Task::none()
+                }
             }
             Message::SelectSwitchboardTab(idx) => {
                 self.active_switchboard_tab = idx;
@@ -528,13 +552,26 @@ impl cosmic::Application for UltimaSettingsApp {
                 },
                 |out| cosmic::Action::App(Message::StatusOutput(out)),
             ),
+            Message::Apps(msg) => self.apps_page.update(msg),
         }
     }
+}
+
+fn parse_initial_app_arg(args: &[String]) -> Option<String> {
+    args.windows(2)
+        .find(|w| w[0] == "--app")
+        .map(|w| w[1].clone())
+        .or_else(|| {
+            args.iter()
+                .find_map(|a| a.strip_prefix("--app=").map(str::to_string))
+        })
 }
 
 fn main() -> cosmic::iced::Result {
     tracing_subscriber::fmt()
         .with_env_filter("ultima_settings_app=info")
         .init();
-    cosmic::app::run::<UltimaSettingsApp>(cosmic::app::Settings::default(), ())
+    let cli_args: Vec<String> = std::env::args().skip(1).collect();
+    let initial_app = parse_initial_app_arg(&cli_args);
+    cosmic::app::run::<UltimaSettingsApp>(cosmic::app::Settings::default(), initial_app)
 }

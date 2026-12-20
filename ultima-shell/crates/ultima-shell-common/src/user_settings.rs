@@ -28,6 +28,8 @@ pub struct UltimaUserSettings {
     pub desktop_layout: DesktopLayout,
     /// Cloud providers the user wants to sync (e.g. "google-drive"), set in Welcome.
     pub cloud_providers: Vec<String>,
+    /// App IDs pinned to the front of the Start Menu grid (`policy_app_id`).
+    pub pinned_apps: Vec<String>,
 }
 
 impl Default for UltimaUserSettings {
@@ -38,6 +40,7 @@ impl Default for UltimaUserSettings {
             start_menu_categories: StartMenuConfig::default().categories,
             desktop_layout: DesktopLayout::Ultima,
             cloud_providers: Vec::new(),
+            pinned_apps: Vec::new(),
         }
     }
 }
@@ -111,6 +114,7 @@ mod tests {
         assert!(loaded.clear_wall_start_menu);
         assert_eq!(loaded.desktop_layout, DesktopLayout::Ultima);
         assert!(!loaded.start_menu_categories.is_empty());
+        assert!(loaded.pinned_apps.is_empty());
         let _ = fs::remove_file(&tmp);
     }
 }

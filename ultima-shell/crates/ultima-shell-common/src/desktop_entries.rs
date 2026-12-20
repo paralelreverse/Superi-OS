@@ -12,6 +12,34 @@ pub struct DesktopAppEntry {
     pub exec_cmd: String,
     pub icon_name: String,
     pub categories: Vec<String>,
+    /// Policy app ID from `X-Ultima-AppId` (e.g. `bottle:cad-tool` or `umu:game`).
+    #[serde(default)]
+    pub ultima_app_id: Option<String>,
+    /// Runtime hint from `X-Ultima-Runtime` (e.g. `Windows`).
+    #[serde(default)]
+    pub runtime: Option<String>,
+    /// True for system RPM entries under `/usr/share/applications` (not uninstallable from UI).
+    #[serde(default)]
+    pub is_system_app: bool,
+}
+
+impl DesktopAppEntry {
+    /// True when this launcher belongs to a sandboxed Windows app (`ultima-winbox`).
+    pub fn is_windows_app(&self) -> bool {
+        self.runtime
+            .as_deref()
+            .is_some_and(|r| r.eq_ignore_ascii_case("windows"))
+            || self
+                .ultima_app_id
+                .as_deref()
+                .is_some_and(|id| id.starts_with("bottle:") || id.starts_with("umu:"))
+            || self.categories.iter().any(|c| c == "wine")
+    }
+
+    /// Canonical app ID used by `ultima-secpakd`, `ultima-settings-app --app`, and Start Menu pins.
+    pub fn policy_app_id(&self) -> &str {
+        self.ultima_app_id.as_deref().unwrap_or(&self.id)
+    }
 }
 
 /// Strip FreeDesktop Exec field codes (`%u`, `%U`, `%f`, `%F`, `%i`, `%c`, `%k`).
@@ -30,6 +58,15 @@ pub fn sanitize_desktop_exec(raw_exec: &str) -> String {
 
 /// Parse a single `.desktop` file into a `DesktopAppEntry`. Skips `NoDisplay=true` and COSMIC applets.
 pub fn parse_desktop_file(id: &str, content: &str) -> Option<DesktopAppEntry> {
+    parse_desktop_file_from_source(id, content, false)
+}
+
+/// Parse a `.desktop` file knowing whether it came from a system RPM directory.
+pub fn parse_desktop_file_from_source(
+    id: &str,
+    content: &str,
+    from_system_dir: bool,
+) -> Option<DesktopAppEntry> {
     let mut in_entry = false;
     let mut name: Option<String> = None;
     let mut exec_raw: Option<String> = None;
@@ -38,6 +75,8 @@ pub fn parse_desktop_file(id: &str, content: &str) -> Option<DesktopAppEntry> {
     let mut no_display = false;
     let mut is_applet = false;
     let mut entry_type = String::new();
+    let mut ultima_app_id: Option<String> = None;
+    let mut runtime: Option<String> = None;
 
     for raw in content.lines() {
         let line = raw.trim();
@@ -56,6 +95,18 @@ pub fn parse_desktop_file(id: &str, content: &str) -> Option<DesktopAppEntry> {
                 "Icon" => icon_name = v.trim().to_string(),
                 "NoDisplay" => no_display = v.trim().eq_ignore_ascii_case("true"),
                 "X-CosmicApplet" => is_applet = v.trim().eq_ignore_ascii_case("true"),
+                "X-Ultima-AppId" => {
+                    let val = v.trim();
+                    if !val.is_empty() {
+                        ultima_app_id = Some(val.to_string());
+                    }
+                }
+                "X-Ultima-Runtime" => {
+                    let val = v.trim();
+                    if !val.is_empty() {
+                        runtime = Some(val.to_string());
+                    }
+                }
                 "Categories" => {
                     categories = v
                         .split(';')
@@ -77,12 +128,20 @@ pub fn parse_desktop_file(id: &str, content: &str) -> Option<DesktopAppEntry> {
         return None;
     }
 
+    let is_windows_override = ultima_app_id
+        .as_deref()
+        .is_some_and(|aid| aid.starts_with("bottle:") || aid.starts_with("umu:"));
+    let is_system_app = from_system_dir && !is_windows_override;
+
     Some(DesktopAppEntry {
         id: id.to_string(),
         name: name?,
         exec_cmd,
         icon_name,
         categories,
+        ultima_app_id,
+        runtime,
+        is_system_app,
     })
 }
 
@@ -102,24 +161,24 @@ pub fn matches_ultima_tab(entry: &DesktopAppEntry, tab_id: &str) -> bool {
 /// Scan standard XDG & Flatpak desktop entry directories.
 pub fn scan_desktop_entries() -> Vec<DesktopAppEntry> {
     let mut dirs = vec![
-        PathBuf::from("/usr/share/applications"),
-        PathBuf::from("/var/lib/flatpak/exports/share/applications"),
+        (PathBuf::from("/usr/share/applications"), true),
+        (PathBuf::from("/var/lib/flatpak/exports/share/applications"), false),
     ];
     if let Some(local) = dirs::data_local_dir() {
-        dirs.push(local.join("applications"));
-        dirs.push(local.join("flatpak/exports/share/applications"));
+        dirs.push((local.join("applications"), false));
+        dirs.push((local.join("flatpak/exports/share/applications"), false));
     }
 
     let mut apps = Vec::new();
-    for dir in dirs {
-        scan_dir_into(&dir, &mut apps);
+    for (dir, is_system_dir) in dirs {
+        scan_dir_into(&dir, is_system_dir, &mut apps);
     }
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     apps.dedup_by(|a, b| a.id == b.id);
     apps
 }
 
-fn scan_dir_into(dir: &Path, out: &mut Vec<DesktopAppEntry>) {
+fn scan_dir_into(dir: &Path, is_system_dir: bool, out: &mut Vec<DesktopAppEntry>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -134,7 +193,7 @@ fn scan_dir_into(dir: &Path, out: &mut Vec<DesktopAppEntry>) {
             .unwrap_or("app")
             .to_string();
         if let Ok(raw) = fs::read_to_string(&path) {
-            if let Some(parsed) = parse_desktop_file(&id, &raw) {
+            if let Some(parsed) = parse_desktop_file_from_source(&id, &raw, is_system_dir) {
                 out.push(parsed);
             }
         }
@@ -181,5 +240,33 @@ NoDisplay=true
 X-CosmicApplet=true
 "#;
         assert!(parse_desktop_file("org.ultima.Shell.StartMenu", applet).is_none());
+    }
+
+    #[test]
+    fn parses_ultima_windows_metadata_and_system_flag() {
+        let win = r#"
+[Desktop Entry]
+Type=Application
+Name=CAD Tool
+Exec=ultima-winbox run cad-tool
+Icon=application-x-ms-dos-executable
+Categories=Wine;Application;
+X-Ultima-AppId=bottle:cad-tool
+X-Ultima-Runtime=Windows
+"#;
+        let parsed = parse_desktop_file_from_source("ultima-winapp-cad-tool", win, false).unwrap();
+        assert!(parsed.is_windows_app());
+        assert!(!parsed.is_system_app);
+        assert_eq!(parsed.policy_app_id(), "bottle:cad-tool");
+
+        let sys = parse_desktop_file_from_source(
+            "cosmic-files",
+            "[Desktop Entry]\nType=Application\nName=Files\nExec=cosmic-files\n",
+            true,
+        )
+        .unwrap();
+        assert!(sys.is_system_app);
+        assert!(!sys.is_windows_app());
+        assert_eq!(sys.policy_app_id(), "cosmic-files");
     }
 }
