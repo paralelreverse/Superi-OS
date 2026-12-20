@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="addon">
+  <id>org.ultima.Shell.Hub</id>
+  <extends>com.system76.CosmicPanel</extends>
+  <name>The Hub</name>
+  <summary>Every notification in one place, ranked by urgency</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="org.ultima">
+    <name>Ultima OS</name>
+  </developer>
+  <description>
+    <p>
+      The Hub is the bell at the right end of the Ultima OS panel. It collects
+      notifications from desktop apps, Flatpak apps, web browsers and Windows apps
+      in Bottles, and sorts them by urgency instead of by time.
+    </p>
+    <ul>
+      <li>Upcoming events from your calendars under Future</li>
+      <li>Reply to messages without opening the app</li>
+      <li>Add a proposed meeting to your calendar with one click</li>
+      <li>Older and finished items fade into Earlier</li>
+      <li>Filter by Future, Messages, Alerts and System, or search</li>
+      <li>Do Not Disturb holds back banners except critical ones</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">org.ultima.Shell.Hub.desktop</launchable>
+  <provides>
+    <binary>ultima-applet-hub</binary>
+    <binary>ultima-hubd</binary>
+    <dbus type="user">org.freedesktop.Notifications</dbus>
+    <dbus type="user">org.ultima.Hub</dbus>
+  </provides>
+  <releases>
+    <release version="0.1.0" date="2026-12-20"/>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

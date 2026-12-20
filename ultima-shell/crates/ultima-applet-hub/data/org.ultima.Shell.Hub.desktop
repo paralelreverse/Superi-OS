@@ -1,0 +1,13 @@
+[Desktop Entry]
+Name=The Hub
+Comment=Notifications, upcoming events and quick replies
+Type=Application
+Exec=ultima-applet-hub
+Icon=org.ultima.Shell.Hub
+Terminal=false
+Categories=COSMIC;
+Keywords=notifications;hub;calendar;reply;
+NoDisplay=true
+X-CosmicApplet=true
+X-CosmicHoverPopup=Auto
+X-OverflowPriority=10
