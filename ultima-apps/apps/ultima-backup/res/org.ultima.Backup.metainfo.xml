@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.ultima.Backup</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Ultima Backup &amp; Recovery</name>
+  <summary>Encrypted USB backups, system rollback points and Reset This PC</summary>
+  <description>
+    <p>One safety-net app for Ultima OS:</p>
+    <ul>
+      <li>Plug-and-play encrypted file backups to a USB drive with BorgBackup, made automatically when the drive is plugged in.</li>
+      <li>Atomic system rollback points: see the current and previous system versions and greenboot's boot health check, and roll back in one click.</li>
+      <li>Reset This PC to its factory state with systemd-factory-reset, behind a typed confirmation.</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">org.ultima.Backup.desktop</launchable>
+  <provides>
+    <binary>ultima-backup</binary>
+    <dbus type="user">org.ultima.Backup</dbus>
+  </provides>
+  <categories>
+    <category>System</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>backup</keyword>
+    <keyword>restore</keyword>
+    <keyword>rollback</keyword>
+    <keyword>factory reset</keyword>
+  </keywords>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-20"/>
+  </releases>
+</component>

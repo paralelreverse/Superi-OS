@@ -6,11 +6,28 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Desktop layout picked in Ultima Welcome (step 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DesktopLayout {
+    /// 48px bottom panel, full Start Menu (the Ultima default).
+    #[default]
+    Ultima,
+    /// Same panel, Start Menu shows only apps + Power/Lock.
+    ClearWall,
+    /// Top bar + bottom dock, closer to macOS habits.
+    FruitLike,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct UltimaUserSettings {
     pub clear_wall_start_menu: bool,
     pub tier2_multimodal_search: bool,
     pub start_menu_categories: Vec<AppCategory>,
+    pub desktop_layout: DesktopLayout,
+    /// Cloud providers the user wants to sync (e.g. "google-drive"), set in Welcome.
+    pub cloud_providers: Vec<String>,
 }
 
 impl Default for UltimaUserSettings {
@@ -19,6 +36,8 @@ impl Default for UltimaUserSettings {
             clear_wall_start_menu: false,
             tier2_multimodal_search: false,
             start_menu_categories: StartMenuConfig::default().categories,
+            desktop_layout: DesktopLayout::Ultima,
+            cloud_providers: Vec::new(),
         }
     }
 }
@@ -81,6 +100,17 @@ mod tests {
         let loaded = UltimaUserSettings::load_from(&tmp);
         assert_eq!(loaded.start_menu_mode(), StartMenuMode::ClearWall);
         assert!(loaded.tier2_multimodal_search);
+        let _ = fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn loads_settings_written_before_welcome_fields_existed() {
+        let tmp = std::env::temp_dir().join("ultima_user_settings_legacy_test.json");
+        fs::write(&tmp, r#"{"clear_wall_start_menu": true, "tier2_multimodal_search": false}"#).unwrap();
+        let loaded = UltimaUserSettings::load_from(&tmp);
+        assert!(loaded.clear_wall_start_menu);
+        assert_eq!(loaded.desktop_layout, DesktopLayout::Ultima);
+        assert!(!loaded.start_menu_categories.is_empty());
         let _ = fs::remove_file(&tmp);
     }
 }

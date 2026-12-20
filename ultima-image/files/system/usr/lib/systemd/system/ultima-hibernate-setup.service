@@ -1,0 +1,14 @@
+[Unit]
+Description=Ultima OS Suspend-then-Hibernate provisioning (swapfile + logind)
+ConditionPathExists=!/var/lib/ultima/hibernate-setup.done
+After=local-fs.target
+Before=systemd-logind.service
+RequiresMountsFor=/var
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/ultima/ultima-hibernate-setup
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

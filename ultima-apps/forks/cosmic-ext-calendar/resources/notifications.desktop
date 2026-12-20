@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ultima Calendar Event Alerts
+Name[pl]=Alerty wydarzeń kalendarza
+Exec=ultima-calendar --notification-worker
+TryExec=ultima-calendar
+Terminal=false
+StartupNotify=false
+NoDisplay=true

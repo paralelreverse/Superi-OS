@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.ultima.Store</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <project_group>Ultima</project_group>
+  <developer_name>Ultima OS</developer_name>
+  <url type="homepage">https://github.com/paralelreverse/Superi-OS</url>
+  <url type="bugtracker">https://github.com/paralelreverse/Superi-OS/issues</url>
+  <name>Ultima Store</name>
+  <summary>Install sandboxed apps from Flathub</summary>
+  <description>
+    <p>One store for Ultima OS, backed by Flathub, without package-format clutter.</p>
+    <ul>
+      <li>"Verified Official" badges for apps published by their own developers</li>
+      <li>"Secpak Sandboxed" and "Scoped" pills that show which of your folders an app can reach on Ultima</li>
+      <li>A System Extensions category for panel applets, Settings extensions and hardware companion apps</li>
+    </ul>
+    <p>Based on COSMIC Store by System76.</p>
+  </description>
+  <keywords>
+    <keyword>App</keyword>
+    <keyword>Software</keyword>
+    <keyword>Store</keyword>
+    <keyword>Flathub</keyword>
+  </keywords>
+  <launchable type="desktop-id">org.ultima.Store.desktop</launchable>
+  <icon type="stock">org.ultima.Store</icon>
+  <provides>
+    <id>com.system76.CosmicApplication</id>
+    <binaries>
+      <binary>ultima-store</binary>
+    </binaries>
+    <mimetypes>
+      <mimetype>application/vnd.flatpak.ref</mimetype>
+    </mimetypes>
+  </provides>
+</component>

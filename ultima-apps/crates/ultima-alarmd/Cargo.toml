@@ -1,8 +1,12 @@
 [package]
 name = "ultima-alarmd"
+description = "Persistent alarm and timer daemon (org.ultima.Alarms) behind Ultima Clock"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[lib]
+path = "src/lib.rs"
 
 [[bin]]
 name = "ultima-alarmd"
@@ -17,3 +21,6 @@ chrono.workspace = true
 dirs.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+# Both are already in the workspace lockfile (via tokio and zbus).
+libc = "0.2"
+futures-util = { version = "0.3", default-features = false }

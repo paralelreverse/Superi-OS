@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.ultima.Calendar</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Ultima Calendar</name>
+  <summary>Plan events in the calendars your whole desktop shares</summary>
+  <description>
+    <p>Ultima Calendar shows your schedule by month, week, day or as an agenda, with today's and tomorrow's events always in view.</p>
+    <p>Events live in Evolution Data Server, so the clock popover, The Hub and Ultima Assistant see the same calendars. Calendars can be imported from and exported to iCalendar (.ics) files.</p>
+    <p>Ultima Calendar is based on COSMIC Calendar by Eduardo Flores and the COSMIC Utils contributors.</p>
+  </description>
+  <developer id="org.ultima">
+    <name>Ultima OS</name>
+  </developer>
+  <url type="vcs-browser">https://github.com/cosmic-utils/calendar</url>
+  <launchable type="desktop-id">org.ultima.Calendar.desktop</launchable>
+  <provides>
+    <binary>ultima-calendar</binary>
+    <dbus type="user">org.ultima.Calendar</dbus>
+  </provides>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <categories>
+    <category>Office</category>
+    <category>Calendar</category>
+  </categories>
+  <keywords>
+    <keyword>Calendar</keyword>
+    <keyword>Agenda</keyword>
+    <keyword>Ultima</keyword>
+  </keywords>
+  <content_rating type="oars-1.1" />
+</component>

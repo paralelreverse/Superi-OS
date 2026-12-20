@@ -5480,6 +5480,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultima-welcome"
+version = "0.1.0"
+dependencies = [
+ "dirs 5.0.1",
+ "libcosmic",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "ultima-shell-common",
+]
+
+[[package]]
 name = "unic-langid"
 version = "0.9.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -20,22 +20,92 @@ on:
       - "ultima-ai/**"
       - "ultima-apps/**"
       - "ultima-settings/**"
+      - ".github/workflows/rust-workspace-ci.yml"
   workflow_dispatch:
 
+concurrency:
+  group: rust-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Builds only the workspaces a change touches (the forks and apps are big).
+  # A PR is compared with its base branch, a push with the previous commit.
+  # Manual runs, new branches and edits to this file build everything.
+  changes:
+    name: Pick workspaces to build
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pick changed workspaces
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          # id | workspace dir | fork (true/false) | extra path prefix that also triggers it
+          cat > workspaces.txt <<'EOF'
+          ultima-shell|ultima-shell|false|
+          ultima-security|ultima-security|false|
+          ultima-search|ultima-search|false|
+          ultima-ai|ultima-ai|false|
+          ultima-apps|ultima-apps|false|
+          ultima-settings|ultima-settings|false|
+          fork-cosmic-files|ultima-apps/forks/cosmic-files|true|ultima-apps/crates/
+          fork-cosmic-store|ultima-apps/forks/cosmic-store|true|ultima-apps/crates/
+          fork-cosmic-player|ultima-apps/forks/cosmic-player|true|ultima-apps/crates/
+          fork-cosmic-ext-calendar|ultima-apps/forks/cosmic-ext-calendar|true|ultima-apps/crates/
+          fork-cosmic-ext-clock|ultima-apps/forks/cosmic-ext-clock|true|ultima-apps/crates/
+          app-ultima-music|ultima-apps/apps/ultima-music|false|ultima-apps/crates/
+          app-ultima-photos|ultima-apps/apps/ultima-photos|false|ultima-apps/crates/
+          app-ultima-backup|ultima-apps/apps/ultima-backup|false|ultima-apps/crates/
+          EOF
+          sed -i 's/^ *//' workspaces.txt
+
+          all=false
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only "$PR_BASE"...HEAD > changed.txt
+          elif [ "$EVENT" = "push" ] && [ -n "$PUSH_BEFORE" ] && ! echo "$PUSH_BEFORE" | grep -q '^0*$' \
+               && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            git diff --name-only "$PUSH_BEFORE" HEAD > changed.txt
+          else
+            all=true; : > changed.txt
+          fi
+          if grep -qx '.github/workflows/rust-workspace-ci.yml' changed.txt; then all=true; fi
+
+          entries=""
+          while IFS='|' read -r id dir fork extra; do
+            [ -f "$dir/Cargo.toml" ] || continue   # reserved for an app that does not exist yet
+            hit=$all
+            if [ "$hit" = false ]; then
+              case "$dir" in
+                # ultima-apps itself: its own files, not the forks or apps inside it
+                ultima-apps) if grep -E '^ultima-apps/' changed.txt | grep -qvE '^ultima-apps/(forks|apps)/'; then hit=true; fi ;;
+                *) if grep -q "^$dir/" changed.txt; then hit=true; fi ;;
+              esac
+              if [ "$hit" = false ] && [ -n "$extra" ] && grep -q "^$extra" changed.txt; then hit=true; fi
+            fi
+            if [ "$hit" = true ]; then entries="$entries{\"id\":\"$id\",\"workspace\":\"$dir\",\"fork\":$fork},"; fi
+          done < workspaces.txt
+          matrix="[${entries%,}]"
+          echo "Building: $matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   check-and-test:
-    name: Cargo Check & Test (${{ matrix.workspace }})
+    name: Cargo Check & Test (${{ matrix.id }})
+    needs: changes
+    if: needs.changes.outputs.matrix != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        workspace:
-          - ultima-shell
-          - ultima-security
-          - ultima-search
-          - ultima-ai
-          - ultima-apps
-          - ultima-settings
+        include: ${{ fromJSON(needs.changes.outputs.matrix) }}
 
     steps:
       - name: Checkout repository
@@ -44,19 +114,31 @@ jobs:
       - name: Install Linux Wayland/COSMIC build headers
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libdbus-1-dev libsqlite3-dev
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libdbus-1-dev libsqlite3-dev \
+            libudev-dev libglib2.0-dev libclang-dev clang libssl-dev libflatpak-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      # Forks pin their compiler in rust-toolchain.toml; install that channel explicitly.
+      - name: Install pinned toolchain
+        if: matrix.fork
+        working-directory: ${{ matrix.workspace }}
+        run: |
+          if [ -f rust-toolchain.toml ]; then
+            channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+            rustup toolchain install "$channel" --profile minimal
+          fi
+
       # Builds use exactly the committed Cargo.lock (--locked). If a Cargo.toml change needs a
       # lockfile update, this step fails and the next one uploads the minimally updated lockfile
-      # (existing versions kept) as artifact cargo-lock-<workspace>, ready to commit.
+      # (existing versions kept) as artifact cargo-lock-<id>, ready to commit.
       - name: Check Cargo.lock is up to date
         working-directory: ${{ matrix.workspace }}
         run: |
           if ! cargo metadata --locked --format-version 1 > /dev/null; then
-            echo "::error file=${{ matrix.workspace }}/Cargo.lock::Cargo.lock is out of date. Commit Cargo.lock from this run's cargo-lock-${{ matrix.workspace }} artifact."
+            echo "::error file=${{ matrix.workspace }}/Cargo.lock::Cargo.lock is out of date. Commit Cargo.lock from this run's cargo-lock-${{ matrix.id }} artifact."
             cargo metadata --format-version 1 > /dev/null
             exit 1
           fi
@@ -65,12 +147,19 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: cargo-lock-${{ matrix.workspace }}
+          name: cargo-lock-${{ matrix.id }}
           path: ${{ matrix.workspace }}/Cargo.lock
           if-no-files-found: ignore
 
       - name: Cargo check & test
+        if: ${{ !matrix.fork }}
         working-directory: ${{ matrix.workspace }}
         run: |
           cargo check --workspace --locked
           cargo test --workspace --locked
+
+      # One compile for forks: `cargo test` builds every target and runs upstream's tests.
+      - name: Cargo test (fork)
+        if: matrix.fork
+        working-directory: ${{ matrix.workspace }}
+        run: cargo test --workspace --locked

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Ultima Store
+Comment=Install sandboxed apps from Flathub
+Exec=ultima-store %u
+Terminal=false
+Type=Application
+StartupNotify=true
+Icon=org.ultima.Store
+Categories=COSMIC;System;PackageManager;
+Keywords=App;Software;Store;Shop;Flatpak;Flathub;
+MimeType=application/vnd.flatpak.ref;x-scheme-handler/appstream;x-scheme-handler/mime;

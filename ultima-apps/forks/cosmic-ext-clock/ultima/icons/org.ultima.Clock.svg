@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Ultima Clock icon: dark frosted glass face, warm gold (#D4A853) hands and ring. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="glass" x1="40" y1="24" x2="216" y2="232" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3A3F4B"/>
+      <stop offset="1" stop-color="#16181D"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="48" y1="40" x2="208" y2="216" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E9C77D"/>
+      <stop offset="1" stop-color="#B98B37"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="128" y1="28" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="112" fill="url(#glass)"/>
+  <circle cx="128" cy="128" r="106" stroke="url(#gold)" stroke-width="6"/>
+  <path d="M38 128a90 90 0 0 1 180 0z" fill="url(#sheen)"/>
+  <g stroke="#D4A853" stroke-width="8" stroke-linecap="round" opacity="0.9">
+    <path d="M128 44V58"/>
+    <path d="M128 198V212"/>
+    <path d="M44 128H58"/>
+    <path d="M198 128H212"/>
+  </g>
+  <path d="M128 128V76" stroke="#F3F0E8" stroke-width="11" stroke-linecap="round"/>
+  <path d="M128 128L168 152" stroke="url(#gold)" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="128" cy="128" r="10" fill="#D4A853"/>
+</svg>

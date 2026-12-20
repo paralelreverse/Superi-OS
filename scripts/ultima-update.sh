@@ -235,7 +235,7 @@ do_bootc_update() {
   # No default registry: `sudo bootc switch` must only ever pull an image you chose.
   if [[ -z "$IMAGE_REF" && "$LOCAL_BUILD" != "true" ]]; then
     err "No image given. Pass --image ghcr.io/<github-owner>/${target}:45 (the account that"
-    err "publishes your BlueBuild images), or build it here with --local-build."
+    err "publishes your Ultima images), or build it here with --local-build."
     exit 1
   fi
 
