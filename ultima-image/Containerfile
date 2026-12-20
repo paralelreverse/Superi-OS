@@ -2,15 +2,26 @@
 # Ultima OS multi-stage bootc Containerfile (Fedora COSMIC Atomic 45)
 # Build context MUST be the repository root (`.`).
 # Stage 1 compiles & runs `cargo test --workspace` across all 6 Rust workspaces
-# as a mandatory proof gate before assembling the bootc OCI image.
+# as a mandatory proof gate, then builds the Phase 2 apps (the COSMIC app forks under
+# ultima-apps/forks/ and the new apps under ultima-apps/apps/; their tests run in CI)
+# and installs everything under /out/usr before assembling the bootc OCI image.
 
 ARG FEDORA_VERSION=45
 FROM registry.fedoraproject.org/fedora:${FEDORA_VERSION} AS rust-builder
 
+# rustup instead of Fedora's rust: the forks pin newer compilers in rust-toolchain.toml,
+# and CI builds everything with rustup's stable too.
 RUN dnf5 install -y \
-        cargo \
-        rust \
+        rustup \
+        gcc \
+        just \
         clang \
+        clang-devel \
+        glib2-devel \
+        systemd-devel \
+        flatpak-devel \
+        gstreamer1-devel \
+        gstreamer1-plugins-base-devel \
         pkgconf-pkg-config \
         libxkbcommon-devel \
         wayland-devel \
@@ -20,7 +31,9 @@ RUN dnf5 install -y \
         git && \
     dnf5 clean all
 
-ENV CARGO_TARGET_DIR=/tmp/cargo-target \
+RUN rustup-init -y --profile minimal --default-toolchain stable --no-modify-path
+ENV PATH=/root/.cargo/bin:${PATH} \
+    CARGO_TARGET_DIR=/tmp/cargo-target \
     CARGO_PROFILE_DEV_DEBUG=0 \
     CARGO_PROFILE_TEST_DEBUG=0 \
     CARGO_PROFILE_RELEASE_STRIP=symbols
@@ -40,15 +53,57 @@ RUN set -euo pipefail && \
         cargo test --workspace --locked --manifest-path "/build/${ws}/Cargo.toml" && \
         cargo build --release --workspace --locked --manifest-path "/build/${ws}/Cargo.toml" && \
         find /tmp/cargo-target/release -maxdepth 1 -type f -executable -name 'ultima-*' \
-            -exec cp -f {} /out/usr/bin/ \; ; \
+            -exec cp -f {} /out/usr/bin/ \; || exit 1; \
     done && \
-    rm -rf /tmp/cargo-target /root/.cargo /build/ultima-*
+    rm -rf /tmp/cargo-target
+
+# Phase 2 app forks: each builds with the compiler its rust-toolchain.toml pins and
+# installs itself (binary, .desktop, metainfo, icons) through its own justfile.
+RUN set -euo pipefail && \
+    for fork in /build/ultima-apps/forks/*/; do \
+        echo "=== Building fork: ${fork} ===" && cd "${fork}" && \
+        channel=stable && \
+        if [ -f rust-toolchain.toml ]; then channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml); fi && \
+        rustup toolchain install "${channel}" --profile minimal && \
+        env -u CARGO_TARGET_DIR just build-release --locked && \
+        env -u CARGO_TARGET_DIR just rootdir=/out prefix=/usr install && \
+        rm -rf target || exit 1; \
+    done
+
+# New Phase 2 apps (Music, Photos, Backup): one workspace each, laid out as
+# res/ (desktop, metainfo, icons) and optional packaging/ (polkit, D-Bus, systemd user units).
+# Binaries ending in -helper are root helpers started through pkexec: they go to /usr/libexec/ultima.
+RUN set -euo pipefail && \
+    for app in /build/ultima-apps/apps/*/; do \
+        [ -f "${app}Cargo.toml" ] || continue; \
+        echo "=== Building app: ${app} ===" && cd "${app}" && \
+        env -u CARGO_TARGET_DIR cargo build --release --locked --workspace && \
+        for bin in $(find target/release -maxdepth 1 -type f -executable ! -name '*.d'); do \
+            case "$(basename "${bin}")" in \
+                *-helper) install -Dm0755 "${bin}" "/out/usr/libexec/ultima/$(basename "${bin}")" ;; \
+                *) install -Dm0755 "${bin}" "/out/usr/bin/$(basename "${bin}")" ;; \
+            esac; \
+        done && \
+        for f in res/*.desktop; do if [ -e "$f" ]; then install -Dm0644 "$f" "/out/usr/share/applications/$(basename "$f")"; fi; done && \
+        for f in res/*.metainfo.xml; do if [ -e "$f" ]; then install -Dm0644 "$f" "/out/usr/share/metainfo/$(basename "$f")"; fi; done && \
+        if [ -d res/icons ]; then mkdir -p /out/usr/share/icons && cp -r res/icons/. /out/usr/share/icons/; fi && \
+        if [ -d packaging/polkit-1 ]; then mkdir -p /out/usr/share/polkit-1 && cp -r packaging/polkit-1/. /out/usr/share/polkit-1/; fi && \
+        if [ -d packaging/dbus-1 ]; then mkdir -p /out/usr/share/dbus-1 && cp -r packaging/dbus-1/. /out/usr/share/dbus-1/; fi && \
+        if [ -d packaging/systemd/user ]; then mkdir -p /out/usr/lib/systemd/user && cp -r packaging/systemd/user/. /out/usr/lib/systemd/user/; fi && \
+        rm -rf target || exit 1; \
+    done && \
+    rm -rf /root/.cargo /root/.rustup /build/ultima-*
 
 # Stage 2: Immutable Fedora COSMIC Atomic bootc base
 FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS ultima-base
 
-# Install compiled Ultima OS Rust binaries into /usr/bin
-COPY --from=rust-builder /out/usr/bin/ /usr/bin/
+# Install compiled Ultima OS binaries and the Phase 2 apps' files under /usr
+COPY --from=rust-builder /out/usr/ /usr/
+
+# The Hub replaces COSMIC's notification daemon: cosmic-session keeps starting
+# "cosmic-notifications", which is now a launcher that runs ultima-hubd and falls back to
+# COSMIC's original (moved aside) on opt-out or repeated crashes.
+COPY ultima-shell/crates/ultima-hubd/data/cosmic-notifications-launcher /usr/libexec/ultima/cosmic-notifications-launcher
 
 # Bake Ultima OS system defaults (COSMIC .ron theme/panel/wallpaper, SVG emblem, GTK/Flatpak/Firefox policies, ntsync, systemd units)
 COPY ultima-image/files/system/ /
@@ -85,8 +140,23 @@ RUN dnf5 install -y \
         opensc \
         p11-kit \
         btrfs-progs \
-        policycoreutils-python-utils && \
-    (dnf5 install -y --skip-unavailable playerctl umu-launcher wl-clip-persist || true) && \
+        policycoreutils-python-utils \
+        borgbackup \
+        libsecret \
+        udisks2 \
+        xdg-utils \
+        gstreamer1-plugins-base \
+        gstreamer1-plugins-good \
+        gstreamer1-plugins-bad-free && \
+    (dnf5 install -y --skip-unavailable playerctl umu-launcher wl-clip-persist \
+        mesa-va-drivers intel-media-driver libva-utils python3-pyfuse3 || true) && \
+    if [ -x /usr/bin/cosmic-notifications ] && [ ! -e /usr/libexec/ultima/cosmic-notifications.upstream ]; then \
+        mv /usr/bin/cosmic-notifications /usr/libexec/ultima/cosmic-notifications.upstream; fi && \
+    install -m0755 /usr/libexec/ultima/cosmic-notifications-launcher /usr/bin/cosmic-notifications && \
+    for entry in com.system76.CosmicStore com.system76.CosmicPlayer; do \
+        f="/usr/share/applications/${entry}.desktop"; \
+        if [ -f "$f" ] && ! grep -q '^NoDisplay=true' "$f"; then sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; fi; \
+    done && \
     dnf5 clean all && \
     rm -rf /var/cache/libdnf5 /var/cache/dnf /var/log/dnf* /tmp/* && \
     glib-compile-schemas /usr/share/glib-2.0/schemas && \
@@ -106,7 +176,8 @@ RUN dnf5 install -y \
         if [ -e "/usr/lib/systemd/system/${unit}" ]; then systemctl enable "${unit}"; fi; \
     done && \
     systemctl --global enable \
-        ultima-hubd.service \
+        ultima-backup-auto.timer \
+        ultima-backup-auto.path \
         ultima-secpakd.service \
         ultima-perm-guard.service \
         ultima-freezer.service \
