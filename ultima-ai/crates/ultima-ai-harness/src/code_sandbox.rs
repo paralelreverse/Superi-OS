@@ -431,8 +431,18 @@ mod tests {
         assert_eq!(out3.len(), short_lim.max_output_bytes);
 
         // 4. If host permits unprivileged bwrap, verify live no-network & no-/home isolation
+        let mut probe_args = vec![
+            "--unshare-all".into(),
+            "--ro-bind".into(),
+            "/usr".into(),
+            "/usr".into(),
+        ];
+        add_usr_compat_mount(&mut probe_args, "/bin", "usr/bin");
+        add_usr_compat_mount(&mut probe_args, "/lib", "usr/lib");
+        add_usr_compat_mount(&mut probe_args, "/lib64", "usr/lib64");
+        probe_args.extend(["--".into(), "/usr/bin/true".into()]);
         let bwrap_works = std::process::Command::new("bwrap")
-            .args(["--unshare-all", "--ro-bind", "/usr", "/usr", "--", "/usr/bin/true"])
+            .args(&probe_args)
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
