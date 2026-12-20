@@ -1,5 +1,5 @@
 name := 'cosmic-player'
-export APPID := 'com.system76.CosmicPlayer'
+export APPID := 'org.ultima.Player'
 
 rootdir := ''
 prefix := '/usr'
@@ -77,9 +77,7 @@ install:
     install -Dm0644 {{desktop-src}} {{desktop-dst}}
     install -Dm0644 {{metainfo-src}} {{metainfo-dst}}
     install -Dm0644 {{thumbnailer-src}} {{thumbnailer-dst}}
-    for size in `ls {{icons-src}}`; do \
-        install -Dm0644 "{{icons-src}}/$size/apps/{{APPID}}.svg" "{{icons-dst}}/$size/apps/{{APPID}}.svg"; \
-    done
+    install -Dm0644 "{{icons-src}}/scalable/apps/{{APPID}}.svg" "{{icons-dst}}/scalable/apps/{{APPID}}.svg"
 
 # Uninstalls installed files
 uninstall:
@@ -87,9 +85,7 @@ uninstall:
     rm -f {{desktop-dst}}
     rm -f {{metainfo-dst}}
     rm -f {{thumbnailer-dst}}
-    for size in `ls {{icons-src}}`; do \
-        rm -f "{{icons-dst}}/$size/apps/{{APPID}}.svg"; \
-    done
+    rm -f "{{icons-dst}}/scalable/apps/{{APPID}}.svg"
 
 # Vendor dependencies locally
 vendor:

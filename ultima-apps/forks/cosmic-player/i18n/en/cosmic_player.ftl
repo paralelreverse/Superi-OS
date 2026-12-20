@@ -51,3 +51,29 @@ ab-repeat-clear = Clear A-B Repeat
 xdg-name = COSMIC Media Player
 xdg-comment = Media player for the COSMIC desktop
 xdg-keywords = Audio;Film;Movie;Music;Sound;Video;
+
+# Ultima Player
+
+ultima-xdg-name = Ultima Player
+ultima-xdg-comment = Hardware-accelerated video player with live captions and timeline events
+ultima-xdg-keywords = Audio;Film;Movie;Music;Sound;Video;Captions;Subtitles;Chapters;
+ultima-player = Ultima Player
+timeline-events-chapters = TIMELINE EVENTS & CHAPTERS
+tag-video = Tag Video
+export-clip = Export Clip
+previous-chapter = Previous chapter
+captions-on = Subtitles/ASR ON
+captions-off = Subtitles/ASR OFF
+hw-vaapi = Hardware Accelerated VA-API
+hw-nvdec = Hardware Accelerated NVDEC
+hw-v4l2 = Hardware Accelerated V4L2
+hw-other = Hardware Accelerated
+sw-decode = Software Decoding
+tag-placeholder = Add a tag
+save-tag = Save
+cancel = Cancel
+tag-saved = Tagged “{$tag}”
+tag-failed = Could not save the tag: {$error}
+exporting-clip = Exporting clip…
+clip-exported = Clip saved to {$path}
+clip-failed = Clip export failed: {$error}
