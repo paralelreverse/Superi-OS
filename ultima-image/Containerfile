@@ -74,7 +74,7 @@ RUN set -euo pipefail && \
     done
 
 # New Phase 2 apps (Music, Photos, Backup): one workspace each, laid out as
-# res/ (desktop, metainfo, icons) and optional packaging/ (polkit, D-Bus, systemd user units).
+# res/ or data/ (desktop, metainfo, icons) and optional packaging/ (polkit, D-Bus, systemd user units).
 # Binaries ending in -helper are root helpers started through pkexec: they go to /usr/libexec/ultima.
 RUN set -euo pipefail && \
     for app in /build/ultima-apps/apps/*/; do \
@@ -87,9 +87,11 @@ RUN set -euo pipefail && \
                 *) install -Dm0755 "${bin}" "/out/usr/bin/$(basename "${bin}")" ;; \
             esac; \
         done && \
-        for f in res/*.desktop; do if [ -e "$f" ]; then install -Dm0644 "$f" "/out/usr/share/applications/$(basename "$f")"; fi; done && \
-        for f in res/*.metainfo.xml; do if [ -e "$f" ]; then install -Dm0644 "$f" "/out/usr/share/metainfo/$(basename "$f")"; fi; done && \
-        if [ -d res/icons ]; then mkdir -p /out/usr/share/icons && cp -r res/icons/. /out/usr/share/icons/; fi && \
+        for d in res data; do \
+            for f in ${d}/*.desktop; do if [ -e "$f" ]; then install -Dm0644 "$f" "/out/usr/share/applications/$(basename "$f")"; fi; done && \
+            for f in ${d}/*.metainfo.xml; do if [ -e "$f" ]; then install -Dm0644 "$f" "/out/usr/share/metainfo/$(basename "$f")"; fi; done && \
+            if [ -d ${d}/icons ]; then mkdir -p /out/usr/share/icons && cp -r ${d}/icons/. /out/usr/share/icons/; fi || exit 1; \
+        done && \
         if [ -d packaging/polkit-1 ]; then mkdir -p /out/usr/share/polkit-1 && cp -r packaging/polkit-1/. /out/usr/share/polkit-1/; fi && \
         if [ -d packaging/dbus-1 ]; then mkdir -p /out/usr/share/dbus-1 && cp -r packaging/dbus-1/. /out/usr/share/dbus-1/; fi && \
         if [ -d packaging/systemd/user ]; then mkdir -p /out/usr/lib/systemd/user && cp -r packaging/systemd/user/. /out/usr/lib/systemd/user/; fi && \
