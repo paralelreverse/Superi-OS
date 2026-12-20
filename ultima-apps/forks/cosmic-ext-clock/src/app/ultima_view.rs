@@ -282,7 +282,8 @@ impl ClockApp {
         self.alarms = local;
         self.daemon.alarms = wire;
         self.save();
-        self.apply_ringing(std::mem::take(&mut self.daemon.ringing));
+        let ringing = std::mem::take(&mut self.daemon.ringing);
+        self.apply_ringing(ringing);
     }
 
     fn apply_ringing(&mut self, ringing: Vec<RingingItem>) {
