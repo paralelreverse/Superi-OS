@@ -38,6 +38,7 @@ mod menu;
 mod mpris;
 mod project;
 mod thumbnail;
+mod ultima;
 mod video;
 #[cfg(feature = "xdg-portal")]
 mod xdg_portals;
@@ -120,6 +121,9 @@ mod tests {
 fn main() -> Result<(), Box<dyn Error>> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
 
+    // Ultima: prefer VA-API decoders; must happen before GStreamer starts.
+    ultima::media_info::prefer_vaapi();
+
     let args = argparse::parse();
 
     if let Some(output) = args.thumbnail_opt {
@@ -193,6 +197,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         config_state,
         url_opt: args.url_opt,
         urls: args.urls,
+        start_sec_opt: args.start_sec_opt,
     };
     cosmic::app::run::<App>(settings, flags)?;
 
@@ -255,6 +260,7 @@ pub struct Flags {
     config_state: ConfigState,
     url_opt: Option<url::Url>,
     urls: Option<Vec<url::Url>>,
+    start_sec_opt: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -359,6 +365,7 @@ pub enum Message {
     ControlsHoverExit,
     SystemThemeModeChange(cosmic_theme::ThemeMode),
     WindowClose,
+    Ultima(ultima::UltimaMessage),
 }
 
 /// The [`App`] stores application-specific state.
@@ -394,6 +401,7 @@ pub struct App {
     playback_speed: f64,
     #[cfg(feature = "xdg-portal")]
     inhibit: tokio::sync::watch::Sender<bool>,
+    ultima: ultima::UltimaState,
 }
 
 impl App {
@@ -418,6 +426,7 @@ impl App {
         self.current_audio = -1;
         self.text_codes.clear();
         self.current_text = None;
+        self.ultima_on_close();
         self.update_mpris_meta();
         self.update_nav_bar_active();
         self.allow_idle();
@@ -510,7 +519,8 @@ impl App {
             && let Some(video) = &mut self.video_opt {
                 Self::apply_speed(video, self.playback_speed);
             }
-        self.update_title()
+        let ultima = self.ultima_on_load();
+        Task::batch([ultima, self.update_title()])
     }
 
     fn open_folder<P: AsRef<Path>>(&mut self, path: P, mut position: u16, indent: u16) {
@@ -881,9 +891,10 @@ impl App {
     }
 
     fn update_title(&mut self) -> Task<Message> {
-        //TODO: filename?
-        let title = "COSMIC Media Player";
-        self.set_window_title(title.to_string(), self.core.main_window_id().unwrap())
+        // Ultima: `filename — 1080p · 24fps · Hardware Accelerated VA-API`
+        let title = self.ultima_title();
+        self.set_header_title(title.clone());
+        self.set_window_title(title, self.core.main_window_id().unwrap())
     }
 
     /// Allow screen to dim or turn off if there is no input from the user.
@@ -925,7 +936,7 @@ impl Application for App {
     type Message = Message;
 
     /// The unique application ID to supply to the window manager.
-    const APP_ID: &'static str = "com.system76.CosmicPlayer";
+    const APP_ID: &'static str = "org.ultima.Player";
 
     fn core(&self) -> &Core {
         &self.core
@@ -946,6 +957,7 @@ impl Application for App {
             tx
         };
 
+        let start_sec_opt = flags.start_sec_opt;
         let mut app = App {
             core,
             flags,
@@ -974,6 +986,7 @@ impl Application for App {
             playback_speed: 1.0,
             #[cfg(feature = "xdg-portal")]
             inhibit,
+            ultima: ultima::UltimaState::new(start_sec_opt),
         };
 
         // Do not show nav bar by default. Will be opened by open_project if needed
@@ -1676,6 +1689,7 @@ impl Application for App {
 
                     self.update_controls(self.dropdown_opt.is_some());
                 }
+                return self.ultima_on_frame();
             }
             Message::Reload => {
                 return self.load();
@@ -1702,6 +1716,7 @@ impl Application for App {
                 self.album_art_opt = None;
                 process::exit(0);
             }
+            Message::Ultima(message) => return self.update_ultima(message),
         }
         Task::none()
     }
@@ -1990,6 +2005,9 @@ impl Application for App {
                 .into(),
             );
         }
+        if let Some(caption) = self.ultima_caption() {
+            popup_items.push(caption);
+        }
         if self.controls {
             let mut row = widget::row::with_capacity(9)
                 .align_y(Alignment::Center)
@@ -2060,15 +2078,21 @@ impl Application for App {
                 }),
                 widget::tooltip::Position::Top,
             ));
+            for button in self.ultima_control_buttons() {
+                row = row.push(button);
+            }
             if self.core.is_condensed() {
                 row = row.push(widget::space::horizontal());
             } else {
                 row = row
                     .push(widget::text(format_time(self.position)).font(font::mono()))
                     .push(
-                        Slider::new(0.0..=self.duration, self.position, Message::Seek)
-                            .step(0.1)
-                            .on_release(Message::SeekRelease),
+                        self.ultima_seek_bar(
+                            Slider::new(0.0..=self.duration, self.position, Message::Seek)
+                                .step(0.1)
+                                .on_release(Message::SeekRelease)
+                                .into(),
+                        ),
                     )
                     .push(
                         widget::text(format_time(self.duration - self.position)).font(font::mono()),
@@ -2131,11 +2155,12 @@ impl Application for App {
                                 .align_y(Alignment::Center)
                                 .spacing(space_xxs)
                                 .push(widget::text(format_time(self.position)).font(font::mono()))
-                                .push(
+                                .push(self.ultima_seek_bar(
                                     Slider::new(0.0..=self.duration, self.position, Message::Seek)
                                         .step(0.1)
-                                        .on_release(Message::SeekRelease),
-                                )
+                                        .on_release(Message::SeekRelease)
+                                        .into(),
+                                ))
                                 .push(
                                     widget::text(format_time(self.duration - self.position))
                                         .font(font::mono()),
@@ -2146,6 +2171,13 @@ impl Application for App {
                     )
                     .on_press(Message::ShowControls)
                     .into(),
+                );
+            }
+            if let Some(panel) = self.ultima_timeline_panel() {
+                popup_items.push(
+                    widget::mouse_area(panel)
+                        .on_press(Message::ShowControls)
+                        .into(),
                 );
             }
         }
@@ -2234,6 +2266,7 @@ impl Application for App {
         {
             subscriptions.push(mpris::subscription());
         }
+        subscriptions.push(ultima::automation::subscription());
 
         Subscription::batch(subscriptions)
     }

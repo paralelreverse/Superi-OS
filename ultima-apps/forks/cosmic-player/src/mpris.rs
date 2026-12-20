@@ -128,12 +128,12 @@ impl RootInterface for Player {
 
     async fn identity(&self) -> fdo::Result<String> {
         log::info!("Identity");
-        Ok("COSMIC Player".to_string())
+        Ok("Ultima Player".to_string())
     }
 
     async fn desktop_entry(&self) -> fdo::Result<String> {
         log::info!("DesktopEntry");
-        Ok("com.system76.CosmicPlayer".to_string())
+        Ok("org.ultima.Player".to_string())
     }
 
     async fn supported_uri_schemes(&self) -> fdo::Result<Vec<String>> {

@@ -62,6 +62,19 @@ pub fn parse() -> Arguments {
                         warn!("thumbnail requires value");
                     }
                 }
+                // Ultima: `--start-sec N` (see ultima-media-core's build_player_jump_args)
+                Ok("start-sec") => {
+                    match opt_value
+                        .or_else(|| raw_args.next_os(&mut cursor))
+                        .and_then(|value| value.to_str())
+                        .map(str::parse::<f64>)
+                    {
+                        Some(Ok(secs)) if secs.is_finite() && secs >= 0.0 => {
+                            arguments.start_sec_opt = Some(secs);
+                        }
+                        _ => warn!("start-sec requires a number of seconds"),
+                    }
+                }
                 Ok("version") => print_version(),
                 _ => warn!("unexpected flag: {}", arg.display()),
             }
@@ -96,6 +109,8 @@ pub struct Arguments {
     pub url_opt: Option<Url>,
     pub thumbnail_opt: Option<PathBuf>,
     pub size_opt: Option<(u32, u32)>,
+    /// Ultima: seek here once the file is playing.
+    pub start_sec_opt: Option<f64>,
 }
 
 // #[derive(Debug)]
@@ -151,7 +166,8 @@ Options:
   -h, --help               Show this message
   -V, --version            Show the version of cosmic-player
   --thumbnail <output>     Generate thumbnail and save in output
-  --size <width>x<height>  Thumbnail size in pixels"#
+  --size <width>x<height>  Thumbnail size in pixels
+  --start-sec <seconds>    Start playback at this position (Ultima)"#
     );
 
     std::process::exit(0);
