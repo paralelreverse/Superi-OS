@@ -444,23 +444,9 @@ impl cosmic::Application for StartMenuApplet {
                     self.search_response = SearchResponse::default();
                     return Task::none();
                 }
-                let category = self.active_search_category.as_str().to_string();
+                let cat = self.active_search_category;
                 Task::perform(
-                    async move {
-                        let Ok(conn) = zbus::Connection::session().await else {
-                            return SearchResponse { query: q, ..Default::default() };
-                        };
-                        let Ok(proxy) = UltimaSearchProxy::new(&conn).await else {
-                            return SearchResponse { query: q, ..Default::default() };
-                        };
-                        match proxy.search(&q, &category, 20).await {
-                            Ok(json) => serde_json::from_str(&json).unwrap_or_else(|_| SearchResponse {
-                                query: q,
-                                ..Default::default()
-                            }),
-                            Err(_) => SearchResponse { query: q, ..Default::default() },
-                        }
-                    },
+                    crate::search_view::fetch_search_results(q, cat),
                     |resp| cosmic::Action::App(Message::SearchResultReady(resp)),
                 )
             }
@@ -494,32 +480,71 @@ impl cosmic::Application for StartMenuApplet {
             }
             Message::SearchView(SearchViewMessage::SelectCategory(cat)) => {
                 self.active_search_category = cat;
-                Task::none()
+                let q = self.search_query.clone();
+                if q.trim().is_empty() {
+                    return Task::none();
+                }
+                Task::perform(
+                    crate::search_view::fetch_search_results(q, cat),
+                    |resp| cosmic::Action::App(Message::SearchResultReady(resp)),
+                )
             }
             Message::SearchView(SearchViewMessage::TriggerAction { path, action_id, start_sec }) => {
-                if action_id == "reveal" {
-                    let parent = Path::new(&path)
-                        .parent()
-                        .unwrap_or_else(|| Path::new("/"))
-                        .to_string_lossy()
-                        .to_string();
-                    let _ = Command::new("cosmic-files").arg(parent).spawn();
-                } else if let Some(sec) = start_sec {
-                    if Command::new("cosmic-player")
-                        .args(["--start-sec", &sec.to_string(), &path])
-                        .spawn()
-                        .is_err()
-                    {
-                        if Command::new("mpv")
-                            .args([format!("--start={sec}"), path.clone()])
-                            .spawn()
-                            .is_err()
-                        {
+                match action_id.as_str() {
+                    "reveal" => {
+                        let parent = Path::new(&path)
+                            .parent()
+                            .unwrap_or_else(|| Path::new("/"))
+                            .to_string_lossy()
+                            .to_string();
+                        if Command::new("cosmic-files").arg(&parent).spawn().is_err() {
+                            let _ = Command::new("xdg-open").arg(&parent).spawn();
+                        }
+                    }
+                    "open_freecad" => {
+                        if Command::new("freecad").arg(&path).spawn().is_err() {
+                            if Command::new("FreeCAD").arg(&path).spawn().is_err() {
+                                let _ = Command::new("xdg-open").arg(&path).spawn();
+                            }
+                        }
+                    }
+                    "play_music" | "view_lyrics" => {
+                        if Command::new("ultima-music").arg(&path).spawn().is_err() {
                             let _ = Command::new("xdg-open").arg(&path).spawn();
                         }
                     }
-                } else {
-                    let _ = Command::new("xdg-open").arg(&path).spawn();
+                    "view_photo" => {
+                        if Command::new("ultima-photos").arg(&path).spawn().is_err() {
+                            let _ = Command::new("xdg-open").arg(&path).spawn();
+                        }
+                    }
+                    "play_video" => {
+                        if let Some(sec) = start_sec {
+                            if Command::new("cosmic-player")
+                                .args(["--start-sec", &sec.to_string(), &path])
+                                .spawn()
+                                .is_err()
+                            {
+                                if Command::new("mpv")
+                                    .args([format!("--start={sec}"), path.clone()])
+                                    .spawn()
+                                    .is_err()
+                                {
+                                    let _ = Command::new("xdg-open").arg(&path).spawn();
+                                }
+                            }
+                        } else if Command::new("cosmic-player").arg(&path).spawn().is_err() {
+                            let _ = Command::new("xdg-open").arg(&path).spawn();
+                        }
+                    }
+                    "open_video" => {
+                        if Command::new("cosmic-player").arg(&path).spawn().is_err() {
+                            let _ = Command::new("xdg-open").arg(&path).spawn();
+                        }
+                    }
+                    _ => {
+                        let _ = Command::new("xdg-open").arg(&path).spawn();
+                    }
                 }
                 Task::none()
             }

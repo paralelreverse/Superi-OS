@@ -44,6 +44,106 @@ pub struct UltimaXattrs {
     pub hash: Option<String>,
 }
 
+fn merge_string_list_dedup(target: &mut Vec<String>, incoming: &[String]) {
+    for item in incoming {
+        let trimmed = item.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let exists = target.iter().any(|e| e.eq_ignore_ascii_case(trimmed));
+        if !exists {
+            target.push(trimmed.to_string());
+        }
+    }
+}
+
+impl UltimaXattrs {
+    /// Merge non-empty fields from `patch` into `self` without wiping existing metadata.
+    /// List fields (`tags`, `objects`, `people`) are deduplicated case-insensitively.
+    pub fn merge_from(&mut self, patch: &UltimaXattrs) {
+        if let Some(ref s) = patch.summary {
+            if !s.trim().is_empty() {
+                self.summary = Some(s.clone());
+            }
+        }
+        merge_string_list_dedup(&mut self.tags, &patch.tags);
+        merge_string_list_dedup(&mut self.objects, &patch.objects);
+        merge_string_list_dedup(&mut self.people, &patch.people);
+        if let Some(ref s) = patch.ocr {
+            if !s.trim().is_empty() {
+                self.ocr = Some(s.clone());
+            }
+        }
+        if let Some(ref s) = patch.location {
+            if !s.trim().is_empty() {
+                self.location = Some(s.clone());
+            }
+        }
+        if let Some(ref s) = patch.season {
+            if !s.trim().is_empty() {
+                self.season = Some(s.clone());
+            }
+        }
+        if let Some(ref s) = patch.hash {
+            if !s.trim().is_empty() {
+                self.hash = Some(s.clone());
+            }
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.summary.as_deref().map_or(true, |s| s.trim().is_empty())
+            && self.tags.is_empty()
+            && self.objects.is_empty()
+            && self.people.is_empty()
+            && self.ocr.as_deref().map_or(true, |s| s.trim().is_empty())
+            && self.location.as_deref().map_or(true, |s| s.trim().is_empty())
+            && self.season.as_deref().map_or(true, |s| s.trim().is_empty())
+            && self.hash.as_deref().map_or(true, |s| s.trim().is_empty())
+    }
+}
+
+fn split_csv(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// Read native `user.ultima.*` extended attributes from `path` on Unix filesystems.
+/// Returns `None` if unsupported or no `user.ultima.*` attributes are present.
+#[cfg(unix)]
+pub fn read_native_xattrs(path: &Path) -> Option<UltimaXattrs> {
+    let get = |key: &str| -> Option<String> {
+        xattr::get(path, key)
+            .ok()
+            .flatten()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    let attrs = UltimaXattrs {
+        summary: get(XATTR_SUMMARY),
+        tags: get(XATTR_TAGS).map(|s| split_csv(&s)).unwrap_or_default(),
+        objects: get(XATTR_OBJECTS).map(|s| split_csv(&s)).unwrap_or_default(),
+        people: get(XATTR_PEOPLE).map(|s| split_csv(&s)).unwrap_or_default(),
+        ocr: get(XATTR_OCR),
+        location: get(XATTR_LOCATION),
+        season: get(XATTR_SEASON),
+        hash: get(XATTR_HASH),
+    };
+    if attrs.is_empty() {
+        None
+    } else {
+        Some(attrs)
+    }
+}
+
+#[cfg(not(unix))]
+pub fn read_native_xattrs(_path: &Path) -> Option<UltimaXattrs> {
+    None
+}
+
 /// Fast `blake3` head/tail fingerprint (first 64 KiB + last 64 KiB + total length)
 /// used to detect real content edits and relink moved files across non-xattr volumes.
 pub fn compute_head_tail_fingerprint(path: &Path) -> Result<String, std::io::Error> {
@@ -168,6 +268,46 @@ impl MetadataFallbackDb {
         Ok(())
     }
 
+    /// Load merged metadata for `path` from SQLite overflow (by `(device_id, inode)` or
+    /// `blake3` fingerprint) overlaid with any native `user.ultima.*` xattrs.
+    pub fn load_for_file(&self, path: &Path) -> Option<UltimaXattrs> {
+        let native = read_native_xattrs(path);
+        let id = file_identity(path).ok();
+        let fp = native
+            .as_ref()
+            .and_then(|n| n.hash.clone())
+            .or_else(|| compute_head_tail_fingerprint(path).ok());
+
+        let overflow = match (id, fp.as_deref()) {
+            (Some(fid), Some(hash)) => self.load_fallback(fid, hash).ok().flatten(),
+            (Some(fid), None) => self.load_fallback(fid, "").ok().flatten(),
+            _ => None,
+        };
+
+        match (overflow, native) {
+            (None, None) => None,
+            (Some(o), None) => Some(o),
+            (None, Some(n)) => Some(n),
+            (Some(mut o), Some(n)) => {
+                o.merge_from(&n);
+                Some(o)
+            }
+        }
+    }
+
+    /// Read existing metadata, merge `patch` without clobbering earlier stages, and persist
+    /// back to native `xattr` + SQLite overflow fallback.
+    pub fn merge_and_save_for_file(
+        &self,
+        path: &Path,
+        patch: &UltimaXattrs,
+    ) -> Result<UltimaXattrs, MetadataStoreError> {
+        let mut merged = self.load_for_file(path).unwrap_or_default();
+        merged.merge_from(patch);
+        self.save_for_file(path, &merged)?;
+        Ok(merged)
+    }
+
     /// Look up overflow metadata by `(device_id, inode)`, falling back to `blake3`
     /// head/tail fingerprint if the file was moved across directories or volumes.
     pub fn load_fallback(
@@ -186,6 +326,10 @@ impl MetadataFallbackDb {
 
         if let Some(json) = by_inode {
             return Ok(Some(serde_json::from_str(&json)?));
+        }
+
+        if fingerprint.is_empty() {
+            return Ok(None);
         }
 
         let by_fp: Option<String> = self
@@ -280,5 +424,70 @@ mod tests {
             .expect("should relink via blake3 fingerprint");
         assert_eq!(loaded.tags, vec!["engineering", "cad"]);
         assert_eq!(loaded.location.as_deref(), Some("Prague"));
+    }
+
+    #[test]
+    fn merges_metadata_stages_without_clobbering_existing_fields() {
+        let mut base = UltimaXattrs {
+            location: Some("Prague".into()),
+            season: Some("autumn".into()),
+            tags: vec!["engineering".into()],
+            hash: Some("h1".into()),
+            ..Default::default()
+        };
+        let tier1 = UltimaXattrs {
+            people: vec!["Alex M.".into()],
+            objects: vec!["bracket".into()],
+            ocr: Some("SPEC-2026".into()),
+            tags: vec!["Engineering".into(), "cad".into()],
+            ..Default::default()
+        };
+        base.merge_from(&tier1);
+
+        let tier2 = UltimaXattrs {
+            summary: Some("Structural load test report.".into()),
+            ..Default::default()
+        };
+        base.merge_from(&tier2);
+
+        assert_eq!(base.location.as_deref(), Some("Prague"));
+        assert_eq!(base.season.as_deref(), Some("autumn"));
+        assert_eq!(base.hash.as_deref(), Some("h1"));
+        assert_eq!(base.people, vec!["Alex M."]);
+        assert_eq!(base.objects, vec!["bracket"]);
+        assert_eq!(base.ocr.as_deref(), Some("SPEC-2026"));
+        assert_eq!(base.summary.as_deref(), Some("Structural load test report."));
+        assert_eq!(base.tags, vec!["engineering", "cad"]);
+    }
+
+    #[test]
+    fn merge_and_save_preserves_across_writes_on_temp_file() {
+        let path = std::env::temp_dir().join(format!("ultima_xattr_merge_{}.txt", std::process::id()));
+        std::fs::write(&path, b"hello ultima metadata").unwrap();
+        let db = MetadataFallbackDb::open_in_memory().unwrap();
+
+        let classic = UltimaXattrs {
+            season: Some("summer".into()),
+            location: Some("Vienna".into()),
+            ..Default::default()
+        };
+        db.merge_and_save_for_file(&path, &classic).unwrap();
+
+        let tier1 = UltimaXattrs {
+            tags: vec!["travel".into()],
+            objects: vec!["dog".into()],
+            ..Default::default()
+        };
+        let merged = db.merge_and_save_for_file(&path, &tier1).unwrap();
+        assert_eq!(merged.season.as_deref(), Some("summer"));
+        assert_eq!(merged.location.as_deref(), Some("Vienna"));
+        assert_eq!(merged.tags, vec!["travel"]);
+        assert_eq!(merged.objects, vec!["dog"]);
+
+        let reloaded = db.load_for_file(&path).unwrap();
+        assert_eq!(reloaded.location.as_deref(), Some("Vienna"));
+        assert_eq!(reloaded.objects, vec!["dog"]);
+
+        let _ = std::fs::remove_file(&path);
     }
 }

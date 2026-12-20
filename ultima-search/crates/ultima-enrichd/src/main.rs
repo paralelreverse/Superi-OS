@@ -1,8 +1,9 @@
 //! `ultima-enrichd` — Idle-only sequential background metadata enricher.
 //! Runs a startup directory walk + live recursive `notify` watcher over user folders
 //! (`~/Documents`, `~/Downloads`, `~/Pictures`, `~/Music`, `~/Videos`) with 30s save
-//! debounce, `blake3` hash dedupe, real AC/CPU power probing, and full writeback of
-//! Classic, Tier 1, and Tier 2 (`LFM3-VL` summaries + 256d vectors) into `xattr` + `search.db`.
+//! debounce, `blake3` hash dedupe, deleted-file cleanup, real AC/CPU/AI-master probing,
+//! and non-clobbering writeback of Classic, Tier 1, and Tier 2 (`LFM3-VL` summaries +
+//! 256d vectors) into `xattr` + `metadata_store.db` + `search.db`.
 
 mod classic;
 mod debounce;
@@ -90,17 +91,25 @@ fn read_system_power_state() -> SystemPowerState {
         .map(|load1| (load1 * 25.0).clamp(0.0, 100.0))
         .unwrap_or(15.0);
 
-    let tier2_enabled = dirs::config_dir()
+    let settings_json = dirs::config_dir()
         .map(|c| c.join("ultima/settings.json"))
         .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+
+    let tier2_enabled = settings_json
+        .as_ref()
         .and_then(|v| v.get("tier2_multimodal_search")?.as_bool())
         .unwrap_or(false);
+    let ai_master_enabled = settings_json
+        .as_ref()
+        .and_then(|v| v.get("ai_master_enabled")?.as_bool())
+        .unwrap_or(true);
 
     SystemPowerState {
         on_ac_power,
         cpu_load_pct,
         tier2_enabled,
+        ai_master_enabled,
     }
 }
 
@@ -116,6 +125,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir_all(&data_dir)?;
 
     let mut search_db = SearchDb::open(&data_dir.join("search.db"))?;
+    let pruned = search_db.prune_missing_files().unwrap_or(0);
+    if pruned > 0 {
+        tracing::info!(pruned, "Removed stale entries for deleted files on startup");
+    }
+
     let fallback_db = MetadataFallbackDb::open(&data_dir.join("metadata_store.db"))?;
     let mut debouncer = SaveDebouncer::new(DEFAULT_SAVE_DEBOUNCE);
     let mut queue = SequentialIdleQueue::new();
@@ -134,14 +148,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         queue.enqueue_file(path, initial_tier2);
     }
 
-    // 2. Live recursive notify watcher feeding 30s SaveDebouncer.
+    // 2. Live recursive notify watcher feeding 30s SaveDebouncer (handles creates, edits, deletes).
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<PathBuf>();
     let mut watcher: Option<RecommendedWatcher> = notify::recommended_watcher(move |res: Result<notify::Event, _>| {
         if let Ok(ev) = res {
             for p in ev.paths {
-                if p.is_file() {
-                    let _ = tx.send(p);
-                }
+                let _ = tx.send(p);
             }
         }
     })
@@ -159,72 +171,133 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tick.tick().await;
         let now = Instant::now();
         while let Ok(changed_path) = rx.try_recv() {
-            debouncer.record_event(changed_path, now);
+            if !changed_path.exists() {
+                let p_str = changed_path.to_string_lossy().to_string();
+                let _ = search_db.delete_file_by_path(&p_str);
+            } else if changed_path.is_file() {
+                debouncer.record_event(changed_path, now);
+            }
         }
 
         let power = read_system_power_state();
         for ready_path in debouncer.drain_ready(now) {
-            queue.enqueue_file(ready_path, power.tier2_enabled);
+            if ready_path.is_file() {
+                queue.enqueue_file(ready_path, power.tier2_enabled);
+            } else {
+                let p_str = ready_path.to_string_lossy().to_string();
+                let _ = search_db.delete_file_by_path(&p_str);
+            }
         }
 
         if let Some(job) = queue.pop_next(power) {
+            if !job.path.is_file() {
+                let p_str = job.path.to_string_lossy().to_string();
+                let _ = search_db.delete_file_by_path(&p_str);
+                if job.stage != EnrichmentStage::Classic {
+                    queue.mark_heavy_stage_finished();
+                }
+                continue;
+            }
+
             match job.stage {
                 EnrichmentStage::Classic => {
-                    if let Ok((record, chunks)) = extract_classic_record(&job.path, None) {
+                    if let Ok((mut record, chunks)) = extract_classic_record(&job.path, None) {
                         if debouncer.has_content_changed(&job.path, &record.blake3_hash) {
-                            let attrs = UltimaXattrs {
+                            let existing_tags: Vec<String> = record
+                                .tags_csv
+                                .split(',')
+                                .map(|s| s.trim().to_string())
+                                .filter(|s| !s.is_empty())
+                                .collect();
+                            let patch = UltimaXattrs {
+                                tags: existing_tags,
                                 season: record.season.clone(),
                                 location: record.location_city.clone(),
                                 hash: Some(record.blake3_hash.clone()),
                                 ..Default::default()
                             };
-                            let _ = fallback_db.save_for_file(&job.path, &attrs);
+                            if let Ok(merged) = fallback_db.merge_and_save_for_file(&job.path, &patch)
+                            {
+                                if !merged.tags.is_empty() {
+                                    record.tags_csv = merged.tags.join(", ");
+                                }
+                                if !merged.objects.is_empty() {
+                                    record.objects_csv = merged.objects.join(", ");
+                                }
+                                if !merged.people.is_empty() {
+                                    record.people_csv = merged.people.join(", ");
+                                }
+                                if record.summary.is_none() {
+                                    record.summary = merged.summary;
+                                }
+                            }
                             let _ = search_db.upsert_file_atomic(&record, &chunks);
                         }
                     }
                 }
                 EnrichmentStage::Tier1VisionOcrAsr => {
                     let (file_type, _) = classic::classify_file_type(&job.path);
-                    let res = run_tier1_for_file(&job.path, file_type, &tier1_models);
-                    if !res.chunks.is_empty() || !res.people.is_empty() || !res.objects.is_empty() {
-                        let path_str = job.path.to_string_lossy().to_string();
+                    let path_str = job.path.to_string_lossy().to_string();
+                    let hash = search_db
+                        .get_file_by_path(&path_str)
+                        .map(|f| f.blake3_hash)
+                        .unwrap_or_default();
+                    let res = run_tier1_for_file(&job.path, file_type, &hash, &tier1_models);
+                    if !res.chunks.is_empty()
+                        || !res.people.is_empty()
+                        || !res.objects.is_empty()
+                        || !res.faces.is_empty()
+                        || res.thumbnail_path.is_some()
+                    {
                         let _ = search_db.update_tier1_metadata(
                             &path_str,
                             &res.people,
                             &res.objects,
                             &res.chunks,
                         );
-                        let attrs = UltimaXattrs {
+                        if !res.faces.is_empty() {
+                            let _ = search_db.upsert_faces(&path_str, &res.faces);
+                        }
+                        if let Some(ref thumb) = res.thumbnail_path {
+                            let _ = search_db.update_thumbnail(&path_str, thumb);
+                        }
+                        let patch = UltimaXattrs {
                             people: res.people,
                             objects: res.objects,
                             ocr: res.ocr_snippet,
                             ..Default::default()
                         };
-                        let _ = fallback_db.save_for_file(&job.path, &attrs);
+                        let _ = fallback_db.merge_and_save_for_file(&job.path, &patch);
                     }
                     queue.mark_heavy_stage_finished();
                 }
                 EnrichmentStage::Tier2MultimodalVectors => {
-                    if let Some(text) = classic::extract_document_text(&job.path) {
-                        if let Some(vec256) = generate_embedding_256d(&ai_endpoint, &text).await {
-                            let path_str = job.path.to_string_lossy().to_string();
-                            if let Some(file_id) = search_db.file_id_by_path(&path_str) {
-                                let _ = search_db.upsert_embedding(file_id, file_id, &vec256);
-                            }
+                    let path_str = job.path.to_string_lossy().to_string();
+                    if let Some((file_id, searchable)) =
+                        search_db.get_searchable_text_for_file(&path_str)
+                    {
+                        if let Some(vec256) = generate_embedding_256d(&ai_endpoint, &searchable).await
+                        {
+                            let _ = search_db.upsert_embedding(file_id, file_id, &vec256);
                         }
                     }
                     queue.mark_heavy_stage_finished();
                 }
                 EnrichmentStage::Tier2DocSummary => {
-                    if let Some(excerpt) = classic::extract_document_text(&job.path) {
-                        if let Some(summary) = generate_doc_summary(&ai_endpoint, &job.path, &excerpt).await {
-                            let path_str = job.path.to_string_lossy().to_string();
-                            let _ = search_db.update_summary(&path_str, &summary);
-                            let attrs = UltimaXattrs {
-                                summary: Some(summary),
-                                ..Default::default()
-                            };
-                            let _ = fallback_db.save_for_file(&job.path, &attrs);
+                    let (file_type, _) = classic::classify_file_type(&job.path);
+                    if file_type == "docs" {
+                        if let Some(excerpt) = classic::extract_document_text(&job.path) {
+                            if let Some(summary) =
+                                generate_doc_summary(&ai_endpoint, &job.path, &excerpt).await
+                            {
+                                let path_str = job.path.to_string_lossy().to_string();
+                                let _ = search_db.update_summary(&path_str, &summary);
+                                let patch = UltimaXattrs {
+                                    summary: Some(summary),
+                                    ..Default::default()
+                                };
+                                let _ = fallback_db.merge_and_save_for_file(&job.path, &patch);
+                            }
                         }
                     }
                     queue.mark_heavy_stage_finished();

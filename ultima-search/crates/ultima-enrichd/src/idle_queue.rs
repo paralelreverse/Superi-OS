@@ -23,6 +23,8 @@ pub struct SystemPowerState {
     pub on_ac_power: bool,
     pub cpu_load_pct: f32,
     pub tier2_enabled: bool,
+    /// Single master AI off-switch (`ai_master_enabled` in settings.json; default `true`).
+    pub ai_master_enabled: bool,
 }
 
 pub struct SequentialIdleQueue {
@@ -43,28 +45,43 @@ impl SequentialIdleQueue {
     }
 
     pub fn enqueue_file(&mut self, path: PathBuf, allow_tier2: bool) {
-        self.classic_queue.push_back(path.clone());
-        self.tier1_queue.push_back(path.clone());
+        if !self.classic_queue.contains(&path) {
+            self.classic_queue.push_back(path.clone());
+        }
+        if !self.tier1_queue.contains(&path) {
+            self.tier1_queue.push_back(path.clone());
+        }
         if allow_tier2 {
-            self.tier2_queue.push_back(EnrichmentJob {
+            let vec_job = EnrichmentJob {
                 path: path.clone(),
                 stage: EnrichmentStage::Tier2MultimodalVectors,
-            });
-            self.tier2_queue.push_back(EnrichmentJob {
+            };
+            if !self.tier2_queue.contains(&vec_job) {
+                self.tier2_queue.push_back(vec_job);
+            }
+            let sum_job = EnrichmentJob {
                 path,
                 stage: EnrichmentStage::Tier2DocSummary,
-            });
+            };
+            if !self.tier2_queue.contains(&sum_job) {
+                self.tier2_queue.push_back(sum_job);
+            }
         }
     }
 
     /// Pop the next permissible job without ever overlapping two heavy model stages.
     pub fn pop_next(&mut self, power: SystemPowerState) -> Option<EnrichmentJob> {
-        // Classic metadata is instant & synchronous; always runs first.
+        // Classic metadata is instant & synchronous; always runs first even if AI is off.
         if let Some(path) = self.classic_queue.pop_front() {
             return Some(EnrichmentJob {
                 path,
                 stage: EnrichmentStage::Classic,
             });
+        }
+
+        // Master AI off-switch pauses both Tier 1 and Tier 2.
+        if !power.ai_master_enabled {
+            return None;
         }
 
         // Enforce strict single heavy model residency in RAM.
@@ -109,11 +126,14 @@ mod tests {
     fn never_runs_two_heavy_stages_concurrently_and_gates_tier2_on_ac_power() {
         let mut q = SequentialIdleQueue::new();
         q.enqueue_file(PathBuf::from("/tmp/doc.md"), true);
+        // Duplicate enqueue is ignored
+        q.enqueue_file(PathBuf::from("/tmp/doc.md"), true);
 
         let battery_idle = SystemPowerState {
             on_ac_power: false,
             cpu_load_pct: 10.0,
             tier2_enabled: true,
+            ai_master_enabled: true,
         };
         assert_eq!(q.pop_next(battery_idle).unwrap().stage, EnrichmentStage::Classic);
         assert_eq!(q.pop_next(battery_idle).unwrap().stage, EnrichmentStage::Tier1VisionOcrAsr);
@@ -127,10 +147,25 @@ mod tests {
             on_ac_power: true,
             cpu_load_pct: 10.0,
             tier2_enabled: true,
+            ai_master_enabled: true,
         };
         assert_eq!(
             q.pop_next(ac_idle).unwrap().stage,
             EnrichmentStage::Tier2MultimodalVectors
         );
+    }
+
+    #[test]
+    fn master_ai_off_switch_keeps_classic_and_pauses_ai_stages() {
+        let mut q = SequentialIdleQueue::new();
+        q.enqueue_file(PathBuf::from("/tmp/note.md"), true);
+        let ai_off = SystemPowerState {
+            on_ac_power: true,
+            cpu_load_pct: 5.0,
+            tier2_enabled: true,
+            ai_master_enabled: false,
+        };
+        assert_eq!(q.pop_next(ai_off).unwrap().stage, EnrichmentStage::Classic);
+        assert!(q.pop_next(ai_off).is_none());
     }
 }
