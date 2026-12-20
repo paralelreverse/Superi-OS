@@ -6,8 +6,8 @@ use i18n_embed::DesktopLanguageRequester;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "clock",
-    about = "World clocks, alarms, timers, and a stopwatch for COSMIC",
+    name = "ultima-clock",
+    about = "Ultima Clock: alarms, world clocks, timers, and a stopwatch",
     version = env!("GIT_VERSION")
 )]
 struct Cli {
@@ -24,7 +24,7 @@ struct Cli {
     preview_theme: Option<PreviewTheme>,
 
     /// Screenshot harness only: select the initial page.
-    #[arg(long, hide = true, value_enum, default_value_t = PreviewPage::WorldClocks)]
+    #[arg(long, hide = true, value_enum, default_value_t = PreviewPage::Alarms)]
     preview_page: PreviewPage,
 }
 
@@ -36,8 +36,9 @@ enum PreviewTheme {
 
 #[derive(Clone, Copy, Debug, Default, clap::ValueEnum)]
 enum PreviewPage {
-    #[default]
     WorldClocks,
+    // Ultima: the Clock opens on Alarms.
+    #[default]
     Alarms,
     Timers,
     Stopwatch,
@@ -46,8 +47,9 @@ enum PreviewPage {
 impl PreviewPage {
     const fn position(self) -> u16 {
         match self {
-            Self::WorldClocks => 0,
-            Self::Alarms => 1,
+            // Ultima tab order: Alarms, World Clock, Timer, Stopwatch.
+            Self::Alarms => 0,
+            Self::WorldClocks => 1,
             Self::Timers => 2,
             Self::Stopwatch => 3,
         }
@@ -116,7 +118,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("clock=info")),
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("clock=info,ultima_clock=info")),
         )
         .init();
 
@@ -156,7 +158,7 @@ mod tests {
     #[test]
     fn preview_options_produce_deterministic_initial_state() {
         let cli = Cli::try_parse_from([
-            "clock",
+            "ultima-clock",
             "--preview",
             "--preview-window",
             "400x880",

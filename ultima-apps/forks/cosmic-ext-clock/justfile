@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-name := 'clock'
+# Ultima: the binary is ultima-clock.
+name := 'ultima-clock'
 apk-pkgname := 'cosmic-ext-clock'
 export APPID := 'org.cosmic_utils.clock'
 rootdir := ''
@@ -172,3 +173,10 @@ apk-build arch='x86_64':
 clean-all:
     cargo clean
     rm -rf vendor .cargo .flatpak-venv apk-out cargo-sources.json
+
+# Ultima: install Ultima Clock (binary ultima-clock, app ID org.ultima.Clock).
+install-ultima:
+    install -Dm0755 {{bin-src}} {{base-dir}}/bin/ultima-clock
+    install -Dm0644 ultima/org.ultima.Clock.desktop {{base-dir}}/share/applications/org.ultima.Clock.desktop
+    install -Dm0644 ultima/org.ultima.Clock.metainfo.xml {{base-dir}}/share/metainfo/org.ultima.Clock.metainfo.xml
+    install -Dm0644 ultima/icons/org.ultima.Clock.svg {{icons-dst}}/scalable/apps/org.ultima.Clock.svg

@@ -20,7 +20,7 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 
-const APP_ID: &str = "org.cosmic_utils.clock";
+const APP_ID: &str = crate::ultima::APP_ID;
 const ALARM_SOUND: &[u8] = include_bytes!("../resources/sounds/alarm.wav");
 static TIMER_NOTIFICATIONS: LazyLock<Mutex<TimerNotificationRegistry>> =
     LazyLock::new(|| Mutex::new(TimerNotificationRegistry::default()));
@@ -310,7 +310,7 @@ pub fn send_notification(
         }
         let mut notification = Notification::new();
         notification
-            .appname("Clock")
+            .appname("Ultima Clock")
             .summary(&summary)
             .body(&event.body())
             .icon(APP_ID)

@@ -880,8 +880,10 @@ dependencies = [
  "open",
  "rust-embed",
  "serde",
+ "serde_json",
  "tracing",
  "tracing-subscriber",
+ "zbus 5.19.0",
 ]
 
 [[package]]
