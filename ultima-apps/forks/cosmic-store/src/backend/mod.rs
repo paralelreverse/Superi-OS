@@ -74,7 +74,7 @@ mod pkgar;
 #[cfg(feature = "rpm-ostree")]
 mod rpm_ostree;
 
-mod bottle;
+pub(crate) mod bottle;
 
 #[derive(Clone, Debug)]
 pub struct Package {
