@@ -1,0 +1,21 @@
+[package]
+name = "ultima-backup"
+description = "Ultima Backup & Recovery: encrypted USB backups, system rollback points and Reset This PC"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ultima-backup"
+path = "src/main.rs"
+
+[dependencies]
+ultima-backup-core.workspace = true
+ultima-app-automation.workspace = true
+libcosmic.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+tokio.workspace = true
+zbus.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

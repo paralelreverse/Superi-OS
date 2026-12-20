@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.ultima.Backup
+Exec=/usr/bin/ultima-backup
