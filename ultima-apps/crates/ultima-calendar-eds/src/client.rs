@@ -287,8 +287,9 @@ impl EdsClient {
 
     /// Open (once) the backend serving `source_uid`.
     async fn calendar(&self, source_uid: &str) -> Result<CalendarProxy<'static>> {
-        if let Some(proxy) = self.inner.calendars.lock().unwrap().get(source_uid) {
-            return Ok(proxy.clone());
+        let cached = self.inner.calendars.lock().unwrap().get(source_uid).cloned();
+        if let Some(proxy) = cached {
+            return Ok(proxy);
         }
         let inner = &self.inner;
         let factory = CalendarFactoryProxy::builder(&inner.conn)

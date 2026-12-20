@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use time::OffsetDateTime;
@@ -13,7 +13,21 @@ use crate::features::calendar_management::model::{
 use crate::features::event::model::{Event, CURRENT_EVENT_SCHEMA_VERSION};
 use crate::features::event::resolve_series_occurrence;
 use crate::shared::ids::{CalendarId, EventId};
+use crate::ultima::eds::{self as ultima_eds, EdsBackend};
 use crate::Result;
+
+/// Ultima: the EDS side of [`LocalStorage`] when Evolution Data Server is the store.
+struct EdsState {
+    backend: EdsBackend,
+    sources: HashMap<CalendarId, ultima_eds::Source>,
+    revisions: HashMap<CalendarId, String>,
+    /// (calendar, UID) pairs EDS holds.
+    stored: HashSet<(CalendarId, String)>,
+    /// (calendar, UID) pairs changed in memory and not yet written.
+    dirty: BTreeSet<(CalendarId, String)>,
+    /// Bumped on every write, so a reload that started before it is dropped.
+    generation: u64,
+}
 
 /// The local, file-backed store for calendars and events created in this
 /// app.
@@ -25,6 +39,8 @@ pub struct LocalStorage {
     duplicate_files: HashMap<EventId, Vec<PathBuf>>,
     calendars: HashMap<CalendarId, LocalCalendarMeta>,
     remote_calendars: HashMap<Uuid, Vec<Calendar>>,
+    /// Ultima: set when Evolution Data Server is the store (the files are unused).
+    eds: Option<EdsState>,
 }
 
 impl LocalStorage {
@@ -37,6 +53,7 @@ impl LocalStorage {
             duplicate_files: HashMap::new(),
             calendars: HashMap::new(),
             remote_calendars: HashMap::new(),
+            eds: None,
         }
     }
 
@@ -51,8 +68,207 @@ impl LocalStorage {
         }
     }
 
+    /// Ultima: Evolution Data Server when it is running, the upstream files otherwise.
     pub fn load() -> Result<Self> {
+        if let Some(backend) = EdsBackend::connect() {
+            match backend.load(HashMap::new()) {
+                Ok(load) => {
+                    let mut storage = Self::unavailable(String::new());
+                    storage.load_error = None;
+                    storage.eds = Some(EdsState {
+                        backend,
+                        sources: HashMap::new(),
+                        revisions: HashMap::new(),
+                        stored: HashSet::new(),
+                        dirty: BTreeSet::new(),
+                        generation: 0,
+                    });
+                    storage.apply_eds_load(load, 0);
+                    return Ok(storage);
+                }
+                Err(err) => warn!("could not read Evolution Data Server calendars: {err}"),
+            }
+        }
         Self::load_from(paths::data_dir()?)
+    }
+
+    /// Ultima: whether Evolution Data Server is the store.
+    pub fn uses_eds(&self) -> bool {
+        self.eds.is_some()
+    }
+
+    /// Ultima: what a background reload needs: the backend, the known revisions and
+    /// the write generation to hand back to [`Self::apply_eds_load`].
+    pub fn eds_reload_request(&self) -> Option<(EdsBackend, HashMap<CalendarId, String>, u64)> {
+        let state = self.eds.as_ref()?;
+        Some((state.backend.clone(), state.revisions.clone(), state.generation))
+    }
+
+    /// Ultima: merge a reload from EDS. Returns false when nothing was applied (the
+    /// app wrote in the meantime, or there was nothing new).
+    pub fn apply_eds_load(&mut self, load: ultima_eds::Load, generation: u64) -> bool {
+        let Some(state) = self.eds.as_mut() else {
+            return false;
+        };
+        if state.generation != generation {
+            return false;
+        }
+        let source_ids: HashSet<CalendarId> =
+            load.sources.iter().map(|source| source.meta.id).collect();
+        let same_sources = load.sources.len() == state.sources.len()
+            && load.sources.iter().all(|source| {
+                state
+                    .sources
+                    .get(&source.meta.id)
+                    .is_some_and(|known| known.data == source.data)
+            });
+        if load.fetched.is_empty() && same_sources {
+            return false;
+        }
+        let fetched_ids: HashSet<CalendarId> = load.fetched.iter().map(|f| f.id).collect();
+        let previous: HashMap<(CalendarId, String, Option<i64>), EventId> = self
+            .index
+            .all_records()
+            .filter_map(|event| match event.calendar {
+                CalendarKey::Local(calendar) => Some((
+                    (
+                        calendar,
+                        event
+                            .ics_uid
+                            .clone()
+                            .unwrap_or_else(|| event.id.0.to_string()),
+                        event.recurrence_id.map(|time| time.unix_timestamp()),
+                    ),
+                    event.id,
+                )),
+                CalendarKey::Remote { .. } => None,
+            })
+            .collect();
+        let kept: Vec<Event> = self
+            .index
+            .all_records()
+            .filter(|event| match event.calendar {
+                CalendarKey::Local(calendar) => {
+                    source_ids.contains(&calendar) && !fetched_ids.contains(&calendar)
+                }
+                CalendarKey::Remote { .. } => true,
+            })
+            .cloned()
+            .collect();
+        let mut index = EventIndex::default();
+        for event in kept {
+            index.upsert(event);
+        }
+        for mut fetched in load.fetched {
+            ultima_eds::stabilize_ids(&mut fetched.events, fetched.id, &previous);
+            state.revisions.insert(fetched.id, fetched.revision);
+            state.stored.retain(|(calendar, _)| *calendar != fetched.id);
+            state
+                .stored
+                .extend(fetched.uids.into_iter().map(|uid| (fetched.id, uid)));
+            for event in fetched.events {
+                index.upsert(event);
+            }
+        }
+        state.revisions.retain(|id, _| source_ids.contains(id));
+        state.stored.retain(|(id, _)| source_ids.contains(id));
+        self.calendars = load
+            .sources
+            .iter()
+            .map(|source| (source.meta.id, source.meta.clone()))
+            .collect();
+        state.sources = load
+            .sources
+            .into_iter()
+            .map(|source| (source.meta.id, source))
+            .collect();
+        self.index = index;
+        self.derive_series_links();
+        true
+    }
+
+    /// Ultima: the (calendar, UID) an event is exported under; overrides share their
+    /// series' UID (as in `ics::export_events`).
+    fn eds_group(&self, event: &Event) -> Option<(CalendarId, String)> {
+        let CalendarKey::Local(calendar) = event.calendar else {
+            return None;
+        };
+        if let Some((series, occurrence)) = event.series_id.zip(event.recurrence_id) {
+            let (owner, _) =
+                resolve_series_occurrence(series, occurrence, self.index.all_records());
+            if let Some(parent) = self.index.get(owner).filter(|parent| parent.id != event.id) {
+                if parent.recurrence_id.is_none() {
+                    return self.eds_group(parent);
+                }
+            }
+        }
+        let uid = event
+            .ics_uid
+            .clone()
+            .unwrap_or_else(|| event.series_id.unwrap_or(event.id).0.to_string());
+        Some((calendar, uid))
+    }
+
+    fn mark_eds_dirty(&mut self, id: EventId) {
+        if self.eds.is_none() {
+            return;
+        }
+        let Some(group) = self.index.get(id).and_then(|event| self.eds_group(event)) else {
+            return;
+        };
+        if let Some(state) = self.eds.as_mut() {
+            state.dirty.insert(group);
+        }
+    }
+
+    /// Ultima: write every changed UID to EDS.
+    fn flush_eds(&mut self) -> Result<()> {
+        let Some(dirty) = self.eds.as_mut().map(|state| std::mem::take(&mut state.dirty)) else {
+            return Ok(());
+        };
+        let jobs: Vec<_> = dirty
+            .into_iter()
+            .map(|(calendar, uid)| {
+                let records: Vec<Event> = self
+                    .index
+                    .all_records()
+                    .filter(|event| {
+                        self.eds_group(event).as_ref() == Some(&(calendar, uid.clone()))
+                    })
+                    .cloned()
+                    .collect();
+                (calendar, uid, records)
+            })
+            .collect();
+        let state = self.eds.as_mut().expect("checked above");
+        state.generation += 1;
+        let mut first_error = None;
+        for (calendar, uid, records) in jobs {
+            let Some(source) = state.sources.get(&calendar) else {
+                continue;
+            };
+            let key = (calendar, uid);
+            let existed = state.stored.contains(&key);
+            match state
+                .backend
+                .write_group(&source.uid, &key.1, &records, existed)
+            {
+                Ok(true) => {
+                    state.stored.insert(key);
+                }
+                Ok(false) => {
+                    state.stored.remove(&key);
+                }
+                Err(err) => {
+                    warn!("could not save to Evolution Data Server: {err}");
+                    first_error.get_or_insert(err);
+                }
+            }
+        }
+        match first_error {
+            Some(err) => Err(crate::Error::Storage(err)),
+            None => Ok(()),
+        }
     }
 
     fn load_from(root: PathBuf) -> Result<Self> {
@@ -111,7 +327,15 @@ impl LocalStorage {
             duplicate_files,
             calendars,
             remote_calendars: HashMap::new(),
+            eds: None,
         };
+        storage.derive_series_links();
+        Ok(storage)
+    }
+
+    /// Series splits and overrides are derived from successor/override records.
+    fn derive_series_links(&mut self) {
+        let storage = self;
         let splits: Vec<_> = storage
             .index
             .all_records()
@@ -128,7 +352,6 @@ impl LocalStorage {
         for (series, occurrence) in overrides {
             storage.suppress_occurrence(series, occurrence);
         }
-        Ok(storage)
     }
 
     pub fn has_calendars(&self) -> bool {
@@ -148,6 +371,16 @@ impl LocalStorage {
 
     pub fn create_calendar(&mut self, meta: LocalCalendarMeta) -> Result<()> {
         self.ensure_writable()?;
+        if let Some(state) = self.eds.as_mut() {
+            let source = state
+                .backend
+                .save_calendar(&meta, state.sources.get(&meta.id))
+                .map_err(crate::Error::Storage)?;
+            state.generation += 1;
+            state.sources.insert(meta.id, source);
+            self.calendars.insert(meta.id, meta);
+            return Ok(());
+        }
         let path = paths::calendar_path(&self.root, &meta.id);
         let wrapped = migration::wrap(CURRENT_CALENDAR_SCHEMA_VERSION, &meta)?;
         atomic::write_json_atomic(&path, &wrapped)?;
@@ -319,25 +552,35 @@ impl LocalStorage {
                     "destination calendar no longer exists".into(),
                 ));
             }
-            let path = self
-                .event_files
-                .get(&event.id)
-                .cloned()
-                .unwrap_or_else(|| paths::event_path(&self.root, calendar_id, &event.id));
-            let wrapped = migration::wrap(CURRENT_EVENT_SCHEMA_VERSION, &event)?;
-            atomic::write_json_atomic(&path, &wrapped)?;
-            self.event_files.insert(event.id, path);
+            if self.eds.is_none() {
+                let path = self
+                    .event_files
+                    .get(&event.id)
+                    .cloned()
+                    .unwrap_or_else(|| paths::event_path(&self.root, calendar_id, &event.id));
+                let wrapped = migration::wrap(CURRENT_EVENT_SCHEMA_VERSION, &event)?;
+                atomic::write_json_atomic(&path, &wrapped)?;
+                self.event_files.insert(event.id, path);
+            }
         }
+        // Ultima: a move to another calendar or UID leaves the old one to clean up.
+        self.mark_eds_dirty(event.id);
+        let id = event.id;
         let replacement = event.series_id.zip(event.recurrence_id);
         let split = event.predecessor;
         self.index.upsert(event);
         if let Some((series, occurrence)) = split {
             self.split_series(series, occurrence);
+            self.mark_eds_dirty(series);
         }
         if let Some((series, occurrence)) = replacement {
             self.suppress_occurrence(series, occurrence);
+            let (owner, _) =
+                resolve_series_occurrence(series, occurrence, self.index.all_records());
+            self.mark_eds_dirty(owner);
         }
-        Ok(())
+        self.mark_eds_dirty(id);
+        self.flush_eds()
     }
 
     pub fn update_event(&mut self, event: Event) -> Result<()> {
@@ -452,10 +695,12 @@ impl LocalStorage {
                 self.update_event(replacement)?;
             }
         }
-        self.remove_event_file(id)
+        self.remove_event_file(id)?;
+        self.flush_eds()
     }
 
     fn remove_event_file(&mut self, id: EventId) -> Result<()> {
+        self.mark_eds_dirty(id);
         for path in self
             .duplicate_files
             .get(&id)

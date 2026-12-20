@@ -134,6 +134,51 @@ fn colored_event_card_style(event: &Occurrence, filled: bool) -> Button {
     )
 }
 
+/// Ultima: one occurrence, flattened for the "Today & Tomorrow" panel and the
+/// Agenda view (`crate::ultima::schedule`).
+#[derive(Clone)]
+pub(crate) struct ScheduleItem {
+    pub key: EventSelection,
+    pub first: Date,
+    pub last: Date,
+    pub time: Option<String>,
+    pub title: String,
+    pub location: Option<String>,
+    pub calendar: Option<String>,
+    pub color: Option<Color>,
+}
+
+/// Ultima: visible occurrences between `first` and `last` (inclusive), by start.
+pub(crate) fn schedule_items(
+    storage: &LocalStorage,
+    app: &AppModel,
+    first: Date,
+    last: Date,
+    zone: Option<chrono_tz::Tz>,
+) -> Vec<ScheduleItem> {
+    let mut items = month::occurrences(storage, app, first, last, zone, None);
+    items.sort_by_key(|item| item.display_start);
+    items
+        .into_iter()
+        .filter(|item| item.last >= first && item.first <= last)
+        .map(|item| ScheduleItem {
+            key: item.key(),
+            first: item.first,
+            last: item.last,
+            time: item.time,
+            title: item.title,
+            location: item.location,
+            calendar: item.calendar,
+            color: item.color,
+        })
+        .collect()
+}
+
+/// Ultima: the theme accent, or the calendar's color.
+pub(crate) fn item_color(theme: &cosmic::Theme, color: Option<Color>) -> Color {
+    accent_or_calendar_color(theme, color)
+}
+
 fn accent_or_calendar_color(theme: &cosmic::Theme, color: Option<Color>) -> Color {
     color.unwrap_or_else(|| theme.cosmic().accent_text_color().into())
 }

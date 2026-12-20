@@ -39,6 +39,8 @@ mod shortcuts;
 mod sidebar;
 pub use settings::*;
 mod update;
+// Ultima: schedule panel, Agenda view, EDS reloads and automation commands.
+mod ultima;
 
 use crate::features::event::notifications::{NotificationMessage, CHECK_INTERVAL};
 
@@ -150,6 +152,8 @@ pub struct AppModel {
     account_form: Option<accounts_feature::AccountForm>,
     accounts_store_unreadable: bool,
     accounts_store_dialog: bool,
+    /// Ultima: an EDS reload is running in the background.
+    ultima_eds_reloading: bool,
 }
 
 /// Messages emitted by the application and its widgets.
@@ -171,6 +175,7 @@ pub enum Message {
     Settings(SettingsMessage),
     Notifications(NotificationMessage),
     Accounts(AccountsAction),
+    Ultima(crate::ultima::UltimaMessage),
 }
 
 /// Create a COSMIC application from the app model
@@ -185,7 +190,7 @@ impl cosmic::Application for AppModel {
     type Message = Message;
 
     /// Unique identifier in RDNN (reverse domain name notation) format.
-    const APP_ID: &'static str = "dev.edfloreshz.Calendar";
+    const APP_ID: &'static str = "org.ultima.Calendar";
 
     fn core(&self) -> &cosmic::Core {
         &self.core
@@ -215,6 +220,11 @@ impl cosmic::Application for AppModel {
                 b.text(fl!("day"))
                     .icon(widget::icon::from_name("calendar-go-today-symbolic"))
                     .data(Tab::Day)
+            })
+            .insert(|b| {
+                b.text(fl!("agenda"))
+                    .icon(widget::icon::from_name("view-list-symbolic"))
+                    .data(Tab::Agenda)
             })
             .build();
 
@@ -284,6 +294,7 @@ impl cosmic::Application for AppModel {
             account_form: None,
             accounts_store_unreadable: false,
             accounts_store_dialog: false,
+            ultima_eds_reloading: false,
         };
 
         let mut tasks = Vec::new();
@@ -641,6 +652,7 @@ impl cosmic::Application for AppModel {
                         self.calendar.day_view(&storage, self).into()
                     }
                 }
+                Some(Tab::Agenda) => self.ultima_agenda_view(),
                 None => widget::text::title1("Welcome")
                     .apply(widget::container)
                     .width(Length::Fill)
@@ -652,6 +664,7 @@ impl cosmic::Application for AppModel {
         };
 
         let content = widget::column(vec![tabs, active_tab]).spacing(spacing().space_xxs);
+        let content = self.ultima_with_schedule_panel(content.into());
         let calendar = self.attach_calendar_popup(content, None);
         if self.core.show_context() || self.editing_event.is_some() || self.calendar_form.is_some()
         {
@@ -680,7 +693,13 @@ impl cosmic::Application for AppModel {
                 .map(Message::Shortcut);
         let accounts =
             accounts_feature::subscription::subscription(self.watched_account_ids.clone());
-        Subscription::batch([alerts_tick, config_updates, keyboard_shortcuts, accounts])
+        Subscription::batch([
+            alerts_tick,
+            config_updates,
+            keyboard_shortcuts,
+            accounts,
+            ultima::subscription(),
+        ])
     }
 
     /// Handles messages emitted by the application and its widgets.
@@ -701,6 +720,7 @@ impl cosmic::Application for AppModel {
             Message::Settings(message) => return self.update_settings(message),
             Message::Notifications(message) => return self.update_notifications(message),
             Message::Accounts(action) => return self.update_accounts(action),
+            Message::Ultima(message) => return self.update_ultima(message),
             Message::MenuSurface(action) => return cosmic::surface::surface_task(action),
             Message::ToggleContextPage(context_page) => {
                 if self.context_page == context_page && self.core.show_context() {
@@ -1616,6 +1636,8 @@ pub enum Tab {
     Month,
     Week,
     Day,
+    /// Ultima: the events of the coming days as a list.
+    Agenda,
 }
 
 /// The context page to display in the context drawer.

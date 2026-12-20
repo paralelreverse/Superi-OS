@@ -1159,8 +1159,10 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "ultima-calendar-eds",
  "uuid",
  "vergen",
+ "zbus 6.6.0",
 ]
 
 [[package]]
@@ -6911,6 +6913,18 @@ dependencies = [
  "memoffset",
  "tempfile",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "ultima-calendar-eds"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "zbus 6.6.0",
 ]
 
 [[package]]

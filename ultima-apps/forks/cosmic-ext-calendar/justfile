@@ -1,5 +1,5 @@
-name := 'cosmic-ext-calendar'
-appid := 'dev.edfloreshz.Calendar'
+name := 'ultima-calendar'
+appid := 'org.ultima.Calendar'
 
 rootdir := ''
 prefix := '/usr'

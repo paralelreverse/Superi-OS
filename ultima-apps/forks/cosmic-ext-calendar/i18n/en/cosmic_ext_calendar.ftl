@@ -1,4 +1,4 @@
-app-title = Calendar
+app-title = Ultima Calendar
 about = About
 about-description = Plan events and organize your schedule on the COSMIC desktop.
 repository = Repository
@@ -283,3 +283,15 @@ accounts-add-body = Choose a provider, then finish signing in in your browser.
 accounts-finish-title = Finish signing in
 accounts-finish-body = We opened { $provider } in your browser. Finish signing in there, and the account appears here.
 accounts-open-browser = Open browser again
+
+# Ultima Calendar
+agenda = Agenda
+ultima-schedule = Schedule · Today & Tomorrow
+ultima-new-event = New Event
+ultima-eds-connected = ✓ Connected to Evolution Data Server (EDS)
+ultima-eds-offline = Evolution Data Server unavailable · events are saved on this device only
+ultima-today = Today
+ultima-tomorrow = Tomorrow
+ultima-upcoming = Upcoming
+ultima-nothing-scheduled = Nothing scheduled
+ultima-agenda-empty = No events in the next two weeks

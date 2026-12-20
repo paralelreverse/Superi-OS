@@ -230,7 +230,7 @@ fn notify(alert: &DueAlert) -> bool {
 
     #[cfg(all(unix, not(target_os = "macos")))]
     notification.hint(notify_rust::Hint::DesktopEntry(
-        "dev.edfloreshz.Calendar".into(),
+        "org.ultima.Calendar".into(),
     ));
 
     match notification.show() {

@@ -3,6 +3,7 @@
 mod app;
 mod features;
 mod shared;
+mod ultima;
 pub mod config;
 pub mod i18n;
 

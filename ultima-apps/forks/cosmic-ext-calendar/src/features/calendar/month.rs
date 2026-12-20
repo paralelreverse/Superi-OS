@@ -600,7 +600,7 @@ pub(crate) fn weekday_name(day: Weekday) -> String {
     }
 }
 
-fn month_name(month: Month) -> String {
+pub(crate) fn month_name(month: Month) -> String {
     match month {
         Month::January => fl!("month-jan"),
         Month::February => fl!("month-feb"),
