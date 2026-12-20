@@ -2,7 +2,7 @@
 //! - Cloud Sync (`rclone` bisync backend + Welcome `cloud_providers` integration)
 //! - Phone Link & Devices (`kdeconnect-cli` + optional wireless `scrcpy`)
 //! - Family & Parental Controls (local `malcontent` + store/installer guardrails)
-//! - Remote Help (opt-in unattended Wayland `RemoteDesktop` + `libei` / `grdctl` + single-use PIN)
+//! - Remote Help (`wayvnc`: per-session RSA-AES key and random password, local network or VPN address only, 15-minute expiry)
 //! - Accessibility & Voice (shared Parakeet PTT hotkey, Live Captions, Master AI Off-Switch)
 
 use crate::state::{
@@ -185,26 +185,253 @@ pub fn spawn_gui_checked(binary: &str, args: &[String], friendly_name: &str) -> 
     }
 }
 
-pub fn render_wayvnc_ephemeral_config(pin: &str) -> String {
-    format!("enable_auth=true\nusername=ultima-help\npassword={pin}\n")
+/// Port Remote Help listens on (the standard VNC port).
+pub const REMOTE_HELP_PORT: u16 = 5900;
+/// How long a Remote Help session stays open before `timeout` ends it.
+pub const REMOTE_HELP_TTL_SECS: u32 = 900;
+/// Length of the per-session password. 16 characters from a 32-symbol alphabet is 80 bits.
+pub const REMOTE_HELP_PASSWORD_LEN: usize = 16;
+/// Unambiguous symbols (no 0/O, 1/l/I) so the password can be read out over the phone.
+const PASSWORD_ALPHABET: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
+
+/// wayvnc config for one Remote Help session.
+///
+/// `rsa_private_key_file` turns on wayvnc's RSA-AES security type, which encrypts the
+/// whole session and protects the password in transit. wayvnc never falls back to
+/// unencrypted VNC authentication unless `relax_encryption` is set, and this config does
+/// not set it, so a client without RSA-AES (or TLS) support cannot connect at all.
+pub fn render_wayvnc_ephemeral_config(password: &str, rsa_key_path: &std::path::Path) -> String {
+    format!(
+        "enable_auth=true\nusername=ultima-help\npassword={password}\nrsa_private_key_file={}\n",
+        rsa_key_path.display()
+    )
 }
 
-pub fn build_wayvnc_timeout_args(config_path: &std::path::Path, ttl_secs: u32) -> Vec<String> {
+/// `timeout <ttl> wayvnc --config <file> <address> <port>`. The address is one local
+/// network address, never `0.0.0.0`.
+pub fn build_wayvnc_timeout_args(
+    config_path: &std::path::Path,
+    address: std::net::Ipv4Addr,
+    ttl_secs: u32,
+) -> Vec<String> {
     vec![
         ttl_secs.to_string(),
         "wayvnc".into(),
         "--config".into(),
         config_path.display().to_string(),
-        "0.0.0.0".into(),
-        "5900".into(),
+        address.to_string(),
+        REMOTE_HELP_PORT.to_string(),
     ]
 }
 
-fn remote_help_runtime_dir() -> std::path::PathBuf {
-    std::env::var("XDG_RUNTIME_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| std::env::temp_dir())
-        .join("ultima-remote-help")
+/// Addresses Remote Help may listen on: private LAN ranges (RFC 1918) and the shared
+/// 100.64.0.0/10 range that Tailscale and similar VPNs use. Public, loopback,
+/// link-local and unspecified addresses are refused, so the desktop is never offered
+/// straight to the internet.
+pub fn is_remote_help_address_allowed(addr: std::net::Ipv4Addr) -> bool {
+    let o = addr.octets();
+    let cgnat = o[0] == 100 && (64..=127).contains(&o[1]);
+    addr.is_private() || cgnat
+}
+
+/// Parse the `src` address out of `ip -4 route get <dest>` output.
+pub fn parse_route_src(output: &str) -> Option<std::net::Ipv4Addr> {
+    let mut words = output.split_whitespace();
+    while let Some(w) = words.next() {
+        if w == "src" {
+            return words.next()?.parse().ok();
+        }
+    }
+    None
+}
+
+/// The address of the interface the default route uses, if it is a local network one.
+fn pick_remote_help_address() -> Result<std::net::Ipv4Addr, String> {
+    let out = run_tool_checked("ip", &["-4", "route", "get", "192.0.2.1"], "Network lookup")?;
+    let addr = parse_route_src(&out)
+        .ok_or_else(|| "Remote Help could not find this PC's local network address.".to_string())?;
+    if is_remote_help_address_allowed(addr) {
+        Ok(addr)
+    } else {
+        Err(format!(
+            "Remote Help only listens on a local network or VPN address, and this PC's address ({addr}) is not one. Connect to your home or office network, or a VPN such as Tailscale, and try again."
+        ))
+    }
+}
+
+/// Fill `buf` from the kernel CSPRNG. There is deliberately no fallback.
+fn fill_random(buf: &mut [u8]) -> Result<(), String> {
+    fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(buf))
+        .map_err(|e| format!("Remote Help could not read secure random bytes: {e}"))
+}
+
+/// Map random bytes onto the password alphabet. 256 is a multiple of 32, so there is no
+/// modulo bias.
+pub fn password_from_random_bytes(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|b| PASSWORD_ALPHABET[(*b as usize) % PASSWORD_ALPHABET.len()] as char)
+        .collect()
+}
+
+/// A new random password for one Remote Help session.
+pub fn generate_session_password() -> Result<String, String> {
+    let mut bytes = [0u8; REMOTE_HELP_PASSWORD_LEN];
+    fill_random(&mut bytes)?;
+    Ok(password_from_random_bytes(&bytes))
+}
+
+/// Private per-user directory for the session's config, key and log. It must live in
+/// `$XDG_RUNTIME_DIR` (a per-user tmpfs, wiped at logout); `/tmp` is not acceptable.
+fn remote_help_runtime_dir() -> Result<std::path::PathBuf, String> {
+    let base = std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| "Remote Help needs XDG_RUNTIME_DIR, which is not set.".to_string())?;
+    let dir = std::path::PathBuf::from(base).join("ultima-remote-help");
+    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create Remote Help runtime dir: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("Failed to protect Remote Help runtime dir: {e}"))?;
+    }
+    Ok(dir)
+}
+
+/// Create (or replace) a file readable by its owner only, from the start.
+fn write_private_file(path: &std::path::Path, contents: &str) -> Result<(), String> {
+    use std::io::Write;
+    let _ = fs::remove_file(path);
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)
+        .and_then(|mut f| f.write_all(contents.as_bytes()))
+        .map_err(|e| format!("Failed to write {}: {e}", path.display()))
+}
+
+/// Remove everything a session left behind (config with the password, RSA key, log).
+fn remove_remote_help_files(dir: &std::path::Path) {
+    for name in ["wayvnc.conf", "rsa_key.pem", "rsa_key.pem.pub", "wayvnc.log", "pid"] {
+        let _ = fs::remove_file(dir.join(name));
+    }
+}
+
+/// Stop a running session, if any. Returns whether one was stopped.
+fn stop_remote_help(dir: &std::path::Path) -> bool {
+    let mut stopped = false;
+    if let Ok(pid_raw) = fs::read_to_string(dir.join("pid")) {
+        let pid = pid_raw.trim();
+        if !pid.is_empty() && pid.chars().all(|c| c.is_ascii_digit()) {
+            // `timeout` passes SIGTERM on to wayvnc.
+            stopped = Command::new("kill")
+                .arg(pid)
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+        }
+    }
+    remove_remote_help_files(dir);
+    stopped
+}
+
+fn start_remote_help() -> String {
+    if !probe_tool_in_path("wayvnc") {
+        return "Remote Help is not installed (`wayvnc` not found).".into();
+    }
+    let dir = match remote_help_runtime_dir() {
+        Ok(d) => d,
+        Err(e) => return e,
+    };
+    // One session at a time: end any previous one and its files first.
+    stop_remote_help(&dir);
+
+    let address = match pick_remote_help_address() {
+        Ok(a) => a,
+        Err(e) => return e,
+    };
+    let password = match generate_session_password() {
+        Ok(p) => p,
+        Err(e) => return e,
+    };
+
+    // Fresh RSA key for this session only (enables wayvnc's RSA-AES encryption).
+    let key_path = dir.join("rsa_key.pem");
+    let key_s = key_path.display().to_string();
+    if let Err(e) = run_tool_checked(
+        "ssh-keygen",
+        &["-q", "-m", "pem", "-t", "rsa", "-b", "3072", "-N", "", "-f", &key_s],
+        "Session key generation",
+    ) {
+        remove_remote_help_files(&dir);
+        return format!("Remote Help could not create its encryption key, so it did not start. {e}");
+    }
+
+    let conf_path = dir.join("wayvnc.conf");
+    if let Err(e) = write_private_file(&conf_path, &render_wayvnc_ephemeral_config(&password, &key_path)) {
+        remove_remote_help_files(&dir);
+        return e;
+    }
+
+    let log_path = dir.join("wayvnc.log");
+    let log = match fs::File::create(&log_path) {
+        Ok(f) => f,
+        Err(e) => {
+            remove_remote_help_files(&dir);
+            return format!("Failed to create Remote Help log: {e}");
+        }
+    };
+    let args = build_wayvnc_timeout_args(&conf_path, address, REMOTE_HELP_TTL_SECS);
+    let mut child = match Command::new("timeout")
+        .args(&args)
+        .stdout(std::process::Stdio::null())
+        .stderr(log)
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            remove_remote_help_files(&dir);
+            return format!("Failed to launch `wayvnc`: {e}");
+        }
+    };
+
+    // wayvnc exits within a moment when it cannot run here, for example when the
+    // compositor lacks the screen-capture or virtual-input protocols it needs.
+    for _ in 0..15 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let detail = fs::read_to_string(&log_path).unwrap_or_default();
+                let detail = detail.trim();
+                remove_remote_help_files(&dir);
+                return if detail.is_empty() {
+                    format!("Remote Help is not available on this desktop (`wayvnc` exited with {status}).")
+                } else {
+                    format!("Remote Help is not available on this desktop (`wayvnc` exited with {status}): {detail}")
+                };
+            }
+            Ok(None) => {}
+            Err(e) => {
+                let _ = child.kill();
+                remove_remote_help_files(&dir);
+                return format!("Could not check that `wayvnc` started: {e}");
+            }
+        }
+    }
+    if let Err(e) = write_private_file(&dir.join("pid"), &child.id().to_string()) {
+        let _ = child.kill();
+        remove_remote_help_files(&dir);
+        return e;
+    }
+    format!(
+        "Remote Help is on for 15 minutes at {address}:{port}. Give your helper the user name `ultima-help` and the password `{password}`. Their VNC viewer must support RSA-AES encryption (TigerVNC 1.13 or later, or RealVNC Viewer); older viewers cannot connect. Choose Revoke when you're done.",
+        port = REMOTE_HELP_PORT
+    )
 }
 
 pub fn remote_help_schema() -> ExtensionPageSchema {
@@ -212,12 +439,12 @@ pub fn remote_help_schema() -> ExtensionPageSchema {
     let (banner_title, banner_detail) = if wayvnc_installed {
         (
             "Off by Default · Auto-Expires in 15 min".into(),
-            "Remote Help launches `wayvnc` with a single-use CSPRNG PIN written to a 0600 runtime config.".into(),
+            "Each session gets a new random password and encryption key, and listens only on your local network or VPN address.".into(),
         )
     } else {
         (
             "Not Installed (`wayvnc` missing)".into(),
-            "Install `wayvnc` to enable COSMIC Wayland Remote Help. GNOME `grdctl` is not used on COSMIC.".into(),
+            "Install `wayvnc` to enable Remote Help.".into(),
         )
     };
     ExtensionPageSchema {
@@ -225,7 +452,7 @@ pub fn remote_help_schema() -> ExtensionPageSchema {
             id: "remote-help".into(),
             title: "Remote Help".into(),
             icon_name: "preferences-desktop-remote-desktop-symbolic".into(),
-            subtitle: "Opt-in COSMIC Wayland Remote Help (wayvnc + single-use PIN)".into(),
+            subtitle: "Let someone you trust see and control this PC for 15 minutes".into(),
         },
         sections: vec![ExtensionSection {
             title: "Assisted Support Session".into(),
@@ -242,7 +469,7 @@ pub fn remote_help_schema() -> ExtensionPageSchema {
                 },
                 DeclarativeWidget::ActionButton {
                     id: "remote_help_start".into(),
-                    label: "Start Session & Generate PIN".into(),
+                    label: "Start Session & Show Password".into(),
                 },
                 DeclarativeWidget::ActionButton {
                     id: "remote_help_revoke".into(),
@@ -326,22 +553,6 @@ pub fn build_scrcpy_wireless_args(endpoint: &str) -> Vec<String> {
     } else {
         vec![format!("--tcpip={clean}"), "--stay-awake".into()]
     }
-}
-
-/// Generate a single-use 6-digit pairing PIN from OS CSPRNG (`/dev/urandom`).
-pub fn generate_pairing_pin() -> String {
-    let mut bytes = [0u8; 4];
-    if let Ok(mut f) = fs::File::open("/dev/urandom") {
-        let _ = f.read_exact(&mut bytes);
-    } else {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.subsec_nanos())
-            .unwrap_or(123_456);
-        bytes = nanos.to_le_bytes();
-    }
-    let val = u32::from_le_bytes(bytes) % 1_000_000;
-    format!("{val:06}")
 }
 
 pub fn handle_continuity_widget(ext_id: &str, widget_id: &str, val: &str) {
@@ -437,78 +648,17 @@ pub fn handle_continuity_action(action_id: &str) -> Option<String> {
             Ok(()) => "Opened malcontent-control.".into(),
             Err(e) => e,
         },
-        "remote_help_start" => {
-            if !probe_tool_in_path("wayvnc") {
-                return Some(
-                    "Remote Help is not installed (`wayvnc` not found). GNOME `grdctl` is not used on COSMIC."
-                        .into(),
-                );
-            }
-            let dir = remote_help_runtime_dir();
-            if let Err(e) = fs::create_dir_all(&dir) {
-                return Some(format!("Failed to create Remote Help runtime dir: {e}"));
-            }
-            let conf_path = dir.join("wayvnc.conf");
-            let pid_path = dir.join("pid");
-            let pin = generate_pairing_pin();
-            if let Err(e) = fs::write(&conf_path, render_wayvnc_ephemeral_config(&pin)) {
-                return Some(format!("Failed to write Remote Help config: {e}"));
-            }
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = fs::set_permissions(&conf_path, fs::Permissions::from_mode(0o600));
-            }
-            let args = build_wayvnc_timeout_args(&conf_path, 900);
-            match Command::new("timeout").args(&args).spawn() {
-                Ok(mut child) => {
-                    std::thread::sleep(std::time::Duration::from_millis(120));
-                    match child.try_wait() {
-                        Ok(Some(status)) => {
-                            let _ = fs::remove_file(&conf_path);
-                            format!("Remote Help failed to start (`wayvnc` exited with {status}).")
-                        }
-                        Ok(None) => {
-                            let _ = fs::write(&pid_path, child.id().to_string());
-                            format!(
-                                "Remote Help active (wayvnc · user: ultima-help · PIN: {pin} · auto-expires in 15 min). Revoke when finished."
-                            )
-                        }
-                        Err(e) => {
-                            let _ = fs::remove_file(&conf_path);
-                            format!("Could not verify `wayvnc` status: {e}")
-                        }
-                    }
-                }
-                Err(e) => {
-                    let _ = fs::remove_file(&conf_path);
-                    format!("Failed to launch `wayvnc` via timeout: {e}")
+        "remote_help_start" => start_remote_help(),
+        "remote_help_revoke" => match remote_help_runtime_dir() {
+            Ok(dir) => {
+                if stop_remote_help(&dir) {
+                    "Remote Help session ended. Its password and encryption key are deleted.".into()
+                } else {
+                    "No Remote Help session was running.".into()
                 }
             }
-        }
-        "remote_help_revoke" => {
-            let dir = remote_help_runtime_dir();
-            let conf_path = dir.join("wayvnc.conf");
-            let pid_path = dir.join("pid");
-            let mut stopped = false;
-            if let Ok(pid_raw) = fs::read_to_string(&pid_path) {
-                let pid = pid_raw.trim();
-                if !pid.is_empty() && pid.chars().all(|c| c.is_ascii_digit()) {
-                    stopped = Command::new("kill")
-                        .arg(pid)
-                        .status()
-                        .map(|s| s.success())
-                        .unwrap_or(false);
-                }
-            }
-            let _ = fs::remove_file(&conf_path);
-            let _ = fs::remove_file(&pid_path);
-            if stopped {
-                "Active Remote Help session terminated and temporary PIN config deleted.".into()
-            } else {
-                "No active Remote Help session was running; cleaned temporary files.".into()
-            }
-        }
+            Err(e) => e,
+        },
         "voice_test_status" => match run_tool_checked(
             "busctl",
             &[
@@ -535,7 +685,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builds_safe_rclone_and_scrcpy_args_and_6_digit_pin() {
+    fn builds_safe_rclone_and_scrcpy_args() {
         let rc = build_rclone_bisync_args("/home/alex/Cloud", "gdrive", "local");
         assert_eq!(rc[0], "bisync");
         assert_eq!(rc[1], "/home/alex/Cloud");
@@ -545,19 +695,48 @@ mod tests {
         let sc = build_scrcpy_wireless_args("192.168.1.25:5555");
         assert_eq!(sc, vec!["--tcpip=192.168.1.25:5555", "--stay-awake"]);
 
-        let pin = generate_pairing_pin();
-        assert_eq!(pin.len(), 6);
-        assert!(pin.chars().all(|c| c.is_ascii_digit()));
-
-        let conf = render_wayvnc_ephemeral_config(&pin);
-        assert!(conf.contains("enable_auth=true"));
-        assert!(conf.contains(&format!("password={pin}")));
-
-        let vnc_args = build_wayvnc_timeout_args(std::path::Path::new("/run/user/1000/wayvnc.conf"), 900);
-        assert_eq!(vnc_args[0], "900");
-        assert_eq!(vnc_args[1], "wayvnc");
-
         let missing = run_tool_checked("definitely-missing-ultima-tool-xyz", &[], "Missing Tool");
         assert!(missing.unwrap_err().contains("not installed"));
+    }
+
+    #[test]
+    fn remote_help_config_is_encrypted_and_never_relaxed() {
+        let key = std::path::Path::new("/run/user/1000/ultima-remote-help/rsa_key.pem");
+        let conf = render_wayvnc_ephemeral_config("abcdefghijkmnpqr", key);
+        assert!(conf.contains("enable_auth=true"));
+        assert!(conf.contains("password=abcdefghijkmnpqr"));
+        assert!(conf.contains("rsa_private_key_file=/run/user/1000/ultima-remote-help/rsa_key.pem"));
+        assert!(!conf.contains("relax_encryption"));
+    }
+
+    #[test]
+    fn remote_help_listens_on_one_local_address_only() {
+        let lan: std::net::Ipv4Addr = "192.168.1.20".parse().unwrap();
+        let args = build_wayvnc_timeout_args(std::path::Path::new("/run/user/1000/w.conf"), lan, 900);
+        assert_eq!(args, vec!["900", "wayvnc", "--config", "/run/user/1000/w.conf", "192.168.1.20", "5900"]);
+        assert!(!args.iter().any(|a| a == "0.0.0.0"));
+
+        for ok in ["10.0.0.5", "172.16.4.2", "192.168.0.10", "100.101.1.2"] {
+            assert!(is_remote_help_address_allowed(ok.parse().unwrap()), "{ok}");
+        }
+        for bad in ["0.0.0.0", "127.0.0.1", "169.254.3.4", "8.8.8.8", "100.128.0.1", "172.32.0.1"] {
+            assert!(!is_remote_help_address_allowed(bad.parse().unwrap()), "{bad}");
+        }
+    }
+
+    #[test]
+    fn parses_route_source_address() {
+        let out = "192.0.2.1 via 192.168.1.1 dev wlp2s0 src 192.168.1.20 uid 1000 \n    cache";
+        assert_eq!(parse_route_src(out), Some("192.168.1.20".parse().unwrap()));
+        assert_eq!(parse_route_src("unreachable"), None);
+    }
+
+    #[test]
+    fn session_password_is_long_and_unambiguous() {
+        let pw = password_from_random_bytes(&[0, 31, 32, 255, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+        assert_eq!(pw.len(), REMOTE_HELP_PASSWORD_LEN);
+        assert!(pw.chars().all(|c| PASSWORD_ALPHABET.contains(&(c as u8))));
+        assert!(!pw.contains(['0', 'o', '1', 'l', 'I', 'O']));
+        assert_eq!(&pw[..4], "a9a9");
     }
 }
