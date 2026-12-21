@@ -564,7 +564,17 @@ mod tests {
         add_usr_compat_mount(&mut probe_args, "/bin", "usr/bin");
         add_usr_compat_mount(&mut probe_args, "/lib", "usr/lib");
         add_usr_compat_mount(&mut probe_args, "/lib64", "usr/lib64");
-        probe_args.extend(["--".into(), "/usr/bin/true".into()]);
+        // Probe with the same /proc and /dev mounts the real run uses: inside an
+        // unprivileged container (e.g. the image build) bwrap may start but be
+        // refused a new /proc, and then the live check must be skipped.
+        probe_args.extend([
+            "--proc".into(),
+            "/proc".into(),
+            "--dev".into(),
+            "/dev".into(),
+            "--".into(),
+            "/usr/bin/true".into(),
+        ]);
         let bwrap_works = std::process::Command::new("bwrap")
             .args(&probe_args)
             .status()
