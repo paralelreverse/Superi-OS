@@ -101,6 +101,11 @@ mkdir -p "${OUT_DIR}"
   --rootfs btrfs \
   "${IMAGE_TAG}"
 
+# bootc-image-builder writes its output as root; hand it back to the caller.
+if [[ "${EUID}" -ne 0 ]]; then
+  sudo chown -R "$(id -u):$(id -g)" "${OUT_DIR}"
+fi
+
 if [[ -f "${OUT_DIR}/bootiso/install.iso" ]]; then
   mv -f "${OUT_DIR}/bootiso/install.iso" "${ISO_FINAL}"
   sha256sum "${ISO_FINAL}" > "${ISO_FINAL}.sha256"
