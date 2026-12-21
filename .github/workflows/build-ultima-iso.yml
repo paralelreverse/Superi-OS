@@ -15,7 +15,9 @@ on:
 jobs:
   build-verified-iso:
     name: Test, Build & Package ISO (${{ inputs.flavor || 'main' }})
-    runs-on: ubuntu-latest
+    # Pinned: on ubuntu-latest (26.04) osbuild cannot mount /dev inside
+    # bootc-image-builder ("mount: /run/osbuild/tree/dev: permission denied").
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
