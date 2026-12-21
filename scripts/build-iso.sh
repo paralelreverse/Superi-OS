@@ -98,7 +98,7 @@ mkdir -p "${OUT_DIR}"
   -v /var/lib/containers/storage:/var/lib/containers/storage \
   quay.io/centos-bootc/bootc-image-builder:latest \
   --type anaconda-iso \
-  --local \
+  --rootfs btrfs \
   "${IMAGE_TAG}"
 
 if [[ -f "${OUT_DIR}/bootiso/install.iso" ]]; then
