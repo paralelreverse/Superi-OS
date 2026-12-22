@@ -30,12 +30,13 @@ jobs:
           # Installed systems track this image for updates (bootc upgrade).
           IMAGE_REF: ghcr.io/${{ github.repository_owner }}/ultima-atomic-main:latest
         run: bash scripts/build-iso.sh
-      - uses: actions/upload-artifact@v4
+      # The plain .iso, not a zip that has to be unpacked first. GitHub shows its SHA256.
+      - uses: actions/upload-artifact@v7
         with:
-          name: ultima-os-45-x86_64-iso
-          path: output/ultima-atomic-main/ultima-os-45-x86_64.iso*
+          path: output/ultima-atomic-main/ultima-os-45-x86_64.iso
+          archive: false
+          if-no-files-found: error
           retention-days: 14
-          compression-level: 0
 
   test:
     name: Start and install (${{ matrix.firmware }} ${{ matrix.install }})
@@ -57,9 +58,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq qemu-system-x86 ovmf
           sudo chmod 666 /dev/kvm
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          name: ultima-os-45-x86_64-iso
+          name: ultima-os-45-x86_64.iso
       - run: python3 scripts/test-live-iso.py ultima-os-45-x86_64.iso ${{ matrix.firmware }} ${{ matrix.install }}
       - uses: actions/upload-artifact@v4
         if: always()
