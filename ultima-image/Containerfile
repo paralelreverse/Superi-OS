@@ -149,6 +149,7 @@ COPY ultima-image/files/system/ /
 
 # Not whisper-cpp: Fedora's package needs 5 GB of AMD developer tools (ROCm), and without
 # a voice model, which the image does not hold, it cannot do anything.
+# Not greenboot-default-health-checks: it calls a PC without internet broken and restarts it.
 # Layer base OS packages cleanly in the OCI image (zero client-side rpm-ostree layering)
 RUN dnf5 install -y \
         mesa-dri-drivers \
@@ -175,7 +176,6 @@ RUN dnf5 install -y \
         adw-gtk3-theme \
         firefox \
         greenboot \
-        greenboot-default-health-checks \
         pcsc-lite \
         pcsc-lite-ccid \
         opensc \
