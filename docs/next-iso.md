@@ -98,8 +98,12 @@ and S. "Ultima" disappears from everything a person can see.
 - [ ] Installer and the live desktop's welcome question ("Install ProtOS").
 - [ ] First-start wizard, including the layout that is called "Ultima" there.
 - [ ] Settings, notifications, permission questions, app descriptions and help texts.
-- [ ] App names. About 20 menu entries start with "Ultima". Open: plain names ("Files") or
-      "ProtOS Files".
+- [ ] App names: plain, without any prefix (the owner's choice). The 11 in the app menu become
+      Files, Music, Photos, Player, Calendar, Clock, Store, Settings, Assistant, Backup & Recovery
+      and Welcome. Same for window titles and for the hidden entries (Start Menu, Trash, Task View
+      and so on), whose names show up in notifications and in the panel settings.
+- [ ] No two apps with the same name in the menu. COSMIC's own Files, Store and Player are already
+      hidden; check its Settings, and any Fedora app called Calendar, Clock or Photos.
 - [ ] ISO file `protos-0.1-x86_64.iso`, and the USB label in `make-live-iso.sh`. The label is also
       in the start options, so change both together.
 - [ ] Update address `ghcr.io/paralelreverse/ultima-atomic-main`. Rename it now, before the first
