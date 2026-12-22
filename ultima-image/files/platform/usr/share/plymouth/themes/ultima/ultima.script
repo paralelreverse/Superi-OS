@@ -1,0 +1,91 @@
+# Ultima boot screen: the boot log scrolls past, a bar fills below it.
+Window.SetBackgroundTopColor(0.027, 0.024, 0.012);
+Window.SetBackgroundBottomColor(0.027, 0.024, 0.012);
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+X = Window.GetX();
+Y = Window.GetY();
+FONT = "Monospace 11";
+margin = Math.Int(W * 0.04);
+bar_y = Y + Math.Int(H * 0.90);
+bar_w = W - margin * 2;
+
+probe = Image.Text("Ag", 1, 1, 1, 1, FONT);
+line_h = Math.Int(probe.GetHeight() * 1.25);
+if (line_h < 14) line_h = 14;
+rows = Math.Int((H * 0.80) / line_h);
+if (rows > 60) rows = 60;
+
+# --- bar -------------------------------------------------------------------
+track_img = Image("track.png").Scale(bar_w, 6);
+track = Sprite(track_img);
+track.SetPosition(X + margin, bar_y, 10);
+fill_src = Image("fill.png");
+fill = Sprite();
+fill.SetPosition(X + margin, bar_y, 11);
+shown = 0;
+
+fun set_bar(p) {
+  if (p > 1) p = 1;
+  if (p < global.shown) return;          # never run backwards
+  global.shown = p;
+  w = Math.Int(bar_w * p);
+  if (w > 0) fill.SetImage(fill_src.Scale(w, 6));
+}
+
+fun on_progress(time, progress) { set_bar(progress); }
+Plymouth.SetBootProgressFunction(on_progress);
+
+# --- log -------------------------------------------------------------------
+for (i = 0; i < rows; i++) {
+  line[i] = Sprite();
+  line[i].SetPosition(X + margin, bar_y - Math.Int(H * 0.05) - (i + 1) * line_h, 5);
+}
+last = "";
+
+fun push(text) {
+  if (text == "" || text == global.last) return;
+  global.last = text;
+  for (i = rows - 1; i > 0; i--) global.images[i] = global.images[i - 1];
+  global.images[0] = Image.Text(text, 0.66, 0.62, 0.50, 1, FONT);
+  for (i = 0; i < rows; i++) if (global.images[i]) line[i].SetImage(global.images[i]);
+}
+
+Plymouth.SetUpdateStatusFunction(push);
+
+# --- disk password, questions and messages -----------------------------------
+prompt = Sprite();
+answer = Sprite();
+
+fun show_prompt(text, typed) {
+  p = Image.Text(text, 0.95, 0.92, 0.84, 1, "Sans 15");
+  prompt.SetImage(p);
+  prompt.SetPosition(X + W / 2 - p.GetWidth() / 2, Y + H * 0.42, 30);
+  a = Image.Text(typed + "_", 0.83, 0.66, 0.33, 1, "Sans 17");
+  answer.SetImage(a);
+  answer.SetPosition(X + W / 2 - a.GetWidth() / 2, Y + H * 0.42 + p.GetHeight() * 1.6, 30);
+  prompt.SetOpacity(1);
+  answer.SetOpacity(1);
+  for (i = 0; i < rows; i++) line[i].SetOpacity(0.15);
+}
+
+fun on_password(text, bullets) {
+  dots = "";
+  for (i = 0; i < bullets; i++) dots += "*";
+  show_prompt(text, dots);
+}
+
+fun on_question(text, entry) { show_prompt(text, entry); }
+
+fun on_normal() {
+  prompt.SetOpacity(0);
+  answer.SetOpacity(0);
+  for (i = 0; i < rows; i++) line[i].SetOpacity(1);
+}
+
+Plymouth.SetDisplayPasswordFunction(on_password);
+Plymouth.SetDisplayQuestionFunction(on_question);
+Plymouth.SetDisplayNormalFunction(on_normal);
+Plymouth.SetMessageFunction(push);
+Plymouth.SetQuitFunction(fun() { set_bar(1); });

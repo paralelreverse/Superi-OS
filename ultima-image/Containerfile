@@ -103,8 +103,32 @@ RUN set -euo pipefail && \
         /out/usr/share/dbus-1/services/org.ultima.Alarms.service && \
     rm -rf /root/.cargo /root/.rustup /build/ultima-*
 
-# Stage 2: Immutable Fedora COSMIC Atomic bootc base
-FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS ultima-base
+# Stage 2: NVIDIA's open kernel modules, compiled for exactly the kernel in the base
+# image. An installed system is read-only and cannot build them itself.
+FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS nvidia-kmod
+RUN set -euxo pipefail && \
+    mkdir -p "$(realpath /root)" /var/tmp /rpms && \
+    KV=$(rpm -q kernel-core --qf '%{version}-%{release}.%{arch}') && \
+    dnf5 install -y \
+        "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" \
+        "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm" && \
+    dnf5 install -y akmods "kernel-devel-${KV}" && \
+    dnf5 install -y --setopt=tsflags=noscripts akmod-nvidia && \
+    { akmods --force --kernels "${KV}" || { cat /var/cache/akmods/nvidia/*.log; exit 1; }; } && \
+    modinfo -k "${KV}" nvidia | grep -E '^(version|license)' && \
+    cp /var/cache/akmods/nvidia/kmod-nvidia-*.rpm /rpms/
+
+# Stage 3: the platform. Fedora COSMIC Atomic with every graphics driver (AMD, Intel and
+# NVIDIA in one image), Ultima's name and Ultima's boot screen. The live USB test builds
+# only this far, without the Rust stages.
+FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS ultima-platform
+COPY --from=nvidia-kmod /rpms/ /tmp/rpms/
+COPY ultima-image/files/platform/ /
+COPY ultima-image/platform.sh /tmp/platform.sh
+RUN bash /tmp/platform.sh && rm -rf /tmp/platform.sh /tmp/rpms
+
+# Stage 4: Ultima itself
+FROM ultima-platform AS ultima-base
 
 # Install compiled Ultima OS binaries and the Phase 2 apps' files under /usr
 COPY --from=rust-builder /out/usr/ /usr/
@@ -207,21 +231,8 @@ RUN dnf5 install -y \
         ultima-computer-use.service \
         ultima-clipboard-persist.service
 
-# Flavor 1: AMD & Intel (open Mesa / amdgpu / xe / i915)
+# The one image everybody runs: all graphics drivers are inside.
 FROM ultima-base AS ultima-atomic-main
 LABEL org.opencontainers.image.title="ultima-atomic-main" \
-      org.opencontainers.image.description="Ultima OS immutable desktop image (AMD & Intel) on Fedora COSMIC Atomic 45"
+      org.opencontainers.image.description="Ultima OS immutable desktop image (AMD, Intel and NVIDIA) on Fedora COSMIC Atomic 45"
 RUN bootc container lint
-
-# Flavor 2: NVIDIA open kernel modules + Runtime D3 power management
-FROM ultima-base AS ultima-atomic-nvidia
-LABEL org.opencontainers.image.title="ultima-atomic-nvidia" \
-      org.opencontainers.image.description="Ultima OS immutable desktop image (NVIDIA open kernel modules + D3 PM) on Fedora COSMIC Atomic 45"
-COPY ultima-image/files/nvidia/ /
-RUN dnf5 install -y \
-        akmod-nvidia-open \
-        xorg-x11-drv-nvidia-cuda \
-        nvidia-vaapi-driver \
-        libva-utils && \
-    dnf5 clean all && \
-    bootc container lint

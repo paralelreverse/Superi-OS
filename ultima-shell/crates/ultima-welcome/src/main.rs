@@ -1,6 +1,6 @@
 //! `org.ultima.Welcome` — first-run onboarding wizard (4 steps):
 //! 1. Desktop Layout (Ultima OS / Clear Wall / FruitOS-like)
-//! 2. Drivers & Hardware (NVIDIA edition switch, Windows apps & games prep)
+//! 2. Drivers & Hardware (graphics driver check, Windows apps & games prep)
 //! 3. Cloud Accounts (providers recorded for the sync service)
 //! 4. Automatic Safety Nets (auto updates, rollback, hibernation status)
 //!
@@ -59,7 +59,6 @@ pub enum Message {
     Back,
     PickLayout(DesktopLayout),
     HardwareDetected(HardwareReport),
-    SwitchToNvidia(String),
     TogglePrepareWindows(bool),
     ToggleProvider(&'static str),
     OpenOnlineAccounts,
@@ -184,12 +183,6 @@ impl UltimaWelcome {
                 col = col
                     .push(text(found).size(14))
                     .push(text(wizard::driver_advice_text(&report.advice)).size(12));
-                if let DriverAdvice::SwitchToNvidia { target_image } = &report.advice {
-                    col = col.push(
-                        button::suggested("Install NVIDIA edition")
-                            .on_press(Message::SwitchToNvidia(target_image.clone())),
-                    );
-                }
             }
         }
         let windows_note = if self.prepare_windows {
@@ -272,13 +265,11 @@ impl cosmic::Application for UltimaWelcome {
         let detect = Task::perform(
             async move {
                 let gpus = wizard::detect_gpus(Path::new("/sys/class/drm"));
-                let booted = Command::new("bootc")
-                    .args(["status", "--json"])
-                    .output()
-                    .ok()
-                    .filter(|o| o.status.success())
-                    .and_then(|o| wizard::parse_booted_image(&String::from_utf8_lossy(&o.stdout)));
-                let advice = wizard::driver_advice(&gpus, booted.as_deref());
+                let advice = wizard::driver_advice(
+                    &gpus,
+                    Path::new(wizard::NVIDIA_PROC).exists(),
+                    wizard::secure_boot_enabled(Path::new("/sys/firmware/efi/efivars")),
+                );
                 HardwareReport { gpus, advice }
             },
             |r| cosmic::Action::App(Message::HardwareDetected(r)),
@@ -379,20 +370,6 @@ impl cosmic::Application for UltimaWelcome {
                 };
             }
             Message::HardwareDetected(report) => self.hardware = Some(report),
-            Message::SwitchToNvidia(image) => {
-                self.status = "Downloading the NVIDIA edition in the background…".into();
-                return Task::perform(
-                    async move {
-                        run(
-                            "pkexec",
-                            &["bootc", "switch", image.as_str()],
-                            "NVIDIA edition is ready. It will be used after you restart.",
-                            "The NVIDIA edition could not be installed",
-                        ).await
-                    },
-                    |s| cosmic::Action::App(Message::Status(s)),
-                );
-            }
             Message::TogglePrepareWindows(on) => self.prepare_windows = on,
             Message::ToggleProvider(id) => {
                 wizard::toggle_provider(&mut self.settings.cloud_providers, id);

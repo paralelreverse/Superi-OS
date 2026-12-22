@@ -1,0 +1,7 @@
+# The live USB: an Ultima image plus the installer, a live user and a live initramfs.
+# scripts/make-live-iso.sh turns the result into an ISO.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+ARG TARGET_IMAGE
+COPY ultima-image/live/ /tmp/live/
+RUN TARGET_IMAGE="${TARGET_IMAGE}" bash /tmp/live/build.sh && rm -rf /tmp/live
