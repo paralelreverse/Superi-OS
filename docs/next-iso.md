@@ -63,3 +63,25 @@ Look at first if it is slow or fails:
 
 - [ ] Fix what the test finds.
 - [ ] Add a 4 GB virtual PC to `build-ultima-iso.yml`, so this size is tested at every build.
+
+## 4. AI as an optional download
+
+Decided by the owner on 2026-12-22. Today the assistant opens but cannot answer: the ISO has no
+model (`models.sha256.json` holds a placeholder), no `llama-server`, and nothing that downloads
+either. The model stays out of the ISO; people who want AI download it.
+
+- [ ] Put `llama-server` in the image, but only if it is small. Fedora's `whisper-cpp` was removed
+      because it pulled in 5 GB of AMD tools; check `llama-cpp` for the same. `ultima-ai-dispatch`
+      wants version 1.1.0 or newer.
+- [ ] Choose the model, check that its licence allows this, and put its real address, size and
+      SHA256 in `models.sha256.json`. Also choose a smaller one for PCs with 4 GB.
+- [ ] Settings → Local AI & Search: a "Download AI" button that shows the size first, then progress,
+      with cancel, resume and "Remove". It checks free disk space and the SHA256.
+- [ ] With little memory, say so before downloading and suggest the smaller model.
+- [ ] The download runs outside `ultima-llama-server.service`, which is not allowed online. The
+      model goes to `/var/lib/ultima-ai/models`. That service is not enabled today; start it only
+      once a model is there, and stop it when it is not used.
+- [ ] Without a model, the assistant says that AI is not downloaded yet and links to that button,
+      instead of "Local inference service unavailable".
+
+Voice typing and captions need their own engine and model. They are not part of this.
