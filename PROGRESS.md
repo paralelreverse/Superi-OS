@@ -166,6 +166,8 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 
 ## 4. What Remains & Recommended Next Steps for Future Agents
 
+**Next ISO:** what goes into it, and the weak PC test it waits for, is in `docs/next-iso.md`.
+
 1. **Test on a non-atomic Fedora COSMIC Spin first (Fastest Iteration Loop):**
    - Boot official Fedora COSMIC Spin (43/44 stable or 45) in a VM or test PC.
    - Add a `--prebuilt <dir>` flag to `scripts/ultima-update.sh` (optional convenience for Fedora 45) or run `bash scripts/ultima-update.sh --mode user-overlay`.
