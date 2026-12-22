@@ -121,3 +121,10 @@ unless the owner renames it.
 
 Done when a search for "Ultima" in the screenshots and visible texts of a full start, installation
 and first login finds nothing.
+
+## 6. Download: a plain .iso, no zip
+
+The owner needs 20 minutes to unpack the zip GitHub makes. `build-ultima-iso.yml` now uploads the
+.iso as it is. Not tried yet; the next build is the first to use it.
+
+- [ ] After the next build, check that the download is an `.iso` and that the test jobs find it.
