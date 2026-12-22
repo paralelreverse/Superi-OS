@@ -46,7 +46,7 @@ All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented wit
 - **COSMIC `.ron` defaults (`ultima-image/files/system/usr/share/cosmic/`):**
   - `com.system76.CosmicComp/v1/active_hint` (`false`), `CosmicTheme.Dark/v1/{active_hint,is_frosted}` (`0`, `true`), `CosmicTheme.Dark.Builder/v1/*` (`#D4A853` warm gold accent, dark charcoal glass, `0` border), `CosmicTheme.Mode/v1/is_dark`, `CosmicTk/v1/apply_theme_global`.
   - `com.system76.CosmicPanel/v1/entries` (`["Panel"]`) and `CosmicPanel.Panel/v1/*` (`48px` edge-to-edge bottom panel, separated `plugins_wings`).
-  - `com.system76.CosmicBackground/v1/{all,same-on-all}` pointing to `ultima-amber-canopy.svg`.
+  - `com.system76.CosmicBackground{,.Dark,.Light}/v1/{all,same-on-all}` pointing to `ultima-amber-canopy.png` (COSMIC reads the Dark and Light ones).
   - `com.system76.CosmicAppList/v1/favorites`.
 - **Assets, Policies & Units:**
   - `ultima-start-symbolic.svg`, `ultima-amber-canopy.svg`, Firefox enterprise policy (`etc/firefox/policies/policies.json`), Bluetooth DeviceID (`etc/bluetooth/main.conf` for `librepods-rs`), `tmpfiles.d/ultima-flatpak.conf`, `90-ultima-theme.gschema.override`, `models.sha256.json`, `global-overrides`.

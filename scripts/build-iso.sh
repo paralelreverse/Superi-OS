@@ -65,7 +65,9 @@ echo "=== [PROOF GATE 2/3] Verifying binaries, desktop assets, wallpaper & .ron 
   done
   test -f /usr/share/icons/hicolor/scalable/apps/ultima-start-symbolic.svg
   test -s /usr/share/backgrounds/ultima/ultima-amber-canopy.png
-  test -f /usr/share/cosmic/com.system76.CosmicBackground/v1/all
+  for mode in Dark Light; do
+    grep -q ultima-amber-canopy.png "/usr/share/cosmic/com.system76.CosmicBackground.${mode}/v1/all" || { echo "MISSING ${mode} WALLPAPER"; exit 1; }
+  done
   test -f /usr/share/cosmic/com.system76.CosmicPanel.Panel/v1/plugins_wings
   grep -qx "false" /usr/share/cosmic/com.system76.CosmicComp/v1/active_hint
   grep -qx "0" /usr/share/cosmic/com.system76.CosmicTheme.Dark/v1/active_hint
