@@ -29,21 +29,25 @@ systemctl --global disable ultima-backup-auto.timer ultima-backup-auto.path 2>/d
 rm -f /etc/xdg/autostart/org.ultima.Welcome.desktop
 
 # --- "Install Ultima OS" on the panel ---------------------------------------------
-desktop=$(rpm -ql anaconda-live | grep -E 'applications/.*\.desktop$' | head -1)
+desktop=/usr/share/applications/liveinst.desktop
 sed -i -E -e 's|^Name=.*|Name=Install Ultima OS|' -e '/^Name\[/d' -e 's|^Icon=.*|Icon=ultima-start-symbolic|' "$desktop"
-cat "$desktop"
+grep -vE "^(Generic|Comment)" "$desktop"
 favorites=/usr/share/cosmic/com.system76.CosmicAppList/v1/favorites
 if [ -f "$favorites" ]; then sed -i "0,/\[/s//[\n    \"$(basename "$desktop" .desktop)\",/" "$favorites"; cat "$favorites"; fi
+# livesys would write Fedora's list of pinned apps over ours.
+livesys=/usr/libexec/livesys/sessions.d/livesys-cosmic
+sed -i "/^cat > .*favorites << FAVS_EOF/,/^FAVS_EOF/c cp $favorites /home/liveuser/.config/cosmic/com.system76.CosmicAppList/v1/favorites" "$livesys"
+grep -q '^cp .*favorites$' "$livesys"
+sh -n "$livesys"
 
 # --- Installer ------------------------------------------------------------------
 # The disk scan waits for all hardware events before nearly every step, up to 5 minutes
 # each. One graphics or USB-C driver that hangs while starting then looks like a disk
 # scan that never ends. Real disks answer within seconds.
 blivet=$(python3 -c 'import blivet, os; print(os.path.dirname(blivet.__file__))')
-grep -rnE 'settle' "$blivet" --include=*.py | head -20
-sed -i -E '/settle/s/300/20/; /def settle|timeout *= *300/s/300/20/' "$blivet/udev.py"
-grep -nE 'settle|timeout' "$blivet/udev.py"
-if grep -n '300' "$blivet/udev.py"; then echo "blivet still waits 300 s"; exit 1; fi
+sed -i 's/--timeout=300/--timeout=20/' "$blivet/udev.py"
+grep -n -e '--timeout=20"' "$blivet/udev.py"
+if rpm -q anaconda-webui; then echo "web installer"; else echo "classic installer"; fi
 
 cat >> /usr/share/anaconda/interactive-defaults.ks <<KS
 
