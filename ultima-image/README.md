@@ -20,7 +20,7 @@ Immutable OCI desktop image definitions for **Ultima OS**, built on **Fedora COS
 `live/Containerfile` adds the installer and a live user to the image, and `scripts/make-live-iso.sh` turns that into an ISO for UEFI and older BIOS PCs. The ISO contains the image itself, so installing needs no internet. The installer waits at most 20 seconds per step for hardware to finish starting (Fedora waits 5 minutes), so a driver that hangs no longer looks like an endless disk scan.
 
 - Build it: run the GitHub workflow **Build Ultima OS ISO**, or `bash scripts/build-iso.sh`.
-- Test it: `python3 scripts/test-live-iso.py <iso> uefi --install` starts it in a virtual PC, installs it and starts the installed system. The workflow does this after every build.
+- Test it: `python3 scripts/test-live-iso.py <iso> uefi clicks` starts it in a virtual PC, installs it and starts the installed system. The workflow does this after every build.
 
 ## Local Build & `bootc` Deployment
 

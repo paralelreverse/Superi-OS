@@ -38,7 +38,7 @@ jobs:
           compression-level: 0
 
   test:
-    name: Start and install (${{ matrix.firmware }})
+    name: Start and install (${{ matrix.firmware }} ${{ matrix.install }})
     needs: iso
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -46,10 +46,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - firmware: uefi
-            args: --install
-          - firmware: bios
-            args: ""
+          - {firmware: uefi, install: clicks}
+          - {firmware: uefi, install: text}
+          - {firmware: bios, install: text}
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space and install tools
@@ -61,11 +60,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ultima-os-45-x86_64-iso
-      - run: python3 scripts/test-live-iso.py ultima-os-45-x86_64.iso ${{ matrix.firmware }} ${{ matrix.args }}
+      - run: python3 scripts/test-live-iso.py ultima-os-45-x86_64.iso ${{ matrix.firmware }} ${{ matrix.install }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vm-${{ matrix.firmware }}
+          name: vm-${{ matrix.firmware }}-${{ matrix.install }}
           path: |
             shots
             serial-*.log

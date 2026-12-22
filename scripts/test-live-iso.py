@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Start a live ISO in a virtual PC, install it to an empty disk, then start that disk.
 
-Usage: test-live-iso.py <iso> <uefi|bios> [--install]
+Usage: test-live-iso.py <iso> <uefi|bios> [clicks|text]
+clicks installs through the installer's window with mouse and keyboard, the way a person
+does; text installs with an answer file. Without either it only starts the live desktop.
 Needs QEMU, KVM and (for uefi) OVMF. Leaves screenshots in shots/ and logs in *.log,
 and exits with an error if a step does not get where it should.
 """
 import http.server, json, os, re, socket, subprocess, sys, threading, time
 
-ISO, FIRMWARE, INSTALL = sys.argv[1], sys.argv[2], "--install" in sys.argv
+ISO, FIRMWARE = sys.argv[1:3]
+INSTALL = sys.argv[3] if len(sys.argv) > 3 else ""
+PASSWORD = "ultimatest1"
 os.makedirs("shots", exist_ok=True)
 os.makedirs("www", exist_ok=True)
 
@@ -24,7 +28,7 @@ open("www/live.sh", "w").write(DIAG.replace("$1", "LIVE") + """
 podman images
 echo "@@ LIVE-DONE"
 """)
-open("www/install.sh", "w").write("""exec > /dev/ttyS0 2>&1
+open("www/install.sh", "w").write(f"""exec > /dev/ttyS0 2>&1
 echo "@@ INSTALL"
 pkill -f anaconda; pkill firefox; sleep 3; rm -f /run/anaconda.pid /var/run/anaconda.pid
 cp /usr/share/anaconda/interactive-defaults.ks /tmp/test.ks
@@ -37,12 +41,19 @@ zerombr
 clearpart --all --initlabel
 autopart --type=btrfs
 rootpw --lock
-user --name=tester --password=tester --plaintext --groups=wheel
+user --name=tester --password={PASSWORD} --plaintext --groups=wheel
+poweroff
 K
 export LANG=en_US.UTF-8 TERM=linux
 timeout 1500 anaconda --text --noninteractive --kickstart=/tmp/test.ks
 echo "@@ INSTALL-EXIT $?"
 tail -n 60 /tmp/anaconda.log; grep -iE 'error|traceback' -A12 /tmp/program.log /tmp/storage.log | tail -60
+echo "@@ INSTALL-DONE"
+sync; systemctl poweroff
+""")
+open("www/finish.sh", "w").write("""exec > /dev/ttyS0 2>&1
+echo "@@ INSTALL-LOG"
+tail -n 40 /tmp/anaconda.log; grep -E 'Traceback|CRITICAL' -A15 /tmp/anaconda.log
 echo "@@ INSTALL-DONE"
 sync; systemctl poweroff
 """)
@@ -176,45 +187,61 @@ def need(ok, what):
         failures.append(what)
 
 
+def read(pc):
+    return open(pc.serial, errors="replace").read()
+
+
 subprocess.run(["truncate", "-s", "64G", "disk.img"], check=True)
 pc = PC("live", True)
 pc.watch(12, 3)
 pc.shot("-menu")
 pc.key("ret")
 pc.watch(40, 2)
-pc.watch(110, 10)
+pc.watch(30, 10)
 pc.shot("-desktop")
-if INSTALL:
+if INSTALL != "clicks":
+    need(pc.run("liveuser", "", "live.sh", "@@ LIVE-DONE", 90), "live system answers")
+    need('PRETTY_NAME="Ultima OS' in read(pc), "live system is called Ultima OS")
+    need("cosmic-comp" in read(pc), "live desktop is running")
+if INSTALL == "clicks":
+    NEXT = 405, 693                     # stays in place on every page
     pc.key("ret")                       # "Install Ultima OS" in the welcome question
-    pc.watch(70, 10)
-    pc.shot("-installer")
-    for page in range(2, 6):            # look at the next pages; the "Next" button stays in place
-        pc.click(405, 693)
+    pc.watch(60, 10)
+    for page in "2-date", "3-method", "4-storage", "5-account":
+        pc.click(*NEXT)
         time.sleep(12)
         pc.shot(f"-page{page}")
-need(pc.run("liveuser", "", "live.sh", "@@ LIVE-DONE", 90), "live system answers")
-log = open(pc.serial, errors="replace").read()
-need('PRETTY_NAME="Ultima OS' in log, "live system is called Ultima OS")
-need("cosmic-comp" in log, "live desktop is running")
-if INSTALL and not failures:
+    for at, text in ((642, 320), "tester"), ((616, 388), PASSWORD), ((616, 494), PASSWORD):
+        pc.click(*at)
+        pc.type(text)
+    time.sleep(2)
+    pc.shot("-account-filled")
+    pc.click(*NEXT)
+    time.sleep(10)
+    pc.shot("-page6-review")
+    pc.click(*NEXT)
+    pc.watch(420, 15)
+    pc.shot("-installed")
+    need(pc.run("liveuser", "", "finish.sh", "@@ INSTALL-DONE", 60), "installer finishes")
+elif INSTALL == "text" and not failures:
     pc.type("curl -s 10.0.2.2:8000/install.sh > /tmp/i\n")
     time.sleep(2)
     pc.type("sudo bash /tmp/i\n")
-    need(pc.wait_serial("Press ENTER to quit", 1700), "installer finishes")
-    pc.key("ret")
-    pc.wait_serial("@@ INSTALL-DONE", 60, 5)
-    log = open(pc.serial, errors="replace").read()
-    need(re.search(r"@@ INSTALL-EXIT 0", log) is not None, "installer reports success")
-    pc.watch(40, 10)
+    # The installer switches the PC off itself when it is done.
+    pc.wait_serial("@@ INSTALL-DONE", 1200)
+    need("Installation complete" in read(pc) and not re.search(r"@@ INSTALL-EXIT [1-9]", read(pc)), "installer finishes")
+if INSTALL and not failures:
+    try:
+        pc.vm.wait(60)
+    except subprocess.TimeoutExpired:
+        pass
     pc.off()
-    if not failures:
-        pc = PC("disk", False)
-        pc.watch(60, 3)
-        pc.watch(60, 10)
-        pc.type("tester\n")             # password on the login screen
-        pc.watch(40, 10)
-        need(pc.run("tester", "tester", "disk.sh", "@@ DISK-DONE", 90), "installed system starts and accepts the login")
-        log = open(pc.serial, errors="replace").read()
-        need('PRETTY_NAME="Ultima OS' in log, "installed system is called Ultima OS")
+    pc = PC("disk", False)
+    pc.watch(60, 3)
+    pc.watch(30, 10)
+    pc.type(PASSWORD + "\n")            # on the login screen
+    pc.watch(60, 10)
+    need(pc.run("tester", PASSWORD, "disk.sh", "@@ DISK-DONE", 90), "installed system starts and accepts the login")
+    need('PRETTY_NAME="Ultima OS' in read(pc), "installed system is called Ultima OS")
 pc.off()
 sys.exit(1 if failures else 0)
