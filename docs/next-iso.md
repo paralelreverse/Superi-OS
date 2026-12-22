@@ -224,6 +224,8 @@ working pages for nearly all of it.
 - Right side: a title, then boxes with rounded corners. Each row has the name on the left and its
   control or current value on the right.
 - White text. Colour only for icons, switches and the chosen entry.
+- Glass, like the rest of the desktop: the blurred wallpaper shows through the sidebar, the page and
+  the boxes. No solid grey areas.
 
 ### Structure (Android)
 
@@ -258,7 +260,26 @@ equals.** The same goes for every section:
 | **Accessibility** | Magnifier, High contrast, Screen keyboard, Hearing, Voice typing |
 | **System** | Power and sleep, Storage, Language and region, Date and time, Software update, Backup, Go back to an earlier version, Reset, About this PC |
 
-Earbuds are set up on their own page under Connections > Bluetooth.
+### Extensions
+
+Extensions add pages for special devices (earbuds, custom keyboards, gaming mice, VR headsets). They
+have their own part at the bottom of the sidebar, under the title "Extensions".
+
+- [ ] Right-click on one: Open, Turn off, Show in Store, Remove.
+- [ ] "Remove" button on the extension's own page too, for touch screens and people who do not
+      right-click.
+- [ ] Adding happens only in the Store (the owner's choice). Settings has no "Add" button. The Store
+      has a category "Extensions for Settings" that shows what is installed (with "Remove") and what
+      can be added (with "Get").
+- [ ] With no extension installed, the title "Extensions" is not shown in the sidebar.
+- [ ] After removing: "Earbuds removed" with "Undo" for a few seconds. The settings are deleted only
+      after that.
+- [ ] When such a device is connected, a notification offers its extension once and opens it in the
+      Store. Never install it unasked.
+- [ ] Today the four extensions are one program that always runs (`ultima-ext-tier-a`). Split it, so
+      each can be installed and removed, and only runs while its page is open.
+- [ ] Printers and scanners is not an extension: it goes to Devices. Cloud sync, phone link, parental
+      controls and remote help are not extensions either: they go to Accounts, Connections and System.
 
 Clickable sketch: `docs/sketches/settings.html`.
 
@@ -272,11 +293,89 @@ Sources for the structure: Android's own settings (AOSP `top_level_settings.xml`
       sound, power, mouse, touchpad, keyboard, wallpaper, style, panel, default apps, startup apps,
       users, language, date, accessibility and system information. Do not write these again.
 - [ ] New sidebar, structure, back arrow and path, as above.
-- [ ] Move in our own pages: Apps, AI and search, Start menu, The Hub, the device extensions (each
-      under the section it belongs to; no separate "Extensions" part in the sidebar).
+- [ ] Move in our own pages: Apps, AI and search, Start menu, The Hub, the device extensions
+      (see "Extensions" above).
 - [ ] Write what is missing: Hotspot, Storage, Security and privacy, Updates and backup.
 - [ ] One Settings app only. Hide COSMIC Settings, but keep the command `cosmic-settings <page>`
       working, because the desktop and other apps call it. It opens the matching page of ours.
 - [ ] Light enough for the weak PC: opens within 3 seconds on the Gigabyte, and a page never waits
       for a slow answer before it appears.
-- [ ] The current page says "gold accent", but the desktop is light blue. Decide which.
+- [ ] The current page says "gold accent", but the desktop is light blue. Likely cause: gold is only
+      set in the theme's recipe (`CosmicTheme.Dark.Builder`), not in the finished theme that apps read
+      (`CosmicTheme.Dark`). The glass switch `is_frosted` also has an old name; COSMIC now has
+      `frosted_windows`, `frosted_panel`, `frosted_applets` and others. Fix both.
+
+## 9. Apps: one of each, and no "COSMIC" in the names
+
+The owner on 2026-12-22: two usage monitors are redundant, use the COSMIC one; no app keeps "COSMIC"
+in its name. Checked against the list of apps inside the current ISO.
+
+- [ ] Install `cosmic-monitor` (1.12.0 is in Fedora; it is not in the ISO today) and remove
+      `gnome-system-monitor`. "System Monitor" and "GNOME System Monitor" are the same program with
+      two menu entries.
+- [ ] The Start menu ignores `OnlyShowIn` and `NotShowIn` in the app files, so it shows entries that
+      are meant for other desktops. That caused the double entry. Obey both, in the menu and search.
+- [ ] New names, in the menu, the window titles and the About pages:
+
+| Today | New |
+| --- | --- |
+| COSMIC Terminal | Terminal |
+| COSMIC Text Editor | Text Editor |
+| COSMIC Screenshot | Screenshot |
+| COSMIC System Monitor | System Monitor |
+| COSMIC Settings | gone, part of Settings (section 8) |
+
+- [ ] Search the visible texts of all apps and the first start for "COSMIC". The credits and licences
+      on the About pages keep the original names and authors: the licence requires that.
+
+Suggested, not yet decided by the owner:
+
+- [ ] Hide "Qt6 Settings" (technical, nobody needs it).
+- [ ] Show "NVIDIA X Server Settings" only on PCs with an NVIDIA card.
+- [ ] "Print Settings" and "Parental Controls" leave the menu, once Settings has these pages.
+
+## 10. One phone app instead of KDE Connect
+
+The owner on 2026-12-22: KDE Connect is one app with three icons, does not fit in and lacks
+features. Wanted: one proper app, built on the open-source one, "just like on a Mac". Working name:
+**Phone**. It is what Connections > Phone link in Settings opens.
+
+### Base
+
+- `cosmic-ext-orbit/kdeconnect` (GPL-3.0, Rust, made for this desktop, version 0.11.1 of November
+  2026). It speaks the KDE Connect language, so the normal KDE Connect app on the phone keeps
+  working. It already has pairing, notifications with reply, SMS, calls, contacts, clipboard, sending
+  files, browsing the phone's files, battery, media control and find my phone.
+- It replaces Fedora's `kde-connect`, its three icons and its KDE background program (about 70 MB of
+  memory in the 4 GB test).
+- `scrcpy` (Apache-2.0) for the phone's screen. It is already in the image.
+
+### Wanted
+
+- [ ] One app, one icon, one window with: Overview, Messages, Calls, Notifications, Photos, Files,
+      Screen, Backup. Plus the battery and quick actions in the corner panel.
+- [ ] Setup with a QR code and plain steps. No terminal.
+- [ ] **Screen**: the phone's screen in a window, with mouse, keyboard and sound.
+- [ ] **Screen while the phone stays locked**, as on a Mac. `scrcpy` can open apps on a second,
+      invisible screen (`--new-display`) while the phone itself stays locked and dark. This works on
+      some phones and not on others (it depends on the maker and the Android version). Test on real
+      phones first. Where it does not work, say so and show the normal way.
+- [ ] **Files**: the phone appears under Devices in Files, also over Wi-Fi.
+- [ ] **Backup** to this PC or a USB drive, by itself when the phone is at home and charging: photos,
+      videos, documents, contacts, messages, call list and the list of apps. New files only.
+      Restore to the same or a new phone.
+- [ ] From outside the home: only through the user's own VPN. No server of ours.
+- [ ] The firewall must let the phone in on the home network, and only there.
+- [ ] Light: the background part under 30 MB, and not running until a phone is paired.
+
+### Limits, to be told honestly in the app
+
+- Android only lets an outside program show and control the screen after the owner switches on
+  "Wireless debugging" in the phone's developer settings. The app guides through it, but cannot do it.
+- Android does not let anyone copy the private data inside other apps (chats, game progress) without
+  taking over the phone. A backup is photos, files, contacts and messages, not a full copy.
+- Bank apps and other protected windows stay black.
+- iPhones: files, clipboard and links only. Apple does not allow the rest.
+
+This is a project of its own, not a small fix. Order: (1) one app and one icon with what the base can
+do, (2) Files and Backup, (3) Screen, (4) Screen while locked.
