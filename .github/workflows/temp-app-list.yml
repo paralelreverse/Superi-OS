@@ -1,0 +1,22 @@
+name: Temporary - list the apps in the built ISO
+on:
+  push:
+    branches: [ci/app-list]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  list:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: ultima-os-45-x86_64-iso, run-id: "51053734828", github-token: "${{ github.token }}"}
+      - run: |
+          sudo apt-get install -y -qq rpm >/dev/null
+          sudo mkdir -p /i /s; sudo mount -o loop,ro *.iso /i; sudo mount -o loop,ro /i/LiveOS/squashfs.img /s
+          db=$(dirname "$(sudo find /s/usr/lib/sysimage/rpm /s/usr/share/rpm -name rpmdb.sqlite 2>/dev/null | head -1)"); sudo cp -r "$db" /tmp/db; sudo chmod -R a+rwX /tmp/db
+          for f in /s/usr/share/applications/*.desktop /s/etc/xdg/autostart/*.desktop; do
+            r=${f#/s}; sudo awk -v f="$r" -F= '/^\[/{s=$0} s=="[Desktop Entry]"&&/^(Name|NoDisplay|Hidden|OnlyShowIn|NotShowIn|Exec|Categories|X-CosmicApplet)=/{a[$1]=substr($0,length($1)+2)} END{printf "APP|%s|%s|%s|%s|%s|%s\n",a["Name"],(a["NoDisplay"] a["Hidden"]!=""?"hidden":"SHOWN"),f,a["Exec"],a["OnlyShowIn"] "/" a["NotShowIn"],a["Categories"]}' "$f"
+          done
+          rpm --dbpath /tmp/db -qa --qf 'RPM|%{NAME}|%{VERSION}|%{SIZE}\n' | grep -iE 'cosmic|kde|gnome|monitor|usage|resources|scrcpy|adb|android|fuse|sshfs|bluez|mtp|ark|kio|qt6|kf6' | sort
+          ls /s/usr/bin | grep -iE 'cosmic|kdeconnect|monitor|scrcpy|adb' | sed 's/^/BIN|/'
