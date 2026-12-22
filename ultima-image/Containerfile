@@ -147,6 +147,8 @@ COPY ultima-shell/crates/ultima-hubd/data/cosmic-notifications-launcher /usr/lib
 # Bake Ultima OS system defaults (COSMIC .ron theme/panel/wallpaper, SVG emblem, GTK/Flatpak/Firefox policies, ntsync, systemd units)
 COPY ultima-image/files/system/ /
 
+# Not whisper-cpp: Fedora's package needs 5 GB of AMD developer tools (ROCm), and without
+# a voice model, which the image does not hold, it cannot do anything.
 # Layer base OS packages cleanly in the OCI image (zero client-side rpm-ostree layering)
 RUN dnf5 install -y \
         mesa-dri-drivers \
@@ -191,7 +193,7 @@ RUN dnf5 install -y \
         mesa-va-drivers intel-media-driver libva-utils python3-pyfuse3 \
         tesseract ffmpeg-free \
         wtype wl-clipboard rclone kde-connect malcontent-control \
-        libratbag-ratbagd wayvnc scrcpy whisper-cpp efibootmgr grim || true) && \
+        libratbag-ratbagd wayvnc scrcpy efibootmgr grim || true) && \
     if [ -x /usr/bin/cosmic-notifications ] && [ ! -e /usr/libexec/ultima/cosmic-notifications.upstream ]; then \
         mv /usr/bin/cosmic-notifications /usr/libexec/ultima/cosmic-notifications.upstream; fi && \
     install -m0755 /usr/libexec/ultima/cosmic-notifications-launcher /usr/bin/cosmic-notifications && \

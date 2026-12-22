@@ -78,6 +78,7 @@ echo "=== [PROOF GATE 2/3] Verifying binaries, desktop assets, wallpaper & .ron 
   grep -q "^PRETTY_NAME=\"Ultima OS" /etc/os-release
   modinfo -k "$(rpm -q kernel-core --qf "%{version}-%{release}.%{arch}")" nvidia-drm >/dev/null
   systemctl is-enabled --quiet nvidia-fallback.service
+  if rpm -q rocm-llvm-static; then echo "5 GB of ROCm developer tools got into the image"; exit 1; fi
   echo "All 21 Ultima binaries and visual/theme assets verified inside ${IMAGE_TAG}."
 '
 
