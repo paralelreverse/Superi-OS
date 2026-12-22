@@ -204,3 +204,70 @@ desktop runs, and the installer sees the 250 GB hard drive.
 
 - [ ] Test all of this by clicking through it in the virtual PC at every ISO build, with a network
       cable and without Bluetooth.
+
+## 8. Settings: new design
+
+The owner on 2026-12-22, about the current app: "It is ass." The wish: **it looks like macOS System
+Settings, and it is organised like Android settings.** This replaces the 15 categories and the
+rows of buttons at the top of each page ("switchboards") in the older plans.
+
+State today: 11 of the 15 pages are a placeholder with one or two technical buttons ("Refresh Network Devices
+(nmcli)", "Inspect Disk Usage (df -h)") that print the answer of a terminal command. Only Apps and
+Local AI & Search are real pages. The desktop's own COSMIC Settings, which is also in the menu, has
+working pages for nearly all of it.
+
+### Look (macOS)
+
+- Sidebar: search field on top, then the user's picture and name, then the entries in small groups
+  with a gap between them. Each entry has a coloured square icon. The chosen one gets a quiet grey
+  or gold background, not a bright pill.
+- Right side: a title, then boxes with rounded corners. Each row has the name on the left and its
+  control or current value on the right.
+- White text. Colour only for icons, switches and the chosen entry.
+
+### Structure (Android)
+
+- A few broad entries. A click shows its list on the right; a row with an arrow opens the next
+  page, with a back arrow and the path on top ("Connections > Wi-Fi").
+- Rows show their current value without a click ("Wi-Fi: Home", "Ethernet: connected").
+- Things the PC does not have are not shown (battery, NFC, mobile network, touchpad).
+- Search finds every row on every page and jumps to it.
+- Nothing on any page names a terminal command or a program behind it.
+
+| Group | Entry | Pages inside |
+| --- | --- | --- |
+| 1 | **Connections** | Wi-Fi, Bluetooth, Ethernet, Hotspot, VPN, Airplane mode, NFC, Mobile network, Private DNS and proxy |
+| 1 | **Connected devices** | Mouse, Touchpad, Keyboard, Printers and scanners, Earbuds, Game controllers, Phone link, special keyboards, VR |
+| 2 | **Sound** | Volume, Output, Input, per app, system sounds |
+| 2 | **Notifications** | Per app, Do not disturb, The Hub |
+| 2 | **Display** | Brightness, Night light, Resolution, Several screens, Text and icon size |
+| 3 | **Wallpaper and style** | Wallpaper, light or dark, accent colour, glass, icons and fonts |
+| 3 | **Desktop** | Start menu, Panel, Windows, Workspaces, Corner panel |
+| 4 | **Apps** | All apps, Default apps, Start with the PC, Windows apps |
+| 4 | **Security and privacy** | App permissions, Camera and microphone, Lock screen, Firewall, Location |
+| 4 | **AI and search** | Assistant, AI download, File search, Internet use |
+| 5 | **Power** (Battery on laptops) | Power mode, Screen off and sleep, Battery, Background apps |
+| 5 | **Storage** | What uses the space, Drives, Clean up |
+| 5 | **Accounts** | Your account, Other people, Parental controls, Cloud accounts |
+| 6 | **Accessibility** | Vision, Hearing, Screen keyboard, Magnifier, Voice typing |
+| 6 | **General** | Language and region, Date and time, Reset |
+| 6 | **Updates and backup** | Software update, Go back to an earlier version, Backup |
+| 6 | **About this PC** | Name, hardware, version |
+
+Sources for the structure: Android's own settings (AOSP `top_level_settings.xml`,
+`network_provider_internet.xml`, `connected_devices.xml`) and Samsung's "Connections".
+
+### How to build it
+
+- [ ] Fork `cosmic-settings` (GPL-3.0, like the other forks), at the version that belongs to the
+      COSMIC in the image. It already has working pages for Wi-Fi, Ethernet, VPN, Bluetooth, screens,
+      sound, power, mouse, touchpad, keyboard, wallpaper, style, panel, default apps, startup apps,
+      users, language, date, accessibility and system information. Do not write these again.
+- [ ] New sidebar, structure, back arrow and path, as above.
+- [ ] Move in our own pages: Apps, AI and search, Start menu, The Hub, the device extensions.
+- [ ] Write what is missing: Hotspot, Storage, Security and privacy, Updates and backup.
+- [ ] One Settings app only. Hide COSMIC Settings, but keep the command `cosmic-settings <page>`
+      working, because the desktop and other apps call it. It opens the matching page of ours.
+- [ ] Light enough for the weak PC: opens within 3 seconds on the Gigabyte, and a page never waits
+      for a slow answer before it appears.
+- [ ] The current page says "gold accent", but the desktop is light blue. Decide which.
