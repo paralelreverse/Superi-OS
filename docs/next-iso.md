@@ -348,34 +348,51 @@ features. Wanted: one proper app, built on the open-source one, "just like on a 
   files, browsing the phone's files, battery, media control and find my phone.
 - It replaces Fedora's `kde-connect`, its three icons and its KDE background program (about 70 MB of
   memory in the 4 GB test).
-- `scrcpy` (Apache-2.0) for the phone's screen. It is already in the image.
+- No `scrcpy`: it needs Android's debugging mode, which the owner does not want (2026-12-23). Take it
+  out of the image, and the "Wireless scrcpy" switch out of `ultima-ext-tier-a`.
 
 ### Wanted
 
 - [ ] One app, one icon, one window with: Overview, Messages, Calls, Notifications, Photos, Files,
-      Screen, Backup. Plus the battery and quick actions in the corner panel.
-- [ ] Setup with a QR code and plain steps. No terminal.
-- [ ] **Screen**: the phone's screen in a window, with mouse, keyboard and sound.
-- [ ] **Screen while the phone stays locked**, as on a Mac. `scrcpy` can open apps on a second,
-      invisible screen (`--new-display`) while the phone itself stays locked and dark. This works on
-      some phones and not on others (it depends on the maker and the Android version). Test on real
-      phones first. Where it does not work, say so and show the normal way.
+      Backup. Plus the battery and quick actions in the corner panel.
+- [ ] Setup with a QR code and plain steps. No terminal, no developer settings on the phone.
+- [ ] Everything works while the phone is locked and in a pocket: see and answer notifications (also
+      from chat apps), text messages, silence a call, photos and files, media control, battery, find
+      my phone, send text and files to the phone.
+- [ ] **Chats**: at setup, offer the PC versions of the chat apps the person uses (WhatsApp,
+      Telegram, Signal) from the Store. They work with the phone locked.
 - [ ] **Files**: the phone appears under Devices in Files, also over Wi-Fi.
-- [ ] **Backup** to this PC or a USB drive, by itself when the phone is at home and charging: photos,
-      videos, documents, contacts, messages, call list and the list of apps. New files only.
-      Restore to the same or a new phone.
+- [ ] **Backup** to this PC or a USB drive, by itself when the phone is at home and charging. New
+      files only. See the table.
 - [ ] From outside the home: only through the user's own VPN. No server of ours.
 - [ ] The firewall must let the phone in on the home network, and only there.
 - [ ] Light: the background part under 30 MB, and not running until a phone is paired.
 
-### Limits, to be told honestly in the app
+### Not possible: the screens of phone apps while the phone is locked
 
-- Android only lets an outside program show and control the screen after the owner switches on
-  "Wireless debugging" in the phone's developer settings. The app guides through it, but cannot do it.
-- Android does not let anyone copy the private data inside other apps (chats, game progress) without
-  taking over the phone. A backup is photos, files, contacts and messages, not a full copy.
-- Bank apps and other protected windows stay black.
-- iPhones: files, clipboard and links only. Apple does not allow the rest.
+Without debugging mode, Android gives this only to apps built into the phone. The permission
+(`COMPANION_DEVICE_APP_STREAMING`) is marked `systemOnly` in Android's code. Normal screen sharing
+asks on the phone every time and, since Android 15 QPR1, stops when the phone locks. So the app does
+not promise it.
+
+### What a backup can hold
+
+| | Backup | Putting it back |
+| --- | --- | --- |
+| Photos, videos, music, documents, downloads | Yes | Yes |
+| WhatsApp photos and its own encrypted chat backup file | Yes, to be tested | Through WhatsApp itself |
+| Contacts | Yes | Yes |
+| Text messages (SMS, MMS) | Yes | Needs our own phone app |
+| Encrypted chat messages in Google Messages (RCS) | Partly; Android 17 hides many | No |
+| Call list, calendar, list of installed apps | Needs our own phone app | Needs our own phone app |
+| Data inside apps, game progress, logins, bank apps, codes for signing in | No | No |
+
+For the last row, the app says so plainly and points to the phone's own Google backup.
+
+The first version works with the normal KDE Connect app on the phone. An own phone app comes later,
+if at all: from 2027 Google wants every developer of Android apps to register.
+
+iPhones: files, clipboard and links only. Apple does not allow the rest.
 
 This is a project of its own, not a small fix. Order: (1) one app and one icon with what the base can
-do, (2) Files and Backup, (3) Screen, (4) Screen while locked.
+do, (2) Files, (3) Backup of files, contacts and text messages, (4) the rest of the table.
