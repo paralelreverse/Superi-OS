@@ -64,7 +64,7 @@ echo "=== [PROOF GATE 2/3] Verifying binaries, desktop assets, wallpaper & .ron 
     test -x "/usr/bin/${bin}" || { echo "MISSING BINARY: /usr/bin/${bin}"; exit 1; }
   done
   test -f /usr/share/icons/hicolor/scalable/apps/ultima-start-symbolic.svg
-  test -f /usr/share/backgrounds/ultima/ultima-amber-canopy.svg
+  test -s /usr/share/backgrounds/ultima/ultima-amber-canopy.png
   test -f /usr/share/cosmic/com.system76.CosmicBackground/v1/all
   test -f /usr/share/cosmic/com.system76.CosmicPanel.Panel/v1/plugins_wings
   grep -qx "false" /usr/share/cosmic/com.system76.CosmicComp/v1/active_hint

@@ -4,12 +4,13 @@
 use chrono::{Datelike, Local, NaiveDate};
 use cosmic::app::{Core, Task};
 use cosmic::iced::window::Id;
-use cosmic::iced::{Alignment, Length, Limits};
+use cosmic::iced::{Alignment, Length, Limits, Subscription};
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::widget::{button, container, divider, scrollable, text, Column, Row};
 use cosmic::Element;
 use std::fs;
 use std::path::PathBuf;
+use std::time::Duration;
 
 pub const APP_ID: &str = "org.ultima.Shell.Clock";
 
@@ -89,6 +90,8 @@ fn load_eds_events() -> Vec<EdsEventSummary> {
 
 #[derive(Debug, Clone)]
 pub enum Message {
+    /// Draws the panel again, so the time stays right.
+    Tick,
     TogglePopup,
     PopupClosed(Id),
     PrevMonth,
@@ -136,9 +139,14 @@ impl cosmic::Application for ClockApplet {
         Some(Message::PopupClosed(id))
     }
 
+    fn subscription(&self) -> Subscription<Self::Message> {
+        cosmic::iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick)
+    }
+
     fn view(&self) -> Element<'_, Self::Message> {
-        let now = Local::now().format("%H:%M").to_string();
-        button::text(now).on_press(Message::TogglePopup).into()
+        let applet = &self.core.applet;
+        let now = applet.text(Local::now().format("%H:%M").to_string());
+        applet.autosize_window(applet.text_button(now, Message::TogglePopup)).into()
     }
 
     fn view_window(&self, _id: Id) -> Element<'_, Self::Message> {
@@ -219,6 +227,7 @@ impl cosmic::Application for ClockApplet {
 
     fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
         match message {
+            Message::Tick => Task::none(),
             Message::TogglePopup => {
                 if let Some(p) = self.popup.take() {
                     return cosmic::task::message(cosmic::Action::Surface(destroy_popup(p)));

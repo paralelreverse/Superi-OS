@@ -243,7 +243,7 @@ impl UltimaSettingsApp {
             SettingsCategory::Appearance => {
                 page = page
                     .push(text("Active Theme: Ultima Default Dark Frosted Glass (#D4A853 gold accent, 0px active window border).").size(13))
-                    .push(text("Wallpaper: /usr/share/backgrounds/ultima/ultima-amber-canopy.svg").size(12));
+                    .push(text("Wallpaper: /usr/share/backgrounds/ultima/ultima-amber-canopy.png").size(12));
             }
             SettingsCategory::DesktopPanel => {
                 page = page.push(

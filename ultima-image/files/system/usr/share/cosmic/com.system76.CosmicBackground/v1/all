@@ -1,6 +1,6 @@
 (
     output: "all",
-    source: Path("/usr/share/backgrounds/ultima/ultima-amber-canopy.svg"),
+    source: Path("/usr/share/backgrounds/ultima/ultima-amber-canopy.png"),
     filter_by_theme: false,
     rotation_frequency: 300,
     filter_method: Lanczos,
