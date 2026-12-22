@@ -11,3 +11,9 @@
         filter: unset;
     }
 }
+
+/* It leads to Fedora's forum, which cannot help with Ultima. */
+.anaconda .feedback-section,
+.feedback-section {
+    display: none !important;
+}

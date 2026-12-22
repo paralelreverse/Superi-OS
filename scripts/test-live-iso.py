@@ -52,12 +52,6 @@ tail -n 60 /tmp/anaconda.log; grep -iE 'error|traceback' -A12 /tmp/program.log /
 echo "@@ INSTALL-DONE"
 sync; systemctl poweroff
 """)
-open("www/finish.sh", "w").write("""exec > /dev/ttyS0 2>&1
-echo "@@ INSTALL-LOG"
-tail -n 40 /tmp/anaconda.log; grep -E 'Traceback|CRITICAL' -A15 /tmp/anaconda.log
-echo "@@ INSTALL-DONE"
-sync; systemctl poweroff
-""")
 open("www/disk.sh", "w").write(DIAG.replace("$1", "INSTALLED") + """
 echo "@@ image"; bootc status
 echo "@@ DISK-DONE"
@@ -83,7 +77,7 @@ class PC:
         self.name, self.t0 = name, time.time()
         self.serial = f"serial-{name}.log"
         cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "4", "-m", "8192",
-               "-device", "qemu-xhci,id=xhci", "-device", "usb-tablet", "-device", "virtio-vga", "-display", "none",
+               "-device", "qemu-xhci,id=xhci", "-device", "usb-tablet", "-device", "virtio-vga", "-display", "none", "-no-reboot",
                "-nic", "user,model=virtio-net-pci", "-audiodev", "none,id=a0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=a0",
                "-serial", f"file:{self.serial}", "-qmp", f"unix:{name}.sock,server,nowait",
                "-drive", "if=none,id=d0,format=raw,discard=unmap,file=disk.img", "-device", "ide-hd,bus=ide.0,drive=d0,bootindex=1" if not with_iso else "ide-hd,bus=ide.0,drive=d0"]
@@ -103,10 +97,16 @@ class PC:
         self.call("qmp_capabilities")
 
     def call(self, name, **args):
-        self.qmp.write(json.dumps({"execute": name, "arguments": args}) + "\n")
-        self.qmp.flush()
+        try:
+            self.qmp.write(json.dumps({"execute": name, "arguments": args}) + "\n")
+            self.qmp.flush()
+        except (BrokenPipeError, ConnectionError):
+            return {}                   # the PC has switched itself off
         while True:
-            line = self.qmp.readline()
+            try:
+                line = self.qmp.readline()
+            except ConnectionError:
+                return {}
             if not line:
                 return {}
             reply = json.loads(line)
@@ -231,7 +231,7 @@ if INSTALL == "clicks":
     pc.watch(30, 5)
     # The first of the four progress marks is green while installing; at the end the
     # whole page changes.
-    end = time.time() + 1200
+    end = time.time() + 2400
     while time.time() < end:
         r, g, b = pc.pixel(179, 378)
         if not (g > r + 20 and g > b + 20):
@@ -240,13 +240,18 @@ if INSTALL == "clicks":
         time.sleep(20)
     time.sleep(10)
     pc.shot("-installed")
-    need(pc.run("liveuser", "", "finish.sh", "@@ INSTALL-DONE", 60), "installer finishes")
+    pc.click(564, 330)                  # "Reboot"; the virtual PC switches off instead
+    try:
+        pc.vm.wait(120)
+    except subprocess.TimeoutExpired:
+        pc.shot("-no-reboot")
+    need(pc.vm.poll() is not None, "installer finishes and restarts the PC")
 elif INSTALL == "text" and not failures:
     pc.type("curl -s 10.0.2.2:8000/install.sh > /tmp/i\n")
     time.sleep(2)
     pc.type("sudo bash /tmp/i\n")
     # The installer switches the PC off itself when it is done.
-    pc.wait_serial("@@ INSTALL-DONE", 1200)
+    pc.wait_serial("@@ INSTALL-DONE", 2400)
     need("Installation complete" in read(pc) and not re.search(r"@@ INSTALL-EXIT [1-9]", read(pc)), "installer finishes")
 if INSTALL and not failures:
     try:

@@ -24,9 +24,11 @@ skopeo inspect --format "stored {{.Name}} ({{.Created}})" "containers-storage:[o
 umount "$WORK/store/overlay" 2>/dev/null || true
 mount --bind "$WORK/store" "$root/var/lib/containers/storage"
 
+# 256 KiB blocks: a little larger than with 1 MiB, but reading small files, which is most of
+# an install, does not unpack a whole MiB each time.
 echo "=== Compressing (files shared by the live system and the stored image are kept once) ==="
 mkdir -p "$ISO"/{LiveOS,images/pxeboot,EFI/BOOT,boot/grub2}
-mksquashfs "$root" "$ISO/LiveOS/squashfs.img" -noappend -no-progress -comp zstd -Xcompression-level "${ZSTD_LEVEL:-15}" -b 1M \
+mksquashfs "$root" "$ISO/LiveOS/squashfs.img" -noappend -no-progress -comp zstd -Xcompression-level "${ZSTD_LEVEL:-15}" -b 256K \
   -wildcards -e sysroot ostree 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*'
 ls -lh "$ISO/LiveOS/squashfs.img"
 
