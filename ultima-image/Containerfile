@@ -201,6 +201,7 @@ RUN dnf5 install -y \
         f="/usr/share/applications/${entry}.desktop"; \
         if [ -f "$f" ] && ! grep -q '^NoDisplay=true' "$f"; then sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; fi; \
     done && \
+    rm -f /etc/xdg/autostart/com.system76.CosmicInitialSetup*.desktop && \
     { echo '[Default Applications]'; \
       for app in org.ultima.Files org.ultima.Player org.ultima.Music org.ultima.WinHandler; do \
           sed -n 's/^MimeType=//p' "/usr/share/applications/${app}.desktop" | tr ';' '\n' | sed '/^$/d' | sed "s|\$|=${app}.desktop|" || exit 1; \

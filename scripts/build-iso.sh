@@ -72,6 +72,7 @@ echo "=== [PROOF GATE 2/3] Verifying binaries, desktop assets, wallpaper & .ron 
   test -x /usr/libexec/ultima/ultima-hibernate-setup
   test -x /etc/greenboot/check/required.d/50-ultima-core.sh
   test -f /etc/xdg/autostart/org.ultima.Welcome.desktop
+  if grep -l cosmic-initial-setup /etc/xdg/autostart/*; then echo "two setup wizards would start"; exit 1; fi
   grep -q "^COSMIC_DATA_CONTROL_ENABLED=1" /etc/environment
   systemctl is-enabled --quiet pcscd.socket
   systemctl is-enabled --quiet ultima-hibernate-setup.service

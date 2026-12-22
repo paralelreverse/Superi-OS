@@ -84,7 +84,7 @@ pub struct UltimaWelcome {
     prepare_windows: bool,
 }
 
-pub const SIDEBAR_WIDTH_PX: f32 = 210.0;
+pub const SIDEBAR_WIDTH_PX: f32 = 240.0;
 
 /// Creates ~/Games (the only folder Proton/umu games may touch) and a
 /// sandboxed "Windows Apps" bottle.
