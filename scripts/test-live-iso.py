@@ -112,6 +112,15 @@ class PC:
             else:
                 self.key(PLAIN.get(c, c))
 
+    def click(self, x, y):
+        """Click at a point of the 1280x800 screen."""
+        self.call("input-send-event", events=[{"type": "abs", "data": {"axis": "x", "value": x * 32767 // 1280}},
+                                              {"type": "abs", "data": {"axis": "y", "value": y * 32767 // 800}}])
+        time.sleep(.2)
+        for down in True, False:
+            self.call("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": down}}])
+            time.sleep(.1)
+
     def shot(self, tag=""):
         self.call("screendump", filename=os.path.abspath(f"shots/{self.name}-{int(time.time() - self.t0):04d}{tag}.png"), format="png")
 
@@ -179,6 +188,10 @@ if INSTALL:
     pc.key("ret")                       # "Install Ultima OS" in the welcome question
     pc.watch(70, 10)
     pc.shot("-installer")
+    for page in range(2, 6):            # look at the next pages; the "Next" button stays in place
+        pc.click(405, 693)
+        time.sleep(12)
+        pc.shot(f"-page{page}")
 need(pc.run("liveuser", "", "live.sh", "@@ LIVE-DONE", 90), "live system answers")
 log = open(pc.serial, errors="replace").read()
 need('PRETTY_NAME="Ultima OS' in log, "live system is called Ultima OS")
@@ -187,7 +200,9 @@ if INSTALL and not failures:
     pc.type("curl -s 10.0.2.2:8000/install.sh > /tmp/i\n")
     time.sleep(2)
     pc.type("sudo bash /tmp/i\n")
-    need(pc.wait_serial("@@ INSTALL-DONE", 1700), "installer finishes")
+    need(pc.wait_serial("Press ENTER to quit", 1700), "installer finishes")
+    pc.key("ret")
+    pc.wait_serial("@@ INSTALL-DONE", 60, 5)
     log = open(pc.serial, errors="replace").read()
     need(re.search(r"@@ INSTALL-EXIT 0", log) is not None, "installer reports success")
     pc.watch(40, 10)

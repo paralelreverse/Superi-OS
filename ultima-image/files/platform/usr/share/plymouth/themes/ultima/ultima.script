@@ -34,7 +34,15 @@ fun set_bar(p) {
   if (w > 0) fill.SetImage(fill_src.Scale(w, 6));
 }
 
-fun on_progress(time, progress) { set_bar(progress); }
+# Plymouth's own estimate is time based and only good once it has timed an earlier start.
+# Every service that comes up moves the bar too: half way after 25, nearly full after 90.
+now = 0;
+left = 1;
+
+fun on_progress(time, progress) {
+  global.now = time;
+  set_bar(progress);
+}
 Plymouth.SetBootProgressFunction(on_progress);
 
 # --- log -------------------------------------------------------------------
@@ -43,16 +51,37 @@ for (i = 0; i < rows; i++) {
   line[i].SetPosition(X + margin, bar_y - Math.Int(H * 0.05) - (i + 1) * line_h, 5);
 }
 last = "";
+filled = 0;
+
+fun stamp() {
+  ms = Math.Int(now * 1000) % 1000;
+  pad = "";
+  if (ms < 100) pad = "0";
+  if (ms < 10) pad = "00";
+  sec = Math.Int(now);
+  gap = "   ";
+  if (sec > 9) gap = "  ";
+  if (sec > 99) gap = " ";
+  return "[" + gap + sec + "." + pad + ms + "]  ";
+}
 
 fun push(text) {
   if (text == "" || text == global.last) return;
   global.last = text;
-  for (i = rows - 1; i > 0; i--) global.images[i] = global.images[i - 1];
-  global.images[0] = Image.Text(text, 0.66, 0.62, 0.50, 1, FONT);
-  for (i = 0; i < rows; i++) if (global.images[i]) line[i].SetImage(global.images[i]);
+  if (filled < rows) global.filled = filled + 1;
+  for (i = global.filled - 1; i > 0; i--) global.images[i] = global.images[i - 1];
+  global.images[0] = Image.Text(stamp() + text, 0.66, 0.62, 0.50, 1, FONT);
+  for (i = 0; i < global.filled; i++) line[i].SetImage(global.images[i]);
 }
 
-Plymouth.SetUpdateStatusFunction(push);
+fun on_status(text) {
+  if (text == "" || text == global.last) return;
+  push(text);
+  global.left = global.left * 0.973;
+  set_bar(1 - global.left);
+}
+
+Plymouth.SetUpdateStatusFunction(on_status);
 
 # --- disk password, questions and messages -----------------------------------
 prompt = Sprite();

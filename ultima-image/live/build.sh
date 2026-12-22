@@ -9,11 +9,11 @@ dnf5 install -y anaconda-live livesys-scripts dracut-live firefox zenity \
   libblockdev-btrfs libblockdev-lvm libblockdev-dm udisks2-btrfs grub2-efi-x64-cdboot
 cp -a /tmp/live/files/. /
 chmod 0755 /usr/libexec/ultima/ultima-live-welcome
-echo "Ultima OS release $(rpm -E %fedora)" > /etc/system-release
 
 # --- The live user and desktop -------------------------------------------------
 ls /usr/libexec/livesys/sessions.d/
 cat /usr/libexec/livesys/sessions.d/livesys-cosmic
+grep -rl localhost-live /usr/libexec/livesys | xargs -r sed -i "s/localhost-live/ultima-live/g"
 sed -i 's/^livesys_session=.*/livesys_session=cosmic/' /etc/sysconfig/livesys
 systemctl enable livesys.service livesys-late.service var-tmp.mount
 # Jobs that only make sense on an installed system. The hibernation one would try to

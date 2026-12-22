@@ -20,7 +20,7 @@ trap cleanup EXIT
 echo "=== Storing the system image on the live USB ==="
 mkdir -p "$WORK/store" "$root/var/lib/containers/storage"
 skopeo copy --quiet "containers-storage:${PAYLOAD}" "containers-storage:[overlay@${WORK}/store+/run/ultima-iso-store]${TARGET}"
-podman --root "$WORK/store" --runroot /run/ultima-iso-store --storage-driver overlay images
+skopeo inspect --format "stored {{.Name}} ({{.Created}})" "containers-storage:[overlay@${WORK}/store+/run/ultima-iso-store]${TARGET}"
 umount "$WORK/store/overlay" 2>/dev/null || true
 mount --bind "$WORK/store" "$root/var/lib/containers/storage"
 

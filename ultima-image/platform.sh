@@ -35,6 +35,9 @@ sed -i -E \
   /usr/lib/os-release
 echo 'HOME_URL="https://github.com/paralelreverse/Superi-OS"' >> /usr/lib/os-release
 grep -q '^PRETTY_NAME="Ultima OS' /etc/os-release
+# The installer names the PC's boot entry after this file.
+rm -f /etc/system-release
+echo "Ultima OS release ${FV}" > /etc/system-release
 printf '\\S\nKernel \\r on \\m (\\l)\n\n' > /etc/issue
 
 # --- Boot screen, and an initramfs that carries it -----------------------------
