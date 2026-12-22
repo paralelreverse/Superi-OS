@@ -85,3 +85,35 @@ either. The model stays out of the ISO; people who want AI download it.
       instead of "Local inference service unavailable".
 
 Voice typing and captions need their own engine and model. They are not part of this.
+
+## 5. New name: ProtOS v0.1
+
+Decided by the owner on 2026-12-22. The next ISO is **ProtOS v0.1**, written with that capital O
+and S. "Ultima" disappears from everything a person can see.
+
+- [ ] System name (`ultima-image/platform.sh`): `NAME="ProtOS"`, `VERSION="0.1"`,
+      `PRETTY_NAME="ProtOS 0.1"`. Keep `ID=fedora` and `VERSION_ID=45`: Fedora's package and
+      update tools depend on them.
+- [ ] Start: USB menu ("Start ProtOS"), boot menu of installed systems, boot screen.
+- [ ] Installer and the live desktop's welcome question ("Install ProtOS").
+- [ ] First-start wizard, including the layout that is called "Ultima" there.
+- [ ] Settings, notifications, permission questions, app descriptions and help texts.
+- [ ] App names. About 20 menu entries start with "Ultima". Open: plain names ("Files") or
+      "ProtOS Files".
+- [ ] ISO file `protos-0.1-x86_64.iso`, and the USB label in `make-live-iso.sh`. The label is also
+      in the start options, so change both together.
+- [ ] Update address `ghcr.io/paralelreverse/ultima-atomic-main`. Rename it now, before the first
+      signed image is published: installed PCs keep asking the address they were installed with.
+      PCs installed from the current ISO need a new installation or one `bootc switch`.
+- [ ] Checks that look for the old name: `build-iso.sh`, `test-live-iso.py`, the workflows.
+- [ ] README, TESTING and the other docs.
+- [ ] Before a public release, check that the name is free. A quick search found no system called
+      exactly ProtOS, but there is a "Proton OS" (Debian based).
+
+Stays as it is, because nobody sees it and changing it breaks things: program and service names
+(`ultima-*`), app ids (`org.ultima.*`), and the photo and music tags stored in people's files
+(`user.ultima.*`). The logo stays until the new one is ready. The GitHub repository keeps its name
+unless the owner renames it.
+
+Done when a search for "Ultima" in the screenshots and visible texts of a full start, installation
+and first login finds nothing.
