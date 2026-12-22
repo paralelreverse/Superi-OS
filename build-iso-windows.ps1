@@ -1,18 +1,15 @@
 <#
 .SYNOPSIS
-    Builds a bootable Ultima OS PC installer ISO (Fedora COSMIC Atomic 45 bootc)
-    directly on your Windows PC using WSL2 + Podman + bootc-image-builder.
+    Builds the Ultima OS live and installer ISO (AMD, Intel and NVIDIA) on your own
+    Windows PC using WSL2 + Podman. Needs about 60 GB; the GitHub workflow
+    "Build Ultima OS ISO" does the same without using this PC.
 
 .EXAMPLE
     .\build-iso-windows.bat
-    .\build-iso-windows.bat -Flavor nvidia
-    .\build-iso-windows.ps1 -Flavor main -FedoraVersion 45
+    .\build-iso-windows.ps1 -FedoraVersion 45
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('main', 'nvidia')]
-    [string]$Flavor = 'main',
-
     [string]$Distro = 'Ubuntu',
 
     [string]$FedoraVersion = '45'
@@ -33,7 +30,7 @@ function Test-IsAdmin {
 $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DriveLetter = (Split-Path -Qualifier $RepoRoot).TrimEnd(':')
 $FreeGB = [math]::Round(((Get-PSDrive -Name $DriveLetter).Free / 1GB), 1)
-Write-Step "Workspace: $RepoRoot | Flavor: $Flavor | Fedora: $FedoraVersion | Free space on ${DriveLetter}: ${FreeGB} GB"
+Write-Step "Workspace: $RepoRoot | Fedora: $FedoraVersion | Free space on ${DriveLetter}: ${FreeGB} GB"
 
 if ($FreeGB -lt 25) {
     Write-Warning "Less than 25 GB free on ${DriveLetter}: (${FreeGB} GB). Building a Fedora COSMIC Atomic ISO typically needs 20-25 GB."
@@ -54,7 +51,7 @@ if (-not $wslInstalled) {
         Write-Host "Requesting Administrator privileges to install WSL2 ($Distro)..." -ForegroundColor Cyan
         Start-Process powershell.exe -Verb RunAs -ArgumentList @(
             '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"",
-            '-Flavor', $Flavor, '-Distro', $Distro, '-FedoraVersion', $FedoraVersion
+            '-Distro', $Distro, '-FedoraVersion', $FedoraVersion
         )
         exit 0
     }
@@ -101,7 +98,7 @@ try {
 
 # Convert Windows repo path to WSL /mnt/<drive>/... path
 $WslRepoPath = "/mnt/$($DriveLetter.ToLower())" + ($RepoRoot.Substring(2) -replace '\\', '/')
-$WinOutputDir = Join-Path $RepoRoot "output\ultima-atomic-$Flavor"
+$WinOutputDir = Join-Path $RepoRoot "output\ultima-atomic-main"
 $WslOutputDir = "/mnt/$($DriveLetter.ToLower())" + ($WinOutputDir.Substring(2) -replace '\\', '/')
 New-Item -ItemType Directory -Force -Path $WinOutputDir | Out-Null
 
@@ -109,13 +106,13 @@ New-Item -ItemType Directory -Force -Path $WinOutputDir | Out-Null
 Write-Step "Provisioning Podman, rsync, and loop devices inside WSL2 ($TargetDistro)..."
 $prepCmd = @'
 set -euo pipefail
-if ! command -v podman >/dev/null 2>&1 || ! command -v rsync >/dev/null 2>&1; then
+if ! command -v podman >/dev/null 2>&1 || ! command -v rsync >/dev/null 2>&1 || ! command -v xorriso >/dev/null 2>&1 || ! command -v implantisomd5 >/dev/null 2>&1; then
   if command -v apt-get >/dev/null 2>&1; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
-    apt-get install -y -qq podman rsync uidmap slirp4netns fuse-overlayfs util-linux ca-certificates
+    apt-get install -y -qq podman rsync uidmap slirp4netns fuse-overlayfs util-linux ca-certificates skopeo squashfs-tools xorriso mtools dosfstools isomd5sum grub-common grub-pc-bin
   elif command -v dnf >/dev/null 2>&1; then
-    dnf install -y -q podman rsync util-linux ca-certificates
+    dnf install -y -q podman rsync util-linux ca-certificates skopeo squashfs-tools xorriso mtools dosfstools isomd5sum grub2-tools grub2-pc-modules
   fi
 fi
 modprobe loop 2>/dev/null || true
@@ -138,19 +135,19 @@ chmod +x /root/ultima-os-build/scripts/*.sh
 if ($LASTEXITCODE -ne 0) { throw "Failed to sync workspace into WSL2." }
 
 # 5. Execute the 3-gate proof + ISO build inside WSL2
-Write-Step "Running 3-Gate Proof (cargo test + cargo build + bootc container lint + bootc-image-builder)..."
+Write-Step "Running 3-Gate Proof (cargo test + cargo build + bootc container lint + live ISO)..."
 $buildCmd = @"
 set -euo pipefail
 cd /root/ultima-os-build
-FEDORA_VERSION='${FedoraVersion}' bash scripts/build-iso.sh '${Flavor}'
-cp -f /root/ultima-os-build/output/ultima-atomic-${Flavor}/ultima-os-45-${Flavor}-x86_64.iso* '${WslOutputDir}/'
+FEDORA_VERSION='${FedoraVersion}' bash scripts/build-iso.sh
+cp -f /root/ultima-os-build/output/ultima-atomic-main/ultima-os-45-x86_64.iso* '${WslOutputDir}/'
 fstrim / 2>/dev/null || true
 "@ -replace "`r`n", "`n"
 
 & wsl.exe -d $TargetDistro -u root -- bash -lc $buildCmd
 if ($LASTEXITCODE -ne 0) { throw "ISO build failed inside WSL2. Review the output above." }
 
-$IsoPath = Join-Path $WinOutputDir "ultima-os-45-$Flavor-x86_64.iso"
+$IsoPath = Join-Path $WinOutputDir "ultima-os-45-x86_64.iso"
 $ShaPath = "$IsoPath.sha256"
 
 Write-Host ""

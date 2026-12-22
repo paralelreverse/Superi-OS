@@ -1,36 +1,32 @@
 #!/usr/bin/env bash
-# Ultima OS Proof-Gated Bootable PC Installer ISO Builder (Fedora COSMIC Atomic 45)
+# Ultima OS proof-gated ISO builder: a USB that starts to the live desktop and installs
+# from there, with the drivers for AMD, Intel and NVIDIA in one image.
 # Refuses to package an .iso unless ALL 3 proof gates pass:
 #   Gate 1: Multi-stage Containerfile compiles all 6 Rust workspaces & passes `cargo test --workspace`
 #   Gate 2: `bootc container lint` + in-container verification of all binaries, SVGs, wallpaper & .ron files
-#   Gate 3: `bootc-image-builder --type anaconda-iso` builds `output/ultima-os-45-<flavor>-x86_64.iso`
+#   Gate 3: ultima-image/live + scripts/make-live-iso.sh build `output/ultima-atomic-main/ultima-os-45-x86_64.iso`
+# Needs: podman skopeo squashfs-tools xorriso mtools dosfstools isomd5sum grub-common grub-pc-bin
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-FLAVOR="${1:-main}"
 FEDORA_VERSION="${FEDORA_VERSION:-45}"
 
-if [[ "$FLAVOR" != "main" && "$FLAVOR" != "nvidia" ]]; then
-  echo "Usage: bash scripts/build-iso.sh [main|nvidia]" >&2
-  exit 1
-fi
-
-TARGET="ultima-atomic-${FLAVOR}"
+TARGET="ultima-atomic-main"
 # IMAGE_REF names the image the installed system updates from (the ISO
 # workflow sets ghcr.io/<owner>/<target>:latest). Local builds default to localhost.
 IMAGE_TAG="${IMAGE_REF:-localhost/${TARGET}:45}"
 IMAGE_TAG="${IMAGE_TAG,,}"
 OUT_DIR="${REPO_ROOT}/output/${TARGET}"
-ISO_FINAL="${OUT_DIR}/ultima-os-45-${FLAVOR}-x86_64.iso"
+ISO_FINAL="${OUT_DIR}/ultima-os-45-x86_64.iso"
 
 if [[ "${EUID}" -eq 0 ]]; then
+  ROOT=(env)
   PODMAN=(podman)
-  MODPROBE=(modprobe)
 else
+  ROOT=(sudo)
   PODMAN=(sudo podman)
-  MODPROBE=(sudo modprobe)
 fi
 
 echo "=== [PROOF GATE 1/3] Compiling & testing all 6 Rust workspaces + building ${IMAGE_TAG} ==="
@@ -79,39 +75,31 @@ echo "=== [PROOF GATE 2/3] Verifying binaries, desktop assets, wallpaper & .ron 
   grep -q "^COSMIC_DATA_CONTROL_ENABLED=1" /etc/environment
   systemctl is-enabled --quiet pcscd.socket
   systemctl is-enabled --quiet ultima-hibernate-setup.service
+  grep -q "^PRETTY_NAME=\"Ultima OS" /etc/os-release
+  modinfo -k "$(rpm -q kernel-core --qf "%{version}-%{release}.%{arch}")" nvidia-drm >/dev/null
+  systemctl is-enabled --quiet nvidia-fallback.service
   echo "All 21 Ultima binaries and visual/theme assets verified inside ${IMAGE_TAG}."
 '
 
-echo "=== [PROOF GATE 3/3] Packaging bootable PC installer ISO via bootc-image-builder ==="
+echo "=== [PROOF GATE 3/3] Building the live USB image and the ISO ==="
 # The Rust builder stage is no longer needed; free its space for the ISO build.
 "${PODMAN[@]}" image prune --force >/dev/null || true
 df -h / || true
-"${MODPROBE[@]}" loop 2>/dev/null || true
+"${PODMAN[@]}" build \
+  --cap-add sys_admin \
+  --security-opt label=disable \
+  --build-arg "BASE_IMAGE=${IMAGE_TAG}" \
+  --build-arg "TARGET_IMAGE=${IMAGE_TAG}" \
+  -t "localhost/ultima-live:${FEDORA_VERSION}" \
+  -f "${REPO_ROOT}/ultima-image/live/Containerfile" \
+  "${REPO_ROOT}"
 mkdir -p "${OUT_DIR}"
-"${PODMAN[@]}" run \
-  --rm \
-  --privileged \
-  --pull=newer \
-  --security-opt label=type:unconfined_t \
-  -v "${REPO_ROOT}/ultima-image/iso/config.toml:/config.toml:ro" \
-  -v "${OUT_DIR}:/output" \
-  -v /var/lib/containers/storage:/var/lib/containers/storage \
-  quay.io/centos-bootc/bootc-image-builder:latest \
-  --type anaconda-iso \
-  --rootfs btrfs \
-  "${IMAGE_TAG}"
+"${ROOT[@]}" bash "${SCRIPT_DIR}/make-live-iso.sh" \
+  "localhost/ultima-live:${FEDORA_VERSION}" "${IMAGE_TAG}" "${IMAGE_TAG}" "${ISO_FINAL}"
 
-# bootc-image-builder writes its output as root; hand it back to the caller.
+# The ISO is written as root; hand it back to the caller.
 if [[ "${EUID}" -ne 0 ]]; then
   sudo chown -R "$(id -u):$(id -g)" "${OUT_DIR}"
 fi
-
-if [[ -f "${OUT_DIR}/bootiso/install.iso" ]]; then
-  mv -f "${OUT_DIR}/bootiso/install.iso" "${ISO_FINAL}"
-  sha256sum "${ISO_FINAL}" > "${ISO_FINAL}.sha256"
-  echo "=== SUCCESS: Bootable PC installer ISO ready ==="
-  ls -lh "${ISO_FINAL}" "${ISO_FINAL}.sha256"
-else
-  echo "ERROR: bootc-image-builder did not produce bootiso/install.iso" >&2
-  exit 1
-fi
+echo "=== SUCCESS: live and installer ISO ready ==="
+ls -lh "${ISO_FINAL}" "${ISO_FINAL}.sha256"

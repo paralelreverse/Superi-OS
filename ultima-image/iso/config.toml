@@ -1,6 +1,0 @@
-# Ultima OS Bootable PC Installer ISO configuration (bootc-image-builder --type anaconda-iso)
-# Leaving kickstart contents empty launches the interactive graphical Fedora Anaconda
-# installer while bootc-image-builder automatically injects the ultima-atomic OCI payload.
-
-[customizations.installer.kickstart]
-contents = ""

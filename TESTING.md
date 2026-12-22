@@ -27,11 +27,8 @@ bash scripts/ultima-update.sh --verify
 ## 5. Full Immutable Fedora COSMIC Atomic 45 `bootc` Update
 Build locally via Podman (`Containerfile` + `bootc container lint`) and stage an atomic `bootc switch`:
 ```bash
-# AMD / Intel
-bash scripts/ultima-update.sh --mode bootc --local-build --flavor main
-
-# NVIDIA (open kernel modules + Runtime D3 PM)
-bash scripts/ultima-update.sh --mode bootc --local-build --flavor nvidia
+# One image for AMD, Intel and NVIDIA
+bash scripts/ultima-update.sh --mode bootc --local-build
 ```
 
 Or switch directly to a published signed GHCR image. There is no default image: pass the

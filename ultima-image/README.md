@@ -2,23 +2,32 @@
 
 Immutable OCI desktop image definitions for **Ultima OS**, built on **Fedora COSMIC Atomic 45 (`bootc`)** from one multi-stage `Containerfile` (built by CI and by the ISO workflow) with zero client-side `rpm-ostree` package layering.
 
-## Image Flavors
+## One image for every PC
 
-| Image | Target Hardware | Included Layers |
-| :--- | :--- | :--- |
-| **`ultima-atomic-main`** | AMD (`amdgpu`) & Intel (`xe` / `i915`) | Open Mesa/Vulkan, `ntsync` kernel module autoload, PipeWire/WirePlumber, CUPS/`ipp-usb`/`sane-airscan`, `bottles`, `umu-launcher`, `podman`, `evolution-data-server`, `adw-gtk3-theme`, native `firefox`, COSMIC `.ron` defaults. |
-| **`ultima-atomic-nvidia`** | NVIDIA GPUs | Everything in `ultima-atomic-main` plus signed open NVIDIA kernel modules (`akmod-nvidia-open`), CUDA userspace, VA-API bridge, and PCI Runtime D3 power management rules (`NVreg_DynamicPowerManagement=0x02`). |
+`ultima-atomic-main` holds the drivers for AMD (`amdgpu`), Intel (`xe` / `i915`) and NVIDIA. There is no separate NVIDIA image.
+
+| `Containerfile` stage | What it does |
+| :--- | :--- |
+| `rust-builder` | Compiles and tests the six Rust workspaces. |
+| `nvidia-kmod` | Compiles NVIDIA's open kernel modules (RPM Fusion) for exactly the kernel in the base image. An installed system is read-only and cannot do this itself. |
+| `ultima-platform` | Fedora COSMIC Atomic plus the drivers, Ultima's name and the boot screen (`platform.sh`, `files/platform/`). |
+| `ultima-base` → `ultima-atomic-main` | The Ultima apps, services and COSMIC defaults (`files/system/`). |
+
+**NVIDIA:** cards from the GTX 16 series on use NVIDIA's driver. Older cards, and PCs with Secure Boot on (the modules are not signed), fall back to `nouveau` through `nvidia-fallback.service`.
+
+## Live USB (`live/`)
+
+`live/Containerfile` adds the installer and a live user to the image, and `scripts/make-live-iso.sh` turns that into an ISO for UEFI and older BIOS PCs. The ISO contains the image itself, so installing needs no internet. The installer waits at most 20 seconds per step for hardware to finish starting (Fedora waits 5 minutes), so a driver that hangs no longer looks like an endless disk scan.
+
+- Build it: run the GitHub workflow **Build Ultima OS ISO**, or `bash scripts/build-iso.sh`.
+- Test it: `python3 scripts/test-live-iso.py <iso> uefi --install` starts it in a virtual PC, installs it and starts the installed system. The workflow does this after every build.
 
 ## Local Build & `bootc` Deployment
 
-Build locally with Podman (includes `bootc container lint`):
+Build locally with Podman from the repository root (includes `bootc container lint`):
 
 ```bash
-# AMD / Intel image
-podman build --target ultima-atomic-main -t localhost/ultima-atomic-main:45 -f ultima-image/Containerfile ultima-image
-
-# NVIDIA open kernel module + Runtime D3 PM image
-podman build --target ultima-atomic-nvidia -t localhost/ultima-atomic-nvidia:45 -f ultima-image/Containerfile ultima-image
+podman build --target ultima-atomic-main -t localhost/ultima-atomic-main:45 -f ultima-image/Containerfile .
 ```
 
 Rebase an existing Fedora Atomic / `bootc` installation to the signed GHCR image:
