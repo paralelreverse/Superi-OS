@@ -9,7 +9,7 @@ jobs:
   list:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v4
         with: {name: ultima-os-45-x86_64-iso, run-id: "51053734828", github-token: "${{ github.token }}"}
       - run: |
           sudo apt-get install -y -qq rpm >/dev/null
@@ -20,3 +20,17 @@ jobs:
           done
           rpm --dbpath /tmp/db -qa --qf 'RPM|%{NAME}|%{VERSION}|%{SIZE}\n' | grep -iE 'cosmic|kde|gnome|monitor|usage|resources|scrcpy|adb|android|fuse|sshfs|bluez|mtp|ark|kio|qt6|kf6' | sort
           ls /s/usr/bin | grep -iE 'cosmic|kdeconnect|monitor|scrcpy|adb' | sed 's/^/BIN|/'
+  base:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          cat > l.sh <<'S'
+          for f in /usr/share/applications/*.desktop; do
+            awk -v f="$f" -F= '/^\[/{s=$0} s=="[Desktop Entry]"&&/^(Name|NoDisplay|Hidden|Exec|OnlyShowIn)=/{a[$1]=substr($0,length($1)+2)} END{printf "APP|%s|%s|%s|%s|%s\n",a["Name"],(a["NoDisplay"] a["Hidden"]!=""?"hidden":"SHOWN"),f,a["Exec"],a["OnlyShowIn"]}' "$f"
+          done
+          rpm -qa --qf 'RPM|%{NAME}|%{VERSION}|%{SIZE}\n' | grep -iE 'cosmic|kde|gnome|monitor|usage|resources|kio' | sort
+          echo ===ADD; dnf5 install -y --assumeno --skip-unavailable kde-connect bottles malcontent-control scrcpy firefox 2>&1 | grep -E '^ [a-z]' | awk '{print "DEP|"$1"|"$3}'
+          dnf5 repoquery --qf 'AVAIL|%{name}|%{version}\n' 'cosmic-*monitor*' 'cosmic-*' 2>/dev/null | sort -u
+          dnf5 repoquery -l kde-connect kdeconnectd 2>/dev/null | grep desktop$
+          S
+          podman run --rm -v "$PWD/l.sh:/l.sh" quay.io/fedora-ostree-desktops/cosmic-atomic:45 bash /l.sh
