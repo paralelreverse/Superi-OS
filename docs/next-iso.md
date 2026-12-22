@@ -61,7 +61,37 @@ Look at first if it is slow or fails:
 - An owner of the same model reported trouble with Fedora and Ubuntu when a 2.5" drive was attached
   (AnandTech forum). Cause not known. If it hangs, try the live USB with the drive unplugged.
 
-- [ ] Fix what the test finds.
+### Virtual PC with 4 GB, 2026-12-22 (Actions run 51162283681)
+
+Same ISO, 3.9 GB of memory, fast processor. "Hard drive" is a disk held to 90 MB/s and 150
+requests a second, with a USB stick at 40 MB/s. Real hard drives handle long reads better than
+that limit allows, so the black screen below is probably shorter on a real one. A Celeron J3160
+is much slower than this processor, so other steps will take longer.
+
+| | Fast disk | Hard drive |
+| --- | --- | --- |
+| Installation | 7 to 11 min | 23 min |
+| First start → login screen | | 2 min 23 s |
+| Second start → login screen | | 1 min 30 s |
+| ... of which black, only "Booting" | | about 35 s |
+| Login → desktop with panel | | about 25 s |
+| Memory used, nothing open | 1.3 GB | 1.3 GB |
+| Least memory free while installing | 1.1 GB | 1.2 GB |
+
+4 GB is enough: nothing was closed for lack of memory. The waiting is the disk.
+
+- [ ] Black screen after the boot menu: check the size of the kernel's start file (initramfs) and
+      leave out drivers that are not needed that early.
+- [ ] `fedora-atomic-desktop-mandb-update` (manual pages for the terminal) took 68 s of disk time at
+      the first start and 24 s at the second. Turn it off, or run it when the PC is idle.
+- [ ] `fedora-atomic-desktop-appstream-cache-refresh` (22 s): run it after login, when idle.
+- [ ] `ultima-hibernate-setup` (39 s, first start only): run it after login, when idle.
+- [ ] Black and grey screen for about 20 s between the bar and the login screen: keep the boot
+      picture until the login screen is ready.
+
+The test script with these limits is on the branch `ci/live-4gb`.
+
+- [ ] Fix what the owner's test finds.
 - [ ] Add a 4 GB virtual PC to `build-ultima-iso.yml`, so this size is tested at every build.
 
 ## 4. AI as an optional download
