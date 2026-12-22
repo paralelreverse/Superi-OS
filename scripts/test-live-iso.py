@@ -4,7 +4,8 @@
 Usage: test-live-iso.py <iso> <uefi|bios> [clicks|text]
 clicks installs through the installer's window with mouse and keyboard, the way a person
 does; text installs with an answer file. Without either it only starts the live desktop.
-Needs QEMU, KVM and (for uefi) OVMF. Leaves screenshots in shots/ and logs in *.log,
+LIVE_PATCH=<script> runs that script as root in the live system first, to try a change
+without building a new ISO. Needs QEMU, KVM and (for uefi) OVMF. Leaves screenshots in shots/ and logs in *.log,
 and exits with an error if a step does not get where it should.
 """
 import http.server, json, os, re, socket, subprocess, sys, threading, time
@@ -51,6 +52,13 @@ echo "@@ INSTALL-EXIT $?"
 tail -n 60 /tmp/anaconda.log; grep -iE 'error|traceback' -A12 /tmp/program.log /tmp/storage.log | tail -60
 echo "@@ INSTALL-DONE"
 sync; systemctl poweroff
+""")
+if os.environ.get("LIVE_PATCH"):
+    open("www/patch.sh", "w").write(open(os.environ["LIVE_PATCH"]).read() + """
+echo "@@ PATCH-DONE" > /dev/ttyS0
+for s in $(loginctl list-sessions --no-legend | awk '{print $1}'); do
+  [ "$(loginctl show-session "$s" -P Type)" = wayland ] && chvt "$(loginctl show-session "$s" -P VTNr)"
+done
 """)
 open("www/disk.sh", "w").write(DIAG.replace("$1", "INSTALLED") + """
 echo "@@ image"; bootc status
@@ -207,19 +215,23 @@ pc.key("ret")
 pc.watch(40, 2)
 pc.watch(30, 10)
 pc.shot("-desktop")
+if os.environ.get("LIVE_PATCH"):
+    need(pc.run("liveuser", "", "patch.sh", "@@ PATCH-DONE", 90), "change applied to the live system")
+    time.sleep(5)
+    pc.shot("-patched")
 if INSTALL != "clicks":
     need(pc.run("liveuser", "", "live.sh", "@@ LIVE-DONE", 90), "live system answers")
     need('PRETTY_NAME="Ultima OS' in read(pc), "live system is called Ultima OS")
     need("cosmic-comp" in read(pc), "live desktop is running")
 if INSTALL == "clicks":
-    NEXT = 405, 693                     # stays in place on every page
-    pc.key("ret")                       # "Install Ultima OS" in the welcome question
+    NEXT = 405, 702                     # stays in place on every page
+    pc.click(764, 343)                  # "Install Ultima OS" in the welcome question
     pc.watch(60, 10)
     for page in "2-date", "3-method", "4-storage", "5-account":
         pc.click(*NEXT)
         time.sleep(12)
         pc.shot(f"-page{page}")
-    for at, text in ((642, 320), "tester"), ((616, 388), PASSWORD), ((616, 494), PASSWORD):
+    for at, text in ((642, 288), "tester"), ((616, 357), PASSWORD), ((616, 462), PASSWORD):
         pc.click(*at)
         pc.type(text)
     time.sleep(2)
@@ -233,14 +245,14 @@ if INSTALL == "clicks":
     # whole page changes.
     end = time.time() + 2400
     while time.time() < end:
-        r, g, b = pc.pixel(179, 378)
+        r, g, b = pc.pixel(179, 346)
         if not (g > r + 20 and g > b + 20):
             break
         pc.shot()
         time.sleep(20)
     time.sleep(10)
     pc.shot("-installed")
-    pc.click(564, 330)                  # "Reboot"; the virtual PC switches off instead
+    pc.click(564, 298)                  # "Reboot"; the virtual PC switches off instead
     try:
         pc.vm.wait(120)
     except subprocess.TimeoutExpired:

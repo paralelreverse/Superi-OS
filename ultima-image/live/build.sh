@@ -8,7 +8,7 @@ mkdir -p "$(realpath /root)" /var/tmp /var/lib/rpm-state
 dnf5 install -y anaconda-live livesys-scripts dracut-live firefox zenity \
   libblockdev-btrfs libblockdev-lvm libblockdev-dm udisks2-btrfs grub2-efi-x64-cdboot
 cp -a /tmp/live/files/. /
-chmod 0755 /usr/libexec/ultima/ultima-live-welcome
+chmod 0755 /usr/libexec/ultima/ultima-live-welcome /usr/libexec/ultima/ultima-live-install-space
 
 # --- The live user and desktop -------------------------------------------------
 ls /usr/libexec/livesys/sessions.d/
@@ -56,6 +56,11 @@ cat >> /usr/share/anaconda/interactive-defaults.ks <<KS
 bootc --source-imgref=containers-storage:${TARGET_IMAGE} --target-imgref=${TARGET_IMAGE}
 bootloader --append "rootflags=compress=zstd:1 rhgb quiet"
 
+# Unpack on the new disk instead of in memory.
+%pre-install
+/usr/libexec/ultima/ultima-live-install-space start
+%end
+
 %post --erroronfail
 set -eu
 # Always start to the desktop, also after a text mode install.
@@ -64,6 +69,10 @@ systemctl set-default graphical.target
 awk -F: '\$3 == 1000 { print \$1 }' /etc/passwd | while read -r user; do
   usermod --home "/var/home/\$user" "\$user"
 done
+%end
+
+%post --nochroot
+/usr/libexec/ultima/ultima-live-install-space stop
 %end
 KS
 cat /usr/share/anaconda/interactive-defaults.ks
