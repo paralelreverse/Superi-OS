@@ -56,9 +56,7 @@ sync; systemctl poweroff
 if os.environ.get("LIVE_PATCH"):
     open("www/patch.sh", "w").write(open(os.environ["LIVE_PATCH"]).read() + """
 echo "@@ PATCH-DONE" > /dev/ttyS0
-for s in $(loginctl list-sessions --no-legend | awk '{print $1}'); do
-  [ "$(loginctl show-session "$s" -P Type)" = wayland ] && chvt "$(loginctl show-session "$s" -P VTNr)"
-done
+chvt 1
 """)
 open("www/disk.sh", "w").write(DIAG.replace("$1", "INSTALLED") + """
 echo "@@ image"; bootc status
