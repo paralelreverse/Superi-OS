@@ -41,7 +41,7 @@ cores and fast storage.
 | Measure | Result |
 | --- | --- |
 | USB stick → live desktop usable | |
-| Installer sees the hard drive | |
+| Installer sees the hard drive | Yes, 250 GB |
 | Installation time | |
 | Switch on → login screen (second start or later) | |
 | Login → desktop usable | |
@@ -158,3 +158,49 @@ The owner needs 20 minutes to unpack the zip GitHub makes. `build-ultima-iso.yml
 .iso as it is. Not tried yet; the next build is the first to use it.
 
 - [ ] After the next build, check that the download is an `.iso` and that the test jobs find it.
+
+## 7. Faults found on the Gigabyte GB-BACE-3160
+
+Reported by the owner with photos on 2026-12-22, on the live desktop. The USB stick starts, the
+desktop runs, and the installer sees the 250 GB hard drive.
+
+### Start menu (`ultima-applet-start`)
+
+- [ ] Search goes to the bottom, in one row with the power and lock buttons (as in mockup 387). It
+      is at the top today.
+- [ ] Remove the filter row (Home, Docs, Chat, +) for now.
+- [ ] The bottom part takes up nearly half of the menu and is mostly empty. Likely cause: the
+      vertical line in that row stretches it. The apps get that space.
+- [ ] App names are cut off ("COSMIC Screensh", "COSMIC", "GNOME", "Install"). Show two lines, then
+      "...".
+- [ ] The scroll bar covers the last column.
+- [ ] Only the first 30 apps are shown (`tiles.truncate(30)`), in alphabetical order. Without
+      filters the rest could not be reached. Show all.
+
+### Trash button (`ultima-applet-trash`)
+
+- [ ] It opens the home folder. The button calls `cosmic-files trash:///`, but Files only knows
+      `cosmic-files --trash`.
+- [ ] The icon does not change by itself when the trash fills or is emptied.
+
+### Corner: Control Dashboard (`ultima-applet-control-dashboard`)
+
+- [ ] Nothing opens when it is clicked. Likely cause, to be confirmed in a virtual PC: at start and
+      at every click it waits for `bluetoothctl`, `nmcli`, `wpctl` and `playerctl` on the thread
+      that draws the window. `bluetoothctl` can wait forever on a PC without Bluetooth. Ask in the
+      background, with a time limit, and open the panel at once.
+- [ ] The panel is always 680 pixels high. Make it fit small screens.
+- [ ] The Wi-Fi symbol is a fixed picture. Show the real state: cable, Wi-Fi with strength, or not
+      connected, and follow changes within a few seconds.
+- [ ] The volume and battery symbols are fixed pictures too. Same fix.
+
+### Installer
+
+- [ ] It looks stuck: "layers needed: 266 (9.4 GB)" does not change for the whole copy, which is
+      most of the installation. Show real progress, or at least the time passed and "this can take
+      an hour on an old PC".
+- [ ] The clock jumped 8 hours ahead during installation, so a wrong time zone was set. Find out if
+      the installer guessed it, and make the choice clear.
+
+- [ ] Test all of this by clicking through it in the virtual PC at every ISO build, with a network
+      cable and without Bluetooth.
