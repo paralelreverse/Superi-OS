@@ -234,25 +234,33 @@ working pages for nearly all of it.
 - Search finds every row on every page and jumps to it.
 - Nothing on any page names a terminal command or a program behind it.
 
-| Group | Entry | Pages inside |
-| --- | --- | --- |
-| 1 | **Connections** | Wi-Fi, Bluetooth, Ethernet, Hotspot, VPN, Airplane mode, NFC, Mobile network, Private DNS and proxy |
-| 1 | **Connected devices** | Mouse, Touchpad, Keyboard, Printers and scanners, Earbuds, Game controllers, Phone link, special keyboards, VR |
-| 2 | **Sound** | Volume, Output, Input, per app, system sounds |
-| 2 | **Notifications** | Per app, Do not disturb, The Hub |
-| 2 | **Display** | Brightness, Night light, Resolution, Several screens, Text and icon size |
-| 3 | **Wallpaper and style** | Wallpaper, light or dark, accent colour, glass, icons and fonts |
-| 3 | **Desktop** | Start menu, Panel, Windows, Workspaces, Corner panel |
-| 4 | **Apps** | All apps, Default apps, Start with the PC, Windows apps |
-| 4 | **Security and privacy** | App permissions, Camera and microphone, Lock screen, Firewall, Location |
-| 4 | **AI and search** | Assistant, AI download, File search, Internet use |
-| 5 | **Power** (Battery on laptops) | Power mode, Screen off and sleep, Battery, Background apps |
-| 5 | **Storage** | What uses the space, Drives, Clean up |
-| 5 | **Accounts** | Your account, Other people, Parental controls, Cloud accounts |
-| 6 | **Accessibility** | Vision, Hearing, Screen keyboard, Magnifier, Voice typing |
-| 6 | **General** | Language and region, Date and time, Reset |
-| 6 | **Updates and backup** | Software update, Go back to an earlier version, Backup |
-| 6 | **About this PC** | Name, hardware, version |
+The owner's rule: **everything about connectivity is in Connections, and Wi-Fi is one page among
+equals.** The same goes for every section:
+
+- Every setting has exactly one place. No setting in two sections, no two sections with nearly the
+  same name.
+- The parts of a section are equal rows in one list on the right. None gets its own place in the
+  sidebar.
+- 12 sections, all visible without scrolling.
+
+| Section | Pages inside |
+| --- | --- |
+| **Connections** | Wi-Fi, Bluetooth, Ethernet, Mobile network, Hotspot, VPN, NFC, Phone link, Proxy and private DNS, Airplane mode |
+| **Devices** | Mouse, Touchpad, Keyboard, Printers and scanners, Game controllers, Drawing tablets, special devices (QMK keyboards, VR) |
+| **Display** | Brightness, Night light, Resolution, Text and icon size, Several screens |
+| **Sound** | Volume, Output, Input, Volume per app, System sounds |
+| **Notifications** | Do not disturb, Per app, The Hub |
+| **Personalisation** | Wallpaper, Light or dark, Accent colour, Glass, Icons and fonts, Start menu, Panel, Corner panel, Windows and workspaces |
+| **Apps** | All apps, Default apps, Start with the PC, Run in the background, Windows apps |
+| **Security and privacy** | App permissions, Camera and microphone, Location, Lock screen, Firewall |
+| **Accounts** | Your account, Other people, Parental controls, Cloud accounts |
+| **AI and search** | Assistant, Download AI, Internet use, File search |
+| **Accessibility** | Magnifier, High contrast, Screen keyboard, Hearing, Voice typing |
+| **System** | Power and sleep, Storage, Language and region, Date and time, Software update, Backup, Go back to an earlier version, Reset, About this PC |
+
+Earbuds are set up on their own page under Connections > Bluetooth.
+
+Clickable sketch: `docs/sketches/settings.html`.
 
 Sources for the structure: Android's own settings (AOSP `top_level_settings.xml`,
 `network_provider_internet.xml`, `connected_devices.xml`) and Samsung's "Connections".
@@ -264,7 +272,8 @@ Sources for the structure: Android's own settings (AOSP `top_level_settings.xml`
       sound, power, mouse, touchpad, keyboard, wallpaper, style, panel, default apps, startup apps,
       users, language, date, accessibility and system information. Do not write these again.
 - [ ] New sidebar, structure, back arrow and path, as above.
-- [ ] Move in our own pages: Apps, AI and search, Start menu, The Hub, the device extensions.
+- [ ] Move in our own pages: Apps, AI and search, Start menu, The Hub, the device extensions (each
+      under the section it belongs to; no separate "Extensions" part in the sidebar).
 - [ ] Write what is missing: Hotspot, Storage, Security and privacy, Updates and backup.
 - [ ] One Settings app only. Hide COSMIC Settings, but keep the command `cosmic-settings <page>`
       working, because the desktop and other apps call it. It opens the matching page of ours.
