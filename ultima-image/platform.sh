@@ -17,6 +17,8 @@ depmod "$KV"
 modinfo -k "$KV" nvidia-drm >/dev/null
 # Laptops only, and it reports a failure on every PC without an NVIDIA card.
 systemctl disable nvidia-powerd.service || true
+# Fails on current AMD processors; the kernel logs hardware errors by itself.
+systemctl disable mcelog.service || true
 chmod 0755 /usr/libexec/ultima/ultima-nvidia-fallback
 cat /usr/lib/dracut/dracut.conf.d/*nvidia*
 systemctl enable nvidia-fallback.service

@@ -16,11 +16,12 @@ os.makedirs("shots", exist_ok=True)
 os.makedirs("www", exist_ok=True)
 
 DIAG = """exec > /dev/ttyS0 2>&1
+export SYSTEMD_PAGER=cat SYSTEMD_COLORS=0
 echo; echo "@@ $1"; cat /etc/os-release /proc/cmdline; uname -r
 echo "@@ failed units"; systemctl --failed --no-legend --plain
-echo "@@ time"; systemd-analyze; systemctl is-active graphical.target
+echo "@@ time"; systemd-analyze; systemctl get-default; systemctl is-active graphical.target
 echo "@@ gpu"; lsmod | grep -E '^(nvidia|nouveau|amdgpu|i915|xe|virtio_gpu)'
-echo "@@ disks"; lsblk -o NAME,SIZE,TYPE,FSTYPE,TRAN,MOUNTPOINTS; df -h / /var/tmp
+echo "@@ disks"; lsblk -o NAME,SIZE,TYPE,FSTYPE,TRAN,MOUNTPOINTS; df -h / /var/tmp; findmnt -no OPTIONS /sysroot
 echo "@@ sessions"; loginctl --no-legend; pgrep -a cosmic | head -30
 echo "@@ errors"; journalctl -b -p 3 --no-pager | tail -60
 """
@@ -135,6 +136,13 @@ class PC:
     def shot(self, tag=""):
         self.call("screendump", filename=os.path.abspath(f"shots/{self.name}-{int(time.time() - self.t0):04d}{tag}.png"), format="png")
 
+    def pixel(self, x, y):
+        """Colour of one point of the screen."""
+        self.call("screendump", filename=os.path.abspath("now.ppm"))
+        magic, size, _, data = open("now.ppm", "rb").read().split(b"\n", 3)
+        at = (y * int(size.split()[0]) + x) * 3
+        return tuple(data[at:at + 3])
+
     def watch(self, seconds, every=10):
         end = time.time() + seconds
         while time.time() < end and self.vm.poll() is None:
@@ -220,7 +228,17 @@ if INSTALL == "clicks":
     time.sleep(10)
     pc.shot("-page6-review")
     pc.click(*NEXT)
-    pc.watch(420, 15)
+    pc.watch(30, 5)
+    # The first of the four progress marks is green while installing; at the end the
+    # whole page changes.
+    end = time.time() + 1200
+    while time.time() < end:
+        r, g, b = pc.pixel(179, 378)
+        if not (g > r + 20 and g > b + 20):
+            break
+        pc.shot()
+        time.sleep(20)
+    time.sleep(10)
     pc.shot("-installed")
     need(pc.run("liveuser", "", "finish.sh", "@@ INSTALL-DONE", 60), "installer finishes")
 elif INSTALL == "text" and not failures:
@@ -243,5 +261,6 @@ if INSTALL and not failures:
     pc.watch(60, 10)
     need(pc.run("tester", PASSWORD, "disk.sh", "@@ DISK-DONE", 90), "installed system starts and accepts the login")
     need('PRETTY_NAME="Ultima OS' in read(pc), "installed system is called Ultima OS")
+    need("cosmic-panel" in read(pc), "installed system reaches the desktop")
 pc.off()
 sys.exit(1 if failures else 0)

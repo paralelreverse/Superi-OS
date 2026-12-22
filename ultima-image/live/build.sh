@@ -58,6 +58,8 @@ bootloader --append "rootflags=compress=zstd:1 rhgb quiet"
 
 %post --erroronfail
 set -eu
+# Always start to the desktop, also after a text mode install.
+systemctl set-default graphical.target
 # /home is a link to /var/home on this system.
 awk -F: '\$3 == 1000 { print \$1 }' /etc/passwd | while read -r user; do
   usermod --home "/var/home/\$user" "\$user"
