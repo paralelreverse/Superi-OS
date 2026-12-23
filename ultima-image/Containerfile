@@ -343,7 +343,7 @@ RUN dnf5 install -y \
       done; } > /etc/xdg/mimeapps.list && \
     dnf5 clean all && \
     rm -rf /var/cache/libdnf5 /var/cache/dnf /var/log/dnf* && \
-    python3 /tmp/build/names.py && python3 /tmp/build/themes.py && python3 /tmp/build/greeter.py && \
+    python3 /tmp/build/names.py && python3 /tmp/build/themes.py && python3 /tmp/build/greeter.py && python3 /tmp/build/keys.py && \
     ln -sf ultima-store /usr/bin/cosmic-store && \
     keys=/usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions && \
     sed -i 's#Launcher: "cosmic-launcher"#Launcher: "busctl --user call org.ultima.Shell.StartMenu /org/ultima/Shell/StartMenu org.ultima.Shell.StartMenu Toggle || cosmic-launcher"#' $keys && \

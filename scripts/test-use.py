@@ -325,6 +325,27 @@ def panel():
     close(b)
     close(a)
 
+    # What people press on Windows
+    do("desktop")
+    for press, program in ("meta_l e", "cosmic-files /"), ("meta_l i", "cosmic-settings$"), ("ctrl shift esc", "cosmic-monitor"):
+        running = lambda: user("pgrep", "-f", program)[1].split()
+        before = running()
+        keys(press, 5)
+        shot("press-" + press.replace(" ", "-"))
+        new = set(running()) - set(before)
+        check(new, f"{press} starts {program}")
+        if press == "meta_l e":
+            for side in "left", "right", "up", "down":
+                keys("meta_l " + side, 2)
+                shot("window-" + side)
+        for pid in new:
+            user("kill", pid)
+        time.sleep(1)
+    keys("meta_l l", 4)
+    shot("press-meta_l-l")
+    locked = subprocess.run("loginctl show-session $(loginctl list-sessions --no-legend | awk '$3==\"liveuser\"{print $1}') -p LockedHint", shell=True, capture_output=True, text=True).stdout
+    say("  locked:", locked)
+
 
 def backup():
     u = window("backup", "ultima-backup", settle=5)
