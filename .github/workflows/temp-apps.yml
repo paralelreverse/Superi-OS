@@ -22,8 +22,6 @@ jobs:
         with: {name: protos-0.1-x86_64.iso, run-id: "51394377877", github-token: "${{ github.token }}"}
       - run: mkdir -p www && cp t/use.py www/
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "apps-${{ matrix.part }}"
-      - run: "tr -d '\\r' < serial-live.log | sed -n '/@@ APPS\\|^  \|^##/p' | tail -500"
-        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "apps-${{ env.tag }}", path: "shots\nserial-*.log"}
