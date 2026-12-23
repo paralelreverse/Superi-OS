@@ -9,14 +9,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["use:1/1"]
+        part: ["files:1/1"]
     steps:
       - uses: actions/checkout@v4
       - run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf
           sudo chmod 666 /dev/kvm; echo "tag=$(echo '${{ matrix.part }}' | tr ':/' '--')" >> "$GITHUB_ENV"
-      - run: bash scripts/make-samples.sh
+      - timeout-minutes: 8
+        run: bash scripts/make-samples.sh
         if: startsWith(matrix.part, 'files')
       - uses: actions/download-artifact@v8
         with: {name: protos-0.1-x86_64.iso, run-id: "51394377877", github-token: "${{ github.token }}"}

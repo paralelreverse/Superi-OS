@@ -2,7 +2,7 @@
 # One small file of every common kind, in www/samples, for test-apps.py. Runs on Ubuntu (GitHub's machines).
 set -euo pipefail
 sudo apt-get install -y -qq ffmpeg pandoc p7zip-full fonts-dejavu-core > /dev/null
-pip install -q --break-system-packages reportlab openpyxl python-pptx pillow
+pip install -q --break-system-packages reportlab openpyxl python-pptx pillow distlib
 mkdir -p www/samples && cd www/samples
 printf '# Holiday plan\n\nWe leave on **Friday**.\n\n- passports\n- sun cream\n\n| Day | Place |\n|---|---|\n| 1 | Vienna |\n| 2 | Graz |\n' > notes.md
 pandoc notes.md -o letter.docx; pandoc notes.md -o letter.odt; pandoc notes.md -o book.epub --metadata title="A small book"; pandoc -s notes.md -o page.html --metadata title="A page"; pandoc notes.md -o old.rtf -s
@@ -25,8 +25,8 @@ from PIL import Image, ImageDraw
 im = Image.new("RGB", (1200, 800), "#4a7ba6"); d = ImageDraw.Draw(im); d.ellipse((400, 200, 800, 600), fill="#f0c040")
 for f in "picture.png", "picture.jpg", "picture.webp", "picture.gif", "picture.bmp", "picture.tiff": im.save(f)
 open("drawing.svg", "w").write('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#4a7ba6"/><circle cx="200" cy="150" r="90" fill="#f0c040"/></svg>')
-import glob, shutil, pip, os
-shutil.copy(os.path.join(os.path.dirname(pip.__file__), "_vendor/distlib/t64.exe") if os.path.exists(os.path.join(os.path.dirname(pip.__file__), "_vendor/distlib/t64.exe")) else glob.glob("/usr/**/t64.exe", recursive=True)[0], "program.exe")
+import shutil, distlib, os
+shutil.copy(os.path.join(os.path.dirname(distlib.__file__), "t64.exe"), "program.exe")
 shutil.copy("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "font.ttf")
 P
 V="-y -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440 -t 20"
