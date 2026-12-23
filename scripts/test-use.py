@@ -66,7 +66,7 @@ def text():
     check(read(HOME + "/term.txt").strip() == "works", "Terminal: a command runs")
     close(u)
     user("rm", "-rf", HOME + "/Pictures/Screenshots")
-    if "COSMIC" not in user("systemctl", "--user", "show-environment")[1]:
+    if "XDG_CURRENT_DESKTOP=COSMIC" not in user("systemctl", "--user", "show-environment")[1]:
         check(False, "login services know that this is COSMIC")
         user("systemctl", "--user", "set-environment", "XDG_CURRENT_DESKTOP=COSMIC")
         user("systemctl", "--user", "restart", "xdg-desktop-portal")
@@ -126,7 +126,7 @@ def files():
     for n in "a.txt", "b.txt":
         put(f"{HOME}/Documents/{n}", n + "\n")
     there = lambda: sorted(os.listdir(HOME + "/Documents"))
-    u = window("files", f"ultima-files {HOME}/Documents")
+    u = window("files", f"cosmic-files {HOME}/Documents")
     click(560, 155)
     shot("files-chosen")
     keys("f2", 2)
@@ -170,7 +170,7 @@ def files():
 def media():
     samples("Music", "song.mp3", "song.flac", "song.ogg", "song.wav", "song.m4a")
     samples("Videos", "video-h264.mp4", "video-h265.mkv", "video-vp9.webm", "video-old.avi")
-    samples("Pictures", "picture.png", "picture.jpg", "picture.webp")
+    samples("Pictures", "picture.png", "picture.jpg", "picture.webp", "iphone.heic", "sideways.jpg")
     for f in "song.mp3", "song.flac", "song.ogg", "song.wav", "song.m4a":
         u = window("music-" + f.replace(".", "-"), f"gio open {HOME}/Music/{f}")
         check(bool(playing()), f"Music: {f} is heard {playing()}")
@@ -197,6 +197,8 @@ def media():
     keys("right", 2)
     shot("picture-next")
     close(u)
+    for f in "iphone.heic", "sideways.jpg":
+        close(window("picture-" + f.split(".")[0], f"gio open {HOME}/Pictures/{f}", settle=6))
 
 
 def plan():
