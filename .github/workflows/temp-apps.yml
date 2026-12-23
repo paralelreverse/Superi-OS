@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["open", "settings", "files", "use:text", "use:files", "use:media", "use:others", "use:plan", "use:store", "use:panel", "use:backup"]
+        part: ["apps-open", "apps-files", "apps-use:media", "apps-use:others", "installed-use:store"]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -18,12 +18,11 @@ jobs:
           sudo chmod 666 /dev/kvm; echo "tag=$(echo '${{ matrix.part }}' | tr ':/' '--')" >> "$GITHUB_ENV"
       - timeout-minutes: 8
         run: bash scripts/make-samples.sh
-        if: startsWith(matrix.part, 'files') || matrix.part == 'use:media' || matrix.part == 'use:others'
+        if: contains(matrix.part, 'files') || contains(matrix.part, 'media') || contains(matrix.part, 'others')
       - uses: actions/download-artifact@v8
         with: {name: protos-0.1-x86_64.iso, run-id: "51433031765", github-token: "${{ github.token }}"}
       - run: mkdir -p www
-      - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "apps-${{ matrix.part }}"
-        env: {MEMORY: "${{ matrix.part == 'use:store' && 13000 || 8192 }}"}   # without a disk, apps are installed into memory
+      - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "${{ matrix.part }}"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "apps-${{ env.tag }}", path: "shots\nserial-*.log"}
+        with: {name: "${{ env.tag }}", path: "shots\nserial-*.log"}

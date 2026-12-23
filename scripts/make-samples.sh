@@ -3,7 +3,7 @@
 set -euo pipefail
 again() { for _ in 1 2 3; do timeout -k 5 100 "$@" < /dev/null && return; done; return 1; }   # a download sometimes hangs
 set -x
-again sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg pandoc p7zip-full fonts-dejavu-core libheif-examples > /dev/null
+again sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg pandoc p7zip-full fonts-dejavu-core libheif-examples libheif-plugin-x265 > /dev/null
 again pip install -q --break-system-packages reportlab openpyxl python-pptx pillow distlib
 mkdir -p www/samples && cd www/samples
 printf '# Holiday plan\n\nWe leave on **Friday**.\n\n- passports\n- sun cream\n\n| Day | Place |\n|---|---|\n| 1 | Vienna |\n| 2 | Graz |\n' > notes.md

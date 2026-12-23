@@ -279,7 +279,15 @@ for f in glob.glob("/var/lib/flatpak/appstream/flathub/*/active/appstream.xml.gz
 """], capture_output=True, text=True).stdout)
     say("  shops:", user("flatpak", "remotes")[1])
     check("eyedropper" in there, f"Store: installs an app {there.split()}")
+    code, out, err = user("flatpak", "run", "com.github.finefindus.eyedropper", "--version")
+    say("  the installed app says:", code, out, err[:200])
     close(u)
+    if "eyedropper" in there:
+        close(window("installed-app", "gio launch /var/lib/flatpak/exports/share/applications/com.github.finefindus.eyedropper.desktop"))
+        user("flatpak", "uninstall", "-y", "--noninteractive", "com.github.finefindus.eyedropper", seconds=90)
+        check("eyedropper" not in user("flatpak", "list", "--app", "--columns=application")[1], "Store: the app can be removed again")
+    if WHO.pw_name != "liveuser":
+        lock()
 
 
 def panel():
@@ -342,10 +350,16 @@ def panel():
         for pid in new:
             user("kill", pid)
         time.sleep(1)
-    keys("meta_l l", 4)
-    shot("press-meta_l-l")
-    locked = subprocess.run("loginctl show-session $(loginctl list-sessions --no-legend | awk '$3==\"liveuser\"{print $1}') -p LockedHint", shell=True, capture_output=True, text=True).stdout
-    say("  locked:", locked)
+
+def lock():
+    """On the installed system: the live one has no password and does not lock."""
+    keys("meta_l l", 5)
+    shot("locked")
+    ids = [l.split()[0] for l in subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True).stdout.splitlines() if WHO.pw_name in l]
+    hints = [subprocess.run(["loginctl", "show-session", i, "-P", "LockedHint"], capture_output=True, text=True).stdout.strip() for i in ids]
+    check("yes" in hints, f"Windows+L locks {hints}")
+    write("protostest1\n", 5)
+    shot("unlocked")
 
 
 def backup():

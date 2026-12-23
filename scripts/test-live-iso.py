@@ -408,6 +408,9 @@ if INSTALL.startswith("apps-"):
     need("@@ APPS-END" in read(pc), "the test came to its end")
     pc.off()
     sys.exit(1 if failures else 0)
+THEN = ""
+if INSTALL.startswith("installed-"):       # installed-use:store: like text, then that part of test-apps.py on the installed system
+    INSTALL, THEN = "text", INSTALL[10:]
 if INSTALL not in ("clicks", "look", "ai"):
     check_live()
 if INSTALL == "look":
@@ -523,6 +526,21 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
     need(pc.run("tester", PASSWORD, "disk.sh", "@@ DISK-DONE", 90), "installed system starts and accepts the login")
     need('PRETTY_NAME="ProtOS 0.1' in read(pc), "installed system is called ProtOS 0.1")
     need("cosmic-panel" in read(pc), "installed system reaches the desktop")
+    if THEN:
+        here = os.path.dirname(os.path.abspath(__file__))
+        subprocess.run(["cp", here + "/test-apps.py", here + "/test-use.py", "www/"], check=True)
+        open("www/apps.sh", "w").write(f"curl -s 10.0.2.2:8000/test-apps.py > /tmp/a.py; python3 -I /tmp/a.py {THEN} > /dev/ttyS0 2>&1\n")
+        pc.type("curl -s 10.0.2.2:8000/apps.sh > /tmp/a; sudo bash /tmp/a\n")
+        time.sleep(3)
+        pc.type(PASSWORD + "\n")
+        end = time.time() + 1800
+        while time.time() < end and "@@ APPS-END" not in read(pc) and pc.vm.poll() is None:
+            time.sleep(2)
+        for line in re.findall(r"@@ APPS (ok  |FAIL) (.*)", read(pc)):
+            need(line[0] != "FAIL", line[1].strip()[:300])
+        need("@@ APPS-END" in read(pc), "the test came to its end")
+        pc.off()
+        sys.exit(1 if failures else 0)
     if INSTALL == "ai":
         pc.type("curl -s 10.0.2.2:8000/ai.sh > /tmp/a; sudo bash /tmp/a\n")
         time.sleep(3)
