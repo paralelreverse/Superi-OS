@@ -9,12 +9,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - id: c
+        uses: actions/cache@v4
+        with: {path: out, key: "ai-out-${{ hashFiles('ultima-image/build/models.sha256') }}-1"}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-          set -o pipefail
-          podman build --target models -t models -f ultima-image/Containerfile . 2>&1 | tail -30 &
+          podman build --target models -t models -f ultima-image/Containerfile . > m.txt 2>&1 &
           podman build --target llama -t llama -f ultima-image/Containerfile . > l.txt 2>&1 || { tail -80 l.txt; exit 1; }
-          tail -30 l.txt; wait
-          mkdir out; for i in models llama; do c=$(podman create $i true); podman cp $c:/out/usr/. out/; podman rm $c > /dev/null; done
-          du -sh out/share/ultima/ai/* out/lib/*
-          podman run --rm --security-opt label=disable -v "$PWD:/w:ro" -v "$PWD/out/share/ultima:/usr/share/ultima:ro" -v "$PWD/out/lib/ultima-llama:/usr/lib/ultima-llama:ro" -v "$PWD/out/lib/ultima-whisper:/usr/lib/ultima-whisper:ro" registry.fedoraproject.org/fedora:45 bash -c 'ln -s ../lib/ultima-llama/llama-server /usr/bin/; ln -s ../lib/ultima-whisper/whisper-cli /usr/bin/; bash /w/ai-test.sh'
+          wait; mkdir -p out; for i in models llama; do c=$(podman create $i true); podman cp $c:/out/usr/. out/; podman rm $c > /dev/null; done
+      - run: |
+          podman run --rm --security-opt label=disable -v "$PWD:/w:ro" -v "$PWD/out/share/ultima:/usr/share/ultima:ro" -v "$PWD/out/lib/ultima-llama:/usr/lib/ultima-llama:ro" -v "$PWD/out/lib/ultima-whisper:/usr/lib/ultima-whisper:ro" registry.fedoraproject.org/fedora:45 bash -c 'ln -s ../lib/ultima-llama/llama-server /usr/bin/; ln -s ../lib/ultima-whisper/whisper-cli /usr/bin/; bash /w/voice-test.sh'
