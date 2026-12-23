@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Start a live ISO in a virtual PC, install it to an empty disk, then start that disk.
 
-Usage: test-live-iso.py <iso> <uefi|bios> [clicks|text|look|ai]
+Usage: test-live-iso.py <iso> <uefi|bios> [clicks|text|look|ai|apps-open|apps-settings|apps-files|apps-use]
 clicks installs through the installer's window with mouse and keyboard, the way a person
 does; text installs with an answer file; look clicks through the live desktop (Start menu, trash,
 corner panel, Settings, Store) and leaves a picture of each; ai installs like text, then asks
-the installed system's AI (test-ai.py). Without any of these it only starts the live desktop.
+the installed system's AI (test-ai.py); apps-... opens every app, Settings page or kind of file in the
+live system (test-apps.py; apps-open:1/2 is the first half; the files are in www/samples). Without any of these it only starts the live desktop.
 LIVE_PATCH=<script> runs that script as root in the live system first, to try a change
 without building a new ISO; INSTALLED_PATCH=<script> does the same in the installed system before the
 AI is asked. SCREEN is QEMU's graphics card. Needs QEMU, KVM and (for uefi) OVMF. Leaves screenshots in shots/ and logs in *.log,
 and exits with an error if a step does not get where it should.
 """
-import http.server, json, os, re, socket, subprocess, sys, threading, time
+import http.server, json, os, re, socket, subprocess, sys, threading, time, urllib.parse
 
 ISO, FIRMWARE = sys.argv[1:3]
 INSTALL = sys.argv[3] if len(sys.argv) > 3 else ""
@@ -92,6 +93,17 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def do_GET(self):
+        """The programs inside can ask for the mouse, the keyboard and pictures."""
+        if not self.path.startswith("/do/"):
+            return super().do_GET()
+        what, _, how = self.path[4:].partition("?")
+        said = str(pc.do(what, dict(urllib.parse.parse_qsl(how)))).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(said)))
+        self.end_headers()
+        self.wfile.write(said)
+
 
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8000), Quiet).serve_forever, daemon=True).start()
 
@@ -170,6 +182,46 @@ class PC:
         magic, size, _, data = open("now.ppm", "rb").read().split(b"\n", 3)
         at = (y * int(size.split()[0]) + x) * 3
         return tuple(data[at:at + 3])
+
+    def screen(self):
+        self.call("screendump", filename=os.path.abspath("now.ppm"))
+        return open("now.ppm", "rb").read().split(b"\n", 3)[3][:1280 * 740 * 3][::51]      # without the panel
+
+    def do(self, what, how):
+        """For test-apps.py. Answers how much of the screen has changed since "desktop" (or since "mark")."""
+        differs = lambda a, b: sum(abs(x - y) > 24 for x, y in zip(a, b)) / max(len(a), 1)
+        at = lambda: [{"type": "abs", "data": {"axis": axis, "value": int(how[axis]) * 32767 // size}} for axis, size in (("x", 1280), ("y", 800))]
+        if what == "desktop":
+            self.empty = self.screen()
+        elif what == "mark":
+            self.marked = self.screen()
+        elif what == "since":
+            return differs(self.marked, self.screen())
+        elif what == "look":
+            return differs(self.empty, self.screen())
+        elif what == "shot":
+            self.shot("-" + how["name"])
+        elif what == "click":
+            self.click(int(how["x"]), int(how["y"]))
+        elif what == "move":
+            self.call("input-send-event", events=at())
+        elif what == "wheel":
+            for _ in range(abs(int(how["by"]))):
+                for down in True, False:
+                    self.call("input-send-event", events=[{"type": "btn", "data": {"button": "wheel-down" if int(how["by"]) > 0 else "wheel-up", "down": down}}])
+                time.sleep(.03)
+        elif what == "button":
+            self.call("input-send-event", events=at())
+            time.sleep(.2)
+            for _ in range(int(how.get("times", 1))):
+                for down in True, False:
+                    self.call("input-send-event", events=[{"type": "btn", "data": {"button": how.get("button", "left"), "down": down}}])
+                    time.sleep(.05)
+        elif what == "key":
+            self.key(*how["names"].split())
+        elif what == "type":
+            self.type(how["text"])
+        return 0
 
     def lit(self):
         """Is there a picture on the screen, or is it black?"""
@@ -334,6 +386,25 @@ def check_live():
     need(pc.run("liveuser", "", "live.sh", "@@ LIVE-DONE", 90), "live system answers")
     need('PRETTY_NAME="ProtOS 0.1' in read(pc), "live system is called ProtOS 0.1")
     need("cosmic-comp" in read(pc), "live desktop is running")
+if INSTALL.startswith("apps-"):
+    here = os.path.dirname(os.path.abspath(__file__))
+    subprocess.run(["cp", here + "/test-apps.py", "www/"], check=True)
+    pc.key("ctrl", "alt", "f3")
+    time.sleep(4)
+    pc.type("liveuser\n")
+    time.sleep(3)
+    pc.type("curl -s 10.0.2.2:8000/test-apps.py > a.py\n")
+    time.sleep(2)
+    open("www/apps.sh", "w").write(f"python3 -I a.py {INSTALL[5:]} > /dev/ttyS0 2>&1\n")
+    pc.type("curl -s 10.0.2.2:8000/apps.sh > a; sudo bash a\n")
+    end = time.time() + 3000
+    while time.time() < end and "@@ APPS-END" not in read(pc) and pc.vm.poll() is None:
+        time.sleep(2)
+    for line in re.findall(r"@@ APPS (ok  |FAIL) (.*)", read(pc)):
+        need(line[0] != "FAIL", line[1].strip()[:300])
+    need("@@ APPS-END" in read(pc), "the test came to its end")
+    pc.off()
+    sys.exit(1 if failures else 0)
 if INSTALL not in ("clicks", "look", "ai"):
     check_live()
 if INSTALL == "look":
