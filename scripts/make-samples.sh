@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # One small file of every common kind, in www/samples, for test-apps.py. Runs on Ubuntu (GitHub's machines).
 set -euo pipefail
-sudo apt-get install -y -qq ffmpeg pandoc p7zip-full fonts-dejavu-core libheif-examples > /dev/null
-pip install -q --break-system-packages reportlab openpyxl python-pptx pillow distlib
+again() { for _ in 1 2 3; do timeout -k 5 100 "$@" < /dev/null && return; done; return 1; }   # a download sometimes hangs
+set -x
+again sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg pandoc p7zip-full fonts-dejavu-core libheif-examples > /dev/null
+again pip install -q --break-system-packages reportlab openpyxl python-pptx pillow distlib
 mkdir -p www/samples && cd www/samples
 printf '# Holiday plan\n\nWe leave on **Friday**.\n\n- passports\n- sun cream\n\n| Day | Place |\n|---|---|\n| 1 | Vienna |\n| 2 | Graz |\n' > notes.md
 pandoc notes.md -o letter.docx; pandoc notes.md -o letter.odt; pandoc notes.md -o book.epub --metadata title="A small book"; pandoc -s notes.md -o page.html --metadata title="A page"; pandoc notes.md -o old.rtf -s
