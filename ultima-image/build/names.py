@@ -11,8 +11,8 @@ import glob, os, re
 LINE = re.compile(rb"(?m)^([a-z0-9][a-z0-9-]*) = ([^\n]*COSMIC[^\n]*)$")
 NAMES = re.compile(rb"^(app|title|about|name|menu-about|open-with|cosmic-[a-z-]*|.*-title|.*-name)$")
 KEEP = re.compile(rb"System76|licen[cs]e|copyright|github|credit|author|developer|translat", re.I)
-# "COSMIC Terminal", "Terminal COSMIC", "COSMIC-Texteditor", "the COSMICu editor"
-WORD = re.compile("COSMIC\\w*[ \u00a0-]|[ \u00a0]COSMIC\\w*(?=\\W*$)|COSMIC(?=\\W)")
+# "COSMIC Terminal", "Terminal COSMIC", "COSMIC-Texteditor", "the COSMICu editor", "COSMICファイル"
+WORD = re.compile("COSMIC(?=[\u0250-\uffff])|COSMIC\\w*[ \u00a0-]|[ \u00a0]COSMIC\\w*(?=\\W*$)|COSMIC(?=\\W)")
 
 
 def plain(name):

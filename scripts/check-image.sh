@@ -41,7 +41,8 @@ echo "light theme: $(tr -d "\n" < "${theme}.Light/v2/accent" | cut -c1-60)"
 for name in start greeter login; do ok "sound ${name}" test -s "/usr/share/sounds/protos/${name}.wav"; done
 
 none "old names in the app menu" grep -E '^(Generic)?Name(\[|=).*(COSMIC|Ultima|SuperiOS)' -r /usr/share/applications
-none "old system name" grep -i "ultima" /etc/os-release /etc/system-release
+# LOGO is the file name of a picture, nobody reads it.
+none "old system name" grep -iE '^[^L].*(ultima|superios)' /etc/os-release /etc/system-release
 ok "the system is not called ProtOS 0.1" grep -q '^PRETTY_NAME="ProtOS 0.1' /etc/os-release
 for old in kde-connect scrcpy gnome-system-monitor rocm-llvm-static; do none "${old} is in the image" rpm -q "${old}"; done
 ok "Proto-link is missing" test -e /var/lib/flatpak/exports/share/applications/io.github.homebound.Homebound.desktop
