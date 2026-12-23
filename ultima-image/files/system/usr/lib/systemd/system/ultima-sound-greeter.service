@@ -1,0 +1,11 @@
+[Unit]
+Description=ProtOS: a chord at the login screen
+After=sound.target
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/ultima/ultima-startup-sound greeter
+SuccessExitStatus=0 1 124
+
+[Install]
+WantedBy=graphical.target

@@ -1,4 +1,4 @@
-name: Build Ultima OS ISO
+name: Build ProtOS ISO
 
 # One ISO for every PC: it starts to the live desktop, installs from there without
 # internet, and holds the AMD, Intel and NVIDIA drivers. A virtual PC then starts it,
@@ -28,12 +28,12 @@ jobs:
       - name: Build the image, check it, build the ISO
         env:
           # Installed systems track this image for updates (bootc upgrade).
-          IMAGE_REF: ghcr.io/${{ github.repository_owner }}/ultima-atomic-main:latest
+          IMAGE_REF: ghcr.io/${{ github.repository_owner }}/protos:latest
         run: bash scripts/build-iso.sh
       # The plain .iso, not a zip that has to be unpacked first. GitHub shows its SHA256.
       - uses: actions/upload-artifact@v7
         with:
-          path: output/ultima-atomic-main/ultima-os-45-x86_64.iso
+          path: output/protos/protos-0.1-x86_64.iso
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -60,8 +60,8 @@ jobs:
           sudo chmod 666 /dev/kvm
       - uses: actions/download-artifact@v8
         with:
-          name: ultima-os-45-x86_64.iso
-      - run: python3 scripts/test-live-iso.py ultima-os-45-x86_64.iso ${{ matrix.firmware }} ${{ matrix.install }}
+          name: protos-0.1-x86_64.iso
+      - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso ${{ matrix.firmware }} ${{ matrix.install }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

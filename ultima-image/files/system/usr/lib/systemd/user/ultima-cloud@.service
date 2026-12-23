@@ -1,0 +1,15 @@
+# Settings > Accounts > Cloud storage. %i is the name of the connection.
+[Unit]
+Description=ProtOS: cloud storage %i in Files
+After=network-online.target
+
+[Service]
+Type=notify
+ExecStartPre=/usr/bin/mkdir -p "%h/Cloud/%i"
+ExecStart=/usr/bin/rclone mount "%i:" "%h/Cloud/%i" --vfs-cache-mode full --vfs-cache-max-size 5G
+ExecStop=/usr/bin/fusermount3 -u "%h/Cloud/%i"
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

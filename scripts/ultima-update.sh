@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ultima OS Update & Test Installer Script (Fedora COSMIC Atomic 45)
+# ProtOS Update & Test Installer Script (Fedora COSMIC Atomic 45)
 # Supports:
 #   --mode bootc         : Atomic OCI image rebase via `bootc switch` (or local `podman build`)
 #   --mode user-overlay  : Safe user-space test overlay (~/.config/cosmic + ~/.local/bin + user units)
@@ -21,7 +21,6 @@ VERIFY=false
 DRY_RUN=false
 
 USER_UNITS=(
-  "ultima-ai-rankerd.service"
   "ultima-searchd.service"
   "ultima-enrichd.service"
   "ultima-hubd.service"
@@ -75,7 +74,7 @@ Modes:
   --mode bootc          Immutable Fedora COSMIC Atomic 45 OCI rebase via `bootc switch`.
 
 Options:
-  --image <oci-ref>     Image for bootc mode, e.g. ghcr.io/<github-owner>/ultima-atomic-main:45
+  --image <oci-ref>     Image for bootc mode, e.g. ghcr.io/<github-owner>/protos:45
                         (required unless --local-build).
   --local-build         Build ultima-image/Containerfile locally with Podman before bootc switch.
   --skip-build          In user-overlay mode, skip `cargo build` and apply configs only.
@@ -220,7 +219,7 @@ do_user_overlay_rollback() {
 }
 
 do_bootc_update() {
-  local target="ultima-atomic-main"
+  local target="protos"
   # No default registry: `sudo bootc switch` must only ever pull an image you chose.
   if [[ -z "$IMAGE_REF" && "$LOCAL_BUILD" != "true" ]]; then
     err "No image given. Pass --image ghcr.io/<github-owner>/${target}:45 (the account that"
@@ -241,7 +240,7 @@ do_bootc_update() {
 
   log "Switching Fedora COSMIC Atomic 45 system to ${IMAGE_REF}..."
   run_cmd sudo bootc switch "$IMAGE_REF"
-  log "Atomic update staged! Run 'systemctl reboot' to boot into Ultima OS (${target})."
+  log "Atomic update staged! Run 'systemctl reboot' to boot into ProtOS (${target})."
 }
 
 do_user_overlay_update() {
@@ -280,7 +279,7 @@ do_user_overlay_update() {
     run_cmd cp -a "$COSMIC_DIR" "$backup_dir"
   fi
 
-  log "Applying Ultima OS COSMIC .ron defaults (0px active border, frosted glass, 48px bottom panel)..."
+  log "Applying ProtOS COSMIC .ron defaults (0px active border, frosted glass, 48px bottom panel)..."
   run_cmd mkdir -p "${HOME}/.config/cosmic"
   run_cmd cp -a "${cosmic_src}/." "${HOME}/.config/cosmic/"
 
@@ -342,7 +341,7 @@ do_user_overlay_update() {
 }
 
 do_verify() {
-  log "Running Ultima OS live smoke-test verification..."
+  log "Running ProtOS live smoke-test verification..."
   local failures=0
 
   if [[ -f "${HOME}/.config/cosmic/com.system76.CosmicComp/v1/active_hint" ]] && \

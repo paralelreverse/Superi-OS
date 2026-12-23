@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.ultima.SettingsExtension.TierA
+Exec=/usr/bin/ultima-ext-tier-a
+SystemdService=ultima-ext-tier-a.service

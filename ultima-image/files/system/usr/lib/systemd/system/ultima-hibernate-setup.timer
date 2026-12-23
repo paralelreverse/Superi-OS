@@ -1,0 +1,10 @@
+# Writing a file as large as the memory kept the first start busy. It can wait.
+[Unit]
+Description=ProtOS: prepare hibernation when the PC has settled
+ConditionPathExists=!/var/lib/ultima/hibernate-setup.done
+
+[Timer]
+OnBootSec=8min
+
+[Install]
+WantedBy=timers.target

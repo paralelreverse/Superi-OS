@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Ultima OS multi-stage bootc Containerfile (Fedora COSMIC Atomic 45)
+# ProtOS multi-stage bootc Containerfile (Fedora COSMIC Atomic 45)
 # Build context MUST be the repository root (`.`).
 # Stage 1 compiles & runs `cargo test --workspace` across all 6 Rust workspaces
 # as a mandatory proof gate, then builds the Phase 2 apps (the COSMIC app forks under
@@ -28,6 +28,12 @@ RUN dnf5 install -y \
         dbus-devel \
         sqlite-devel \
         openssl-devel \
+        libdav1d-devel \
+        libinput-devel \
+        pipewire-devel \
+        pulseaudio-libs-devel \
+        gettext-devel \
+        nasm \
         librsvg2-tools \
         git && \
     dnf5 clean all
@@ -109,6 +115,26 @@ RUN set -euo pipefail && \
         /out/usr/share/dbus-1/services/org.ultima.Alarms.service && \
     rm -rf /root/.cargo /root/.rustup /build/ultima-*
 
+# The program that runs the AI model a person can download in Settings. Fedora's own package needs
+# 5 GB of AMD tools (ROCm). This one holds a part for every kind of processor and one for graphics
+# cards (Vulkan), and picks the fitting one when it starts. No model is in the image.
+FROM registry.fedoraproject.org/fedora:${FEDORA_VERSION} AS llama
+RUN dnf5 install -y git cmake ninja-build gcc-c++ glslc vulkan-headers vulkan-loader-devel spirv-headers-devel openssl-devel && dnf5 clean all
+RUN set -euxo pipefail && \
+    git clone -q --depth 1 --branch v1.2.0 https://github.com/ggml-org/llama.cpp /src && \
+    test "$(git -C /src rev-parse HEAD)" = 7b923e60af99239b876f33c192b736623ab573cf && \
+    cmake -S /src -B /b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/lib/ultima-llama \
+        -DCMAKE_INSTALL_RPATH='$ORIGIN' -DCMAKE_INSTALL_BINDIR=. -DCMAKE_INSTALL_LIBDIR=. \
+        -DBUILD_SHARED_LIBS=ON -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_VULKAN=ON \
+        -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON && \
+    cmake --build /b --target llama-server && cmake --build /b && \
+    mkdir -p /out/usr/lib/ultima-llama /out/usr/bin && \
+    cp -a /b/bin/llama-server /b/bin/*.so* /out/usr/lib/ultima-llama/ && \
+    strip --strip-unneeded /out/usr/lib/ultima-llama/* && \
+    ln -s ../lib/ultima-llama/llama-server /out/usr/bin/llama-server && \
+    LD_LIBRARY_PATH=/out/usr/lib/ultima-llama /out/usr/lib/ultima-llama/llama-server --version && \
+    du -sh /out/usr/lib/ultima-llama && ls /out/usr/lib/ultima-llama
+
 # Stage 2: NVIDIA's open kernel modules, compiled for exactly the kernel in the base
 # image. An installed system is read-only and cannot build them itself.
 FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS nvidia-kmod
@@ -125,7 +151,7 @@ RUN set -euxo pipefail && \
     cp /var/cache/akmods/nvidia/kmod-nvidia-*.rpm /rpms/
 
 # Stage 3: the platform. Fedora COSMIC Atomic with every graphics driver (AMD, Intel and
-# NVIDIA in one image), Ultima's name and Ultima's boot screen. The live USB test builds
+# NVIDIA in one image), our name and our boot screen. The live USB test builds
 # only this far, without the Rust stages.
 FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS ultima-platform
 COPY --from=nvidia-kmod /rpms/ /tmp/rpms/
@@ -133,19 +159,22 @@ COPY ultima-image/files/platform/ /
 COPY ultima-image/platform.sh /tmp/platform.sh
 RUN bash /tmp/platform.sh && rm -rf /tmp/platform.sh /tmp/rpms
 
-# Stage 4: Ultima itself
+# Stage 4: ProtOS itself
 FROM ultima-platform AS ultima-base
 
-# Install compiled Ultima OS binaries and the Phase 2 apps' files under /usr
+# Install our compiled programs and the Phase 2 apps' files under /usr
 COPY --from=rust-builder /out/usr/ /usr/
+COPY --from=llama /out/usr/ /usr/
 
 # The Hub replaces COSMIC's notification daemon: cosmic-session keeps starting
 # "cosmic-notifications", which is now a launcher that runs ultima-hubd and falls back to
 # COSMIC's original (moved aside) on opt-out or repeated crashes.
 COPY ultima-shell/crates/ultima-hubd/data/cosmic-notifications-launcher /usr/libexec/ultima/cosmic-notifications-launcher
 
-# Bake Ultima OS system defaults (COSMIC .ron theme/panel/wallpaper, SVG emblem, GTK/Flatpak/Firefox policies, ntsync, systemd units)
+# Our system defaults (COSMIC .ron theme/panel/wallpaper, SVG emblem, GTK/Flatpak/Firefox policies, ntsync, systemd units)
 COPY ultima-image/files/system/ /
+
+COPY ultima-image/build/ /tmp/build/
 
 # Not whisper-cpp: Fedora's package needs 5 GB of AMD developer tools (ROCm), and without
 # a voice model, which the image does not hold, it cannot do anything.
@@ -160,6 +189,10 @@ RUN dnf5 install -y \
         pipewire-pulseaudio \
         wireplumber \
         pulseaudio-utils \
+        alsa-utils \
+        cosmic-monitor \
+        system-config-printer \
+        firewalld \
         brightnessctl \
         poppler-utils \
         cups \
@@ -192,8 +225,9 @@ RUN dnf5 install -y \
     (dnf5 install -y --skip-unavailable playerctl umu-launcher wl-clip-persist \
         mesa-va-drivers intel-media-driver libva-utils python3-pyfuse3 \
         tesseract ffmpeg-free \
-        wtype wl-clipboard rclone kde-connect malcontent-control \
-        libratbag-ratbagd wayvnc scrcpy efibootmgr grim || true) && \
+        wtype wl-clipboard rclone fuse3 malcontent-control \
+        libratbag-ratbagd wayvnc efibootmgr grim || true) && \
+    dnf5 remove -y gnome-system-monitor kde-connect scrcpy && \
     if [ -x /usr/bin/cosmic-notifications ] && [ ! -e /usr/libexec/ultima/cosmic-notifications.upstream ]; then \
         mv /usr/bin/cosmic-notifications /usr/libexec/ultima/cosmic-notifications.upstream; fi && \
     install -m0755 /usr/libexec/ultima/cosmic-notifications-launcher /usr/bin/cosmic-notifications && \
@@ -207,17 +241,29 @@ RUN dnf5 install -y \
           sed -n 's/^MimeType=//p' "/usr/share/applications/${app}.desktop" | tr ';' '\n' | sed '/^$/d' | sed "s|\$|=${app}.desktop|" || exit 1; \
       done; } > /etc/xdg/mimeapps.list && \
     dnf5 clean all && \
-    rm -rf /var/cache/libdnf5 /var/cache/dnf /var/log/dnf* /tmp/* && \
+    rm -rf /var/cache/libdnf5 /var/cache/dnf /var/log/dnf* && \
+    python3 /tmp/build/names.py && python3 /tmp/build/themes.py && \
+    for entry in qt6ct cosmic-initial-setup nvidia-settings org.freedesktop.MalcontentControl system-config-printer; do \
+        f="/usr/share/applications/${entry}.desktop"; \
+        if [ -f "$f" ] && ! grep -q '^NoDisplay=true' "$f"; then sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; fi; \
+    done && \
+    firewall-offline-cmd --zone=home --add-service=proto-link --add-service=steam-streaming --add-service=steam-lan-transfer && \
+    firewall-offline-cmd --set-default-zone=home && \
     glib-compile-schemas /usr/share/glib-2.0/schemas && \
     (gtk-update-icon-cache -f /usr/share/icons/hicolor || true) && \
     chmod +x /usr/lib/systemd/system-sleep/90-ultima-freezer-thaw \
         /usr/libexec/ultima/ultima-hibernate-setup \
+        /usr/libexec/ultima/ultima-settings-helper \
+        /usr/libexec/ultima/ultima-ai-download \
+        /usr/libexec/ultima/ultima-startup-sound \
         /usr/libexec/ultima/ultima-flatpak-theme-sync \
         /etc/greenboot/check/required.d/50-ultima-core.sh \
         /etc/greenboot/check/wanted.d/60-ultima-services.sh && \
     (grep -q '^COSMIC_DATA_CONTROL_ENABLED=' /etc/environment || echo 'COSMIC_DATA_CONTROL_ENABLED=1' >> /etc/environment) && \
     systemctl enable cups.socket ipp-usb.service podman.socket pcscd.socket \
-        ultima-hibernate-setup.service ultima-flatpak-theme-sync.service && \
+        ultima-hibernate-setup.timer ultima-store-list.timer ultima-flatpak-theme-sync.service \
+        ultima-ai.socket ultima-sound-start.service ultima-sound-greeter.service firewalld.service && \
+    systemctl disable fedora-atomic-desktop-mandb-update.service fedora-atomic-desktop-appstream-cache-refresh.service && \
     for unit in greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
                 greenboot-task-runner.service greenboot-grub2-set-counter.service \
                 greenboot-grub2-set-success.service greenboot-status.service \
@@ -231,17 +277,14 @@ RUN dnf5 install -y \
         ultima-perm-guard.service \
         ultima-freezer.service \
         ultima-searchd.service \
-        ultima-enrichd.service \
-        ultima-ai-rankerd.service \
-        ultima-voice-daemon.service \
+        ultima-enrichd.timer \
+        ultima-sound-login.service \
         ultima-alarmd.service \
-        ultima-ext-tier-a.service \
-        ultima-ext-phase6.service \
-        ultima-computer-use.service \
-        ultima-clipboard-persist.service
+        ultima-clipboard-persist.service && \
+    rm -rf /tmp/*
 
 # The one image everybody runs: all graphics drivers are inside.
-FROM ultima-base AS ultima-atomic-main
-LABEL org.opencontainers.image.title="ultima-atomic-main" \
-      org.opencontainers.image.description="Ultima OS immutable desktop image (AMD, Intel and NVIDIA) on Fedora COSMIC Atomic 45"
+FROM ultima-base AS protos
+LABEL org.opencontainers.image.title="protos" \
+      org.opencontainers.image.description="ProtOS 0.1 desktop image (AMD, Intel and NVIDIA)"
 RUN bootc container lint

@@ -13,12 +13,12 @@ chmod 0755 /usr/libexec/ultima/ultima-live-welcome /usr/libexec/ultima/ultima-li
 # --- The live user and desktop -------------------------------------------------
 ls /usr/libexec/livesys/sessions.d/
 cat /usr/libexec/livesys/sessions.d/livesys-cosmic
-grep -rl localhost-live /usr/libexec/livesys | xargs -r sed -i "s/localhost-live/ultima-live/g"
+grep -rl localhost-live /usr/libexec/livesys | xargs -r sed -i "s/localhost-live/protos-live/g"
 sed -i 's/^livesys_session=.*/livesys_session=cosmic/' /etc/sysconfig/livesys
 systemctl enable livesys.service livesys-late.service var-tmp.mount
 # Jobs that only make sense on an installed system. The hibernation one would try to
 # fill the PC's memory with a swap file.
-for unit in ultima-hibernate-setup.service bootloader-update.service rpm-ostree-countme.timer \
+for unit in ultima-hibernate-setup.timer ultima-store-list.timer bootloader-update.service rpm-ostree-countme.timer \
   rpm-ostreed-automatic.timer bootc-fetch-apply-updates.timer greenboot-healthcheck.service \
   greenboot-set-rollback-trigger.service greenboot-grub2-set-counter.service \
   greenboot-grub2-set-success.service greenboot-task-runner.service greenboot-status.service \
@@ -28,9 +28,9 @@ done
 systemctl --global disable ultima-backup-auto.timer ultima-backup-auto.path 2>/dev/null || true
 rm -f /etc/xdg/autostart/org.ultima.Welcome.desktop
 
-# --- "Install Ultima OS" on the panel ---------------------------------------------
+# --- "Install ProtOS" on the panel ---------------------------------------------
 desktop=/usr/share/applications/liveinst.desktop
-sed -i -E -e 's|^Name=.*|Name=Install Ultima OS|' -e '/^Name\[/d' -e 's|^Icon=.*|Icon=ultima-start-symbolic|' "$desktop"
+sed -i -E -e 's|^Name=.*|Name=Install ProtOS|' -e '/^Name\[/d' -e 's|^Icon=.*|Icon=ultima-start-symbolic|' "$desktop"
 grep -vE "^(Generic|Comment)" "$desktop"
 favorites=/usr/share/cosmic/com.system76.CosmicAppList/v1/favorites
 if [ -f "$favorites" ]; then sed -i "0,/\[/s//[\n    \"$(basename "$desktop" .desktop)\",/" "$favorites"; cat "$favorites"; fi

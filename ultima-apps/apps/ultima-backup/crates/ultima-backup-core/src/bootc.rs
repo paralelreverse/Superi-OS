@@ -21,7 +21,7 @@ pub enum Slot {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Deployment {
     pub slot: Slot,
-    /// Image reference, e.g. `ghcr.io/paralelreverse/ultima-atomic-main:latest`.
+    /// Image reference, e.g. `ghcr.io/paralelreverse/protos:latest`.
     pub image: Option<String>,
     pub version: Option<String>,
     /// RFC 3339.
@@ -269,12 +269,12 @@ mod tests {
       "apiVersion": "org.containers.bootc/v1",
       "kind": "BootcHost",
       "metadata": {"name": "host"},
-      "spec": {"bootOrder": "default", "image": {"image": "ghcr.io/paralelreverse/ultima-atomic-main:latest", "transport": "registry"}},
+      "spec": {"bootOrder": "default", "image": {"image": "ghcr.io/paralelreverse/protos:latest", "transport": "registry"}},
       "status": {
         "staged": null,
         "booted": {
           "image": {
-            "image": {"image": "ghcr.io/paralelreverse/ultima-atomic-main:latest", "transport": "registry", "signature": "containerPolicy"},
+            "image": {"image": "ghcr.io/paralelreverse/protos:latest", "transport": "registry", "signature": "containerPolicy"},
             "version": "45.20261218.0", "timestamp": "2026-12-18T04:00:00Z",
             "imageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "architecture": "amd64", "labels": {}
@@ -285,7 +285,7 @@ mod tests {
         },
         "rollback": {
           "image": {
-            "image": {"image": "ghcr.io/paralelreverse/ultima-atomic-main:latest", "transport": "registry"},
+            "image": {"image": "ghcr.io/paralelreverse/protos:latest", "transport": "registry"},
             "version": "45.20261214.0", "timestamp": "2026-12-14T04:00:00Z",
             "imageDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "architecture": "amd64"
@@ -306,7 +306,7 @@ mod tests {
         assert!(!s.rollback_queued);
         let booted = s.booted().unwrap();
         assert_eq!(booted.version.as_deref(), Some("45.20261218.0"));
-        assert_eq!(booted.image.as_deref(), Some("ghcr.io/paralelreverse/ultima-atomic-main:latest"));
+        assert_eq!(booted.image.as_deref(), Some("ghcr.io/paralelreverse/protos:latest"));
         assert_eq!(booted.short_digest().as_deref(), Some("sha256:aaaaaaaaaaaa"));
         let rb = s.rollback_target().unwrap();
         assert_eq!(rb.timestamp.as_deref(), Some("2026-12-14T04:00:00Z"));
@@ -341,7 +341,7 @@ mod tests {
         let json = r#"{"deployments": [
             {"id": "a", "booted": true, "staged": false, "pinned": false, "version": "45.20261218.0",
              "timestamp": 1797242400, "checksum": "1111",
-             "container-image-reference": "ostree-image-signed:docker://ghcr.io/paralelreverse/ultima-atomic-main:latest",
+             "container-image-reference": "ostree-image-signed:docker://ghcr.io/paralelreverse/protos:latest",
              "container-image-reference-digest": "sha256:aaaa"},
             {"id": "b", "booted": false, "pinned": false, "version": "45.20261214.0", "timestamp": 1797000000, "checksum": "2222"},
             {"id": "c", "booted": false, "pinned": true, "version": "45.20261201.0", "checksum": "3333"}
@@ -349,7 +349,7 @@ mod tests {
         let s = parse_rpm_ostree_status(json).unwrap();
         assert!(!s.rollback_queued);
         let booted = s.booted().unwrap();
-        assert_eq!(booted.image.as_deref(), Some("ghcr.io/paralelreverse/ultima-atomic-main:latest"));
+        assert_eq!(booted.image.as_deref(), Some("ghcr.io/paralelreverse/protos:latest"));
         assert_eq!(booted.timestamp.as_deref(), Some("2026-12-14T10:00:00Z"));
         assert_eq!(s.rollback_target().unwrap().version.as_deref(), Some("45.20261214.0"));
         assert_eq!(s.deployments[2].slot, Slot::Other);

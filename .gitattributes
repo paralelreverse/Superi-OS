@@ -19,6 +19,11 @@ Containerfile text eol=lf
 *.desktop text eol=lf
 *.conf text eol=lf
 *.override text eol=lf
+*.py text eol=lf
+*.socket text eol=lf
+*.timer text eol=lf
+*.xml text eol=lf
+*.wav binary
 
 # Windows scripts keep CRLF
 *.bat text eol=crlf

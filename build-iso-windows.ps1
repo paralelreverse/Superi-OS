@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Builds the Ultima OS live and installer ISO (AMD, Intel and NVIDIA) on your own
+    Builds the ProtOS live and installer ISO (AMD, Intel and NVIDIA) on your own
     Windows PC using WSL2 + Podman. Needs about 60 GB; the GitHub workflow
-    "Build Ultima OS ISO" does the same without using this PC.
+    "Build ProtOS ISO" does the same without using this PC.
 
 .EXAMPLE
     .\build-iso-windows.bat
@@ -18,7 +18,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 function Write-Step([string]$Msg) {
-    Write-Host "`n[Ultima OS ISO Builder] $Msg" -ForegroundColor Yellow
+    Write-Host "`n[ProtOS ISO Builder] $Msg" -ForegroundColor Yellow
 }
 
 function Test-IsAdmin {
@@ -98,7 +98,7 @@ try {
 
 # Convert Windows repo path to WSL /mnt/<drive>/... path
 $WslRepoPath = "/mnt/$($DriveLetter.ToLower())" + ($RepoRoot.Substring(2) -replace '\\', '/')
-$WinOutputDir = Join-Path $RepoRoot "output\ultima-atomic-main"
+$WinOutputDir = Join-Path $RepoRoot "output\protos"
 $WslOutputDir = "/mnt/$($DriveLetter.ToLower())" + ($WinOutputDir.Substring(2) -replace '\\', '/')
 New-Item -ItemType Directory -Force -Path $WinOutputDir | Out-Null
 
@@ -140,19 +140,19 @@ $buildCmd = @"
 set -euo pipefail
 cd /root/ultima-os-build
 FEDORA_VERSION='${FedoraVersion}' bash scripts/build-iso.sh
-cp -f /root/ultima-os-build/output/ultima-atomic-main/ultima-os-45-x86_64.iso* '${WslOutputDir}/'
+cp -f /root/ultima-os-build/output/protos/protos-0.1-x86_64.iso* '${WslOutputDir}/'
 fstrim / 2>/dev/null || true
 "@ -replace "`r`n", "`n"
 
 & wsl.exe -d $TargetDistro -u root -- bash -lc $buildCmd
 if ($LASTEXITCODE -ne 0) { throw "ISO build failed inside WSL2. Review the output above." }
 
-$IsoPath = Join-Path $WinOutputDir "ultima-os-45-x86_64.iso"
+$IsoPath = Join-Path $WinOutputDir "protos-0.1-x86_64.iso"
 $ShaPath = "$IsoPath.sha256"
 
 Write-Host ""
 Write-Host "========================================================================" -ForegroundColor Green
-Write-Host " SUCCESS: Bootable Ultima OS PC Installer ISO is ready!" -ForegroundColor Green
+Write-Host " SUCCESS: Bootable ProtOS PC Installer ISO is ready!" -ForegroundColor Green
 Write-Host " ISO   : $IsoPath" -ForegroundColor Green
 Write-Host " SHA256: $ShaPath" -ForegroundColor Green
 Write-Host "" -ForegroundColor Green

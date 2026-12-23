@@ -25,7 +25,7 @@ pub const NEED_THINKING_TOKEN: &str = "<NEED_THINKING>";
 pub const MAX_TOOL_ROUNDS: usize = 6;
 
 pub const SYSTEM_PROMPT: &str = "\
-You are Ultima Assistant running locally on Ultima OS (LFM3-VL 2B).
+You are the assistant of ProtOS, running locally on this PC.
 Be concise, private, and helpful. You may ONLY call the provided whitelisted tools when needed.
 - Never call a state-changing tool if the user is only asking a question or telling you NOT to do something.
 - Always use `calculator` / `unit_convert` for arithmetic and unit conversions.

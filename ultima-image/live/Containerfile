@@ -1,4 +1,4 @@
-# The live USB: an Ultima image plus the installer, a live user and a live initramfs.
+# The live USB: a ProtOS image plus the installer, a live user and a live initramfs.
 # scripts/make-live-iso.sh turns the result into an ISO.
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}

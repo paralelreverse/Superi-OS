@@ -88,4 +88,6 @@ HandleLidSwitch=suspend-then-hibernate
 HandleLidSwitchExternalPower=suspend
 CONF
 
+systemctl kill --signal=HUP systemd-logind.service || true
+
 finish enabled "Suspend-then-Hibernate is on: after 2 hours asleep the laptop saves to disk instead of draining the battery."

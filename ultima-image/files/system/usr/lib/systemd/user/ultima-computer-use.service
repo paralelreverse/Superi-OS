@@ -8,5 +8,3 @@ ExecStart=/usr/bin/ultima-computer-use
 Restart=on-failure
 RestartSec=5
 
-[Install]
-WantedBy=graphical-session.target

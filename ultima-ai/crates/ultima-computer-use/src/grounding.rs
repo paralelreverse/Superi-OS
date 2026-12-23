@@ -18,7 +18,7 @@ struct RawVlmPlan {
 
 pub fn build_grounding_prompt(goal: &str, step_index: u32, max_steps: u32) -> String {
     format!(
-        "You are Ultima OS's local GUI grounding assistant (step {step_index}/{max_steps}).\n\
+        "You are the local GUI grounding assistant (step {step_index}/{max_steps}).\n\
          Goal: {goal}\n\
          Respond with ONLY a single JSON object matching:\n\
          {{\"thought\":\"brief reason\",\"confidence\":0.0-1.0,\"action\":{{\"type\":\"click\",\"point\":{{\"x\":0-1000,\"y\":0-1000}},\"button\":\"left\"}}}}\n\

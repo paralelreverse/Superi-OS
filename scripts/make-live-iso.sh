@@ -5,7 +5,7 @@
 #   target-ref     the name it is stored under, and where installed systems update from
 set -euo pipefail
 LIVE=$1 PAYLOAD=$2 TARGET=$3 OUT=$4
-LABEL=ULTIMA_OS_45
+LABEL=PROTOS_0_1
 WORK=$(mktemp -d "${TMPDIR:-/var/tmp}/ultima-iso.XXXXXX")
 ISO=$WORK/iso
 ctr=$(podman create "$LIVE" true)
@@ -53,11 +53,11 @@ set menu_color_normal=light-gray/black
 set menu_color_highlight=yellow/black
 search --no-floppy --set=root -l '${LABEL}'
 
-menuentry 'Start Ultima OS' {
+menuentry 'Start ProtOS' {
   linux /images/pxeboot/vmlinuz ${args} quiet rhgb
   initrd /images/pxeboot/initrd.img
 }
-menuentry 'Start Ultima OS (basic graphics, if the screen stays black)' {
+menuentry 'Start ProtOS (basic graphics, if the screen stays black)' {
   linux /images/pxeboot/vmlinuz ${args} quiet rhgb nomodeset modprobe.blacklist=nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm,nouveau
   initrd /images/pxeboot/initrd.img
 }
@@ -68,7 +68,7 @@ menuentry 'Check this USB stick, then start' {
 GRUB
 cp "$ISO/boot/grub2/grub.cfg" "$ISO/EFI/BOOT/grub.cfg"
 truncate -s 24M "$WORK/efiboot.img"
-mkfs.vfat -n ULTIMA_EFI "$WORK/efiboot.img" >/dev/null
+mkfs.vfat -n PROTOS_EFI "$WORK/efiboot.img" >/dev/null
 mcopy -s -i "$WORK/efiboot.img" "$ISO/EFI" ::
 cp -r /usr/lib/grub/i386-pc "$ISO/boot/grub2/"
 grub-mkimage -O i386-pc-eltorito -p /boot/grub2 -o "$ISO/images/eltorito.img" iso9660 biosdisk

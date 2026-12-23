@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.ultima.SettingsExtension.Phase6
+Exec=/usr/bin/ultima-ext-phase6
+SystemdService=ultima-ext-phase6.service

@@ -1,0 +1,51 @@
+#!/usr/bin/bash
+# Three short sounds, never music: a note at the logo, a chord at the login screen, three notes
+# after login. A late sound is worse than none, so the first one is skipped when the sound card is
+# not ready soon after the logo. Nothing waits for these. Off: Settings > Sound > Start-up sounds.
+set -u
+[ -e /var/lib/ultima/sounds-off ] && exit 0
+sounds=/usr/share/sounds/protos
+
+# Before login there is no sound server yet: talk to the card itself, speakers before HDMI.
+card() {
+  local c pick=
+  for c in /proc/asound/card[0-9]*; do
+    [ -e "$c/pcm0p" ] && { pick=${c##*/card}; break; }
+  done
+  [ -n "$pick" ] || for c in /proc/asound/card[0-9]*; do
+    ls -d "$c"/pcm*p > /dev/null 2>&1 && { pick=${c##*/card}; break; }
+  done
+  [ -n "$pick" ] && echo "$pick"
+}
+direct() { timeout 8 aplay -q -D "sysdefault:CARD=$(cat "/proc/asound/card$1/id")" "$sounds/$2.wav"; }
+
+case ${1:-} in
+  start)
+    # Seconds since the logo appeared.
+    pid=$(pidof -s plymouthd) || exit 0
+    since() { awk -v now="$(cut -d' ' -f1 /proc/uptime)" -v hz="$(getconf CLK_TCK)" '{print int(now * 10 - $22 / hz * 10)}' "/proc/$pid/stat"; }
+    while [ "$(since)" -lt 45 ]; do
+      if c=$(card); then direct "$c" start; exit 0; fi
+      sleep 0.1
+    done
+    ;;
+  greeter)
+    mkdir -p /run/ultima
+    for _ in {1..100}; do pgrep -x cosmic-greeter > /dev/null && break; sleep 0.2; done
+    pgrep -x cosmic-greeter > /dev/null || exit 0
+    sleep 1
+    touch /run/ultima/greeter-shown
+    c=$(card) && direct "$c" greeter
+    ;;
+  login)
+    for _ in {1..40}; do wpctl get-volume @DEFAULT_AUDIO_SINK@ > /dev/null 2>&1 && break; sleep 0.25; done
+    # Without a password there was no login screen: chord and notes become one sound.
+    if [ ! -e /run/ultima/greeter-shown ] && [ "$(cut -d. -f1 /proc/uptime)" -lt 400 ]; then
+      pw-play "$sounds/greeter.wav" &
+      sleep 2
+    fi
+    pw-play "$sounds/login.wav"
+    wait
+    ;;
+esac
+exit 0

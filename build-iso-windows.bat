@@ -4,7 +4,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0build-iso-windows.
 set EXITCODE=%ERRORLEVEL%
 if not "%EXITCODE%"=="0" (
     echo.
-    echo [Ultima OS ISO Builder] Exited with code %EXITCODE%.
+    echo [ProtOS ISO Builder] Exited with code %EXITCODE%.
     pause
 )
 exit /b %EXITCODE%

@@ -1,0 +1,13 @@
+[Unit]
+Description=ProtOS: one note at the logo
+DefaultDependencies=no
+After=systemd-udev-trigger.service local-fs.target alsa-restore.service
+Conflicts=shutdown.target
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/ultima/ultima-startup-sound start
+SuccessExitStatus=0 1 124
+
+[Install]
+WantedBy=sysinit.target

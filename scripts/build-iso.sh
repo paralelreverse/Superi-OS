@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Ultima OS proof-gated ISO builder: a USB that starts to the live desktop and installs
+# ProtOS proof-gated ISO builder: a USB that starts to the live desktop and installs
 # from there, with the drivers for AMD, Intel and NVIDIA in one image.
 # Refuses to package an .iso unless ALL 3 proof gates pass:
 #   Gate 1: Multi-stage Containerfile compiles all 6 Rust workspaces & passes `cargo test --workspace`
 #   Gate 2: `bootc container lint` + in-container verification of all binaries, SVGs, wallpaper & .ron files
-#   Gate 3: ultima-image/live + scripts/make-live-iso.sh build `output/ultima-atomic-main/ultima-os-45-x86_64.iso`
+#   Gate 3: ultima-image/live + scripts/make-live-iso.sh build `output/protos/protos-0.1-x86_64.iso`
 # Needs: podman skopeo squashfs-tools xorriso mtools dosfstools isomd5sum grub-common grub-pc-bin
 
 set -euo pipefail
@@ -13,13 +13,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 FEDORA_VERSION="${FEDORA_VERSION:-45}"
 
-TARGET="ultima-atomic-main"
+TARGET="protos"
 # IMAGE_REF names the image the installed system updates from (the ISO
 # workflow sets ghcr.io/<owner>/<target>:latest). Local builds default to localhost.
-IMAGE_TAG="${IMAGE_REF:-localhost/${TARGET}:45}"
+IMAGE_TAG="${IMAGE_REF:-localhost/${TARGET}:0.1}"
 IMAGE_TAG="${IMAGE_TAG,,}"
 OUT_DIR="${REPO_ROOT}/output/${TARGET}"
-ISO_FINAL="${OUT_DIR}/ultima-os-45-x86_64.iso"
+ISO_FINAL="${OUT_DIR}/protos-0.1-x86_64.iso"
 
 if [[ "${EUID}" -eq 0 ]]; then
   ROOT=(env)
@@ -70,21 +70,30 @@ echo "=== [PROOF GATE 2/3] Verifying binaries, desktop assets, wallpaper & .ron 
   done
   test -f /usr/share/cosmic/com.system76.CosmicPanel.Panel/v1/plugins_wings
   grep -qx "false" /usr/share/cosmic/com.system76.CosmicComp/v1/active_hint
-  grep -qx "0" /usr/share/cosmic/com.system76.CosmicTheme.Dark/v1/active_hint
+  grep -qx "0" /usr/share/cosmic/com.system76.CosmicTheme.Dark/v2/active_hint
+  grep -qx "true" /usr/share/cosmic/com.system76.CosmicTheme.Dark/v2/frosted_panel
+  grep -q "0.83" /usr/share/cosmic/com.system76.CosmicTheme.Dark/v2/accent || { echo "THE THEME IS NOT GOLD"; cat /usr/share/cosmic/com.system76.CosmicTheme.Dark/v2/accent; exit 1; }
+  if grep -E "^(Generic)?Name(\[|=).*(COSMIC|Ultima)" /usr/share/applications/*.desktop; then echo "OLD NAMES IN THE MENU"; exit 1; fi
+  if grep -il "ultima" /etc/os-release /etc/system-release; then echo "OLD SYSTEM NAME"; exit 1; fi
+  test -x /usr/bin/llama-server && /usr/bin/llama-server --version
+  test "$(readlink /usr/bin/ultima-settings-app)" = cosmic-settings
+  for name in start greeter login; do test -s "/usr/share/sounds/protos/${name}.wav"; done
+  if ls /var/lib/ultima-ai/models 2>/dev/null; then echo "AN AI MODEL GOT INTO THE IMAGE"; exit 1; fi
+  if rpm -q kde-connect scrcpy gnome-system-monitor | grep -v "not installed"; then echo "REPLACED APPS ARE STILL THERE"; exit 1; fi
   test -x /usr/libexec/ultima/ultima-hibernate-setup
   test -x /etc/greenboot/check/required.d/50-ultima-core.sh
   test -f /etc/xdg/autostart/org.ultima.Welcome.desktop
   if grep -l cosmic-initial-setup /etc/xdg/autostart/*; then echo "two setup wizards would start"; exit 1; fi
   grep -q "^COSMIC_DATA_CONTROL_ENABLED=1" /etc/environment
   systemctl is-enabled --quiet pcscd.socket
-  systemctl is-enabled --quiet ultima-hibernate-setup.service
-  grep -q "^PRETTY_NAME=\"Ultima OS" /etc/os-release
+  systemctl is-enabled --quiet ultima-hibernate-setup.timer
+  grep -q "^PRETTY_NAME=\"ProtOS 0.1" /etc/os-release
   modinfo -k "$(rpm -q kernel-core --qf "%{version}-%{release}.%{arch}")" nvidia-drm >/dev/null
   systemctl is-enabled --quiet nvidia-fallback.service
   ls /usr/lib/greenboot/check/required.d /etc/greenboot/check/required.d || true
   test ! -e /usr/lib/greenboot/check/required.d/01_repository_dns_check.sh
   if rpm -q rocm-llvm-static; then echo "5 GB of ROCm developer tools got into the image"; exit 1; fi
-  echo "All 21 Ultima binaries and visual/theme assets verified inside ${IMAGE_TAG}."
+  echo "All 21 programs and visual/theme assets verified inside ${IMAGE_TAG}."
 '
 
 echo "=== [PROOF GATE 3/3] Building the live USB image and the ISO ==="

@@ -101,7 +101,7 @@ pub async fn system_sounds_act(_: String, id: String, value: Value) -> Result<St
         return helper(&["sounds", if on(&value) { "on" } else { "off" }]).await;
     }
     for name in ["start", "greeter", "login"] {
-        run("pw-play", &[&format!("/usr/share/sounds/protos/{name}.oga")]).await?;
+        run("pw-play", &[&format!("/usr/share/sounds/protos/{name}.wav")]).await?;
     }
     Ok(String::new())
 }

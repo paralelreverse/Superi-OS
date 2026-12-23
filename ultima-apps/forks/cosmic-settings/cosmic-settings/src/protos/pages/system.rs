@@ -281,7 +281,7 @@ pub async fn cloud(_: String) -> Vec<Group> {
     for (id, name, _) in CLOUDS {
         if there.lines().any(|l| l.trim_end_matches(':') == id) {
             let shown = out("systemctl", &["--user", "is-enabled", &format!("ultima-cloud@{id}.service")]).await.is_some();
-            items.push(item(format!("show {id}"), name, format!("As the folder Cloud/{name} in Files. Files are loaded when you open them."), Control::Toggle(shown)));
+            items.push(item(format!("show {id}"), name, format!("As the folder Cloud/{id} in Files. Files are loaded when you open them."), Control::Toggle(shown)));
             items.push(item(format!("forget {id}"), format!("Disconnect {name}"), "The files stay in the cloud", Control::Danger { button: "Disconnect".into(), question: format!("Disconnect {name} from this PC?") }));
         } else {
             items.push(item(format!("connect {id}"), name, "", Control::Button("Connect".into())));
