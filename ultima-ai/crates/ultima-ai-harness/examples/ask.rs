@@ -14,14 +14,14 @@ impl ToolRunner for Fake {
             let has = |w: &[&str]| w.iter().any(|w| q.contains(w));
             let said = match n {
                 "files_search" if has(&["electric", "bill", "elektr", "faktúr", "účet"]) => "Found files, the best first:\n1. /var/home/tester/Documents/scan-0412.txt (Document, Today, 16:43): Západoslovenská energetika Faktúra č. 7203311 za elektrinu\n\nText of the first file:\nZápadoslovenská energetika\nFaktúra č. 7203311 za elektrinu, december 2026\nSpolu na úhradu: 84,20 EUR\nSplatnosť: 15. 1. 2027\n".into(),
-                "files_search" if has(&["dog", "pes", "psom", "psa"]) => "Found files, the best first:\n1. /var/home/tester/Pictures/IMG_2001.jpg (What it shows, Today, 16:43)\n".into(),
+                "files_search" if has(&["dog", "pes", "psom", "psa"]) => "Found files, the best first:\n1. /var/home/tester/Pictures/IMG_2001.jpg (this photo shows what you searched for, Today, 16:43)\n".into(),
                 "files_search" if has(&["rent", "contract", "lease", "landlord", "flat", "zmluv"]) => "Found files, the best first:\n1. /var/home/tester/Documents/scan-0077.txt (Document, Today, 16:43)\n\nText of the first file:\nLease agreement. The tenant pays 520 EUR a month. Notice period: three months. Landlord: Peter Novak, phone 0900 555 010.\n".into(),
                 "files_search" => "No files found.".into(),
                 "app_open" if !a["app"].as_str().unwrap_or("").to_lowercase().contains("firefox") => return Ok(ToolExecutionResult::err(n, "not installed", format!("`{}` is not installed on this PC. The user can look for it in the Store.", a["app"].as_str().unwrap_or("")))),
                 "calculator" | "unit_convert" => match ultima_ai_harness::executor::execute_tool_call(n, &a, &ultima_ai_harness::executor::ToolExecutionContext::load_default().unwrap(), false).await { Ok(r) => return Ok(r), Err(e) => e.to_string() },
                 _ => json!({"ok": true}).to_string(),
             };
-            Ok(ToolExecutionResult::ok(n, format!("{n} {a}"), said, vec![]))
+            Ok(ToolExecutionResult::ok(n, format!("{n} {a}"), ultima_ai_harness::executor::spell_out_dates(&said), vec![]))
         })
     }
 }
