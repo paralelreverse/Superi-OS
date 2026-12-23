@@ -1,0 +1,21 @@
+# Started from Settings > AI and search > Download AI. The service that runs the model is not allowed
+# online; this one is, and does nothing but download.
+[Unit]
+Description=ProtOS: download the AI model (%i)
+After=network-online.target
+
+[Service]
+Type=exec
+User=ultima-ai
+ExecStart=/usr/libexec/ultima/ultima-ai-download %i
+# On success the next question uses the new model. Stopped: Settings shows the button again.
+ExecStopPost=+/usr/bin/bash -c 'test "$SERVICE_RESULT" = success && systemctl stop ultima-llama-server.service && systemctl restart ultima-ai.socket || sed -i s/\"loading\"/\"stopped\"/ /run/ultima-ai/download.json'
+StateDirectory=ultima-ai
+RuntimeDirectory=ultima-ai
+RuntimeDirectoryPreserve=yes
+Nice=10
+IOSchedulingClass=idle
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

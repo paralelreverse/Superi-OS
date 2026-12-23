@@ -1,0 +1,12 @@
+[Unit]
+Description=ProtOS: starts the AI when it is used and stops it ten minutes later
+Requires=ultima-llama-server.service ultima-ai.socket
+After=ultima-llama-server.service ultima-ai.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=10min 127.0.0.1:11436
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

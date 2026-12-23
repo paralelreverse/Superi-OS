@@ -1,0 +1,12 @@
+# The assistant talks to this address. The model is only started when somebody asks something, and
+# only listens at all once a model is downloaded.
+[Unit]
+Description=ProtOS: door to the AI on this PC
+ConditionPathExists=/var/lib/ultima-ai/models/active
+
+[Socket]
+ListenStream=127.0.0.1:11435
+Service=ultima-ai-proxy.service
+
+[Install]
+WantedBy=sockets.target

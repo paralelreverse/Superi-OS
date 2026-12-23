@@ -828,9 +828,17 @@ impl cosmic::Application for UltimaAssistantApp {
                     }
                     Err(err) => {
                         self.pending_destructive = None;
+                        let downloaded = std::path::Path::new("/var/lib/ultima-ai/models/active").exists();
+                        if !downloaded {
+                            let _ = std::process::Command::new("ultima-settings-app").args(["open", "ai-download"]).spawn();
+                        }
                         thread.messages.push(ConversationMessage {
                             is_user: false,
-                            text: format!("Local inference service unavailable: {err}"),
+                            text: if downloaded {
+                                format!("I could not answer: {err}")
+                            } else {
+                                "AI is not downloaded yet, so I cannot answer. Settings has just opened at \"Download AI\". It shows how big the download is before it starts.".to_string()
+                            },
                             trace: None,
                             actions: Vec::new(),
                             sources: Vec::new(),

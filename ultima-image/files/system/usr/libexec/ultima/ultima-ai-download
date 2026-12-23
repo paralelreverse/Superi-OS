@@ -1,0 +1,95 @@
+#!/usr/bin/python3 -I
+"""Download one AI model: ultima-ai-download <small|standard>.
+
+Runs as the user ultima-ai in ultima-ai-download@.service. Goes on where an earlier download stopped,
+checks size and SHA256, and only then puts the model in use. Settings reads how far it is from
+/run/ultima-ai/download.json.
+"""
+import hashlib, json, os, sys, time, urllib.error, urllib.request
+
+LIST, MODELS, STATE = "/usr/share/ultima/ai/models.json", "/var/lib/ultima-ai/models", "/run/ultima-ai/download.json"
+name = sys.argv[1]
+files = json.load(open(LIST))[name]["files"]
+total = sum(f["bytes"] for f in files)
+
+
+def tell(state, done=0, message=""):
+    with open(STATE + ".new", "w") as f:
+        json.dump({"model": name, "state": state, "bytes": done, "total": total, "message": message}, f)
+    os.chmod(STATE + ".new", 0o644)
+    os.replace(STATE + ".new", STATE)
+
+
+def stop(message):
+    tell("failed", 0, message)
+    sys.exit(message)
+
+
+def fetch(f, before):
+    """Loads one file to <name>.part, continuing what is there."""
+    part = f"{MODELS}/{f['as']}.part"
+    tries = 0
+    while True:
+        have = os.path.getsize(part) if os.path.exists(part) else 0
+        if have > f["bytes"]:
+            os.remove(part)
+            have = 0
+        if have == f["bytes"]:
+            return part
+        request = urllib.request.Request(f["url"], headers={"User-Agent": "curl/8", "Range": f"bytes={have}-"})
+        try:
+            with urllib.request.urlopen(request, timeout=30) as answer, open(part, "ab" if answer.status == 206 else "wb") as out:
+                have = out.tell()
+                shown = 0.0
+                while block := answer.read(1 << 20):
+                    out.write(block)
+                    have += len(block)
+                    tries = 0
+                    if time.monotonic() - shown > 1:
+                        shown = time.monotonic()
+                        tell("loading", before + have)
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403, 404, 410):
+                stop("The file is no longer where it was. A newer version of ProtOS will know the new place.")
+        except OSError as e:
+            if e.errno == 28:
+                stop("There is not enough free space.")
+        if have < f["bytes"]:
+            tries += 1
+            if tries > 8:
+                stop("The internet connection was lost. Start the download again to continue.")
+            time.sleep(min(2 ** tries, 30))
+
+
+def checked(path, f, before):
+    digest, done = hashlib.sha256(), 0
+    with open(path, "rb") as data:
+        while block := data.read(1 << 22):
+            digest.update(block)
+            done += len(block)
+            tell("checking", before + done)
+    return digest.hexdigest() == f["sha256"]
+
+
+os.makedirs(MODELS, mode=0o755, exist_ok=True)
+tell("loading")
+parts, before = [], 0
+for f in files:
+    parts.append(fetch(f, before))
+    before += f["bytes"]
+before = 0
+for f, part in zip(files, parts):
+    if not checked(part, f, before):
+        os.remove(part)
+        stop("The file arrived damaged and was deleted. Please try again.")
+    before += f["bytes"]
+wanted = {f["as"] for f in files}
+for f, part in zip(files, parts):
+    os.replace(part, f"{MODELS}/{f['as']}")
+with open(f"{MODELS}/active.new", "w") as a:
+    a.write(name + "\n")
+os.replace(f"{MODELS}/active.new", f"{MODELS}/active")
+for old in os.listdir(MODELS):
+    if old not in wanted | {"active"}:
+        os.remove(f"{MODELS}/{old}")
+tell("done", total)

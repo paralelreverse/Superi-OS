@@ -1,0 +1,11 @@
+// Harmless switches need no password from somebody who may administer this PC and sits in front of it.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.ultima.settings-helper" || !subject.active || !subject.local || !subject.isInGroup("wheel")) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var command = String(action.lookup("command_line"));
+    if (/^\/usr\/libexec\/ultima\/ultima-settings-helper (sounds (on|off)|ai-download (small|standard)|ai-cancel|ai-remove)$/.test(command)) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

@@ -1,6 +1,7 @@
-//! Deterministic hardware dispatcher & mandatory GGUF SHA256 verifier for `llama-server`.
+//! Chooses how `llama-server` runs on this PC, and which downloaded model it gets.
 
-pub mod gguf_verify;
+pub mod installed;
+pub mod version;
 pub mod hardware;
 
 use std::path::Path;
@@ -8,12 +9,12 @@ use std::path::Path;
 /// Base CLI arguments passed to `llama-server` for local Ultima Assistant inference.
 /// Includes `--jinja` so OpenAI-compatible `/v1/chat/completions` `tools` / `tool_calls`
 /// work, and `--reasoning off` by default until `<NEED_THINKING>` escalates a turn.
-pub fn base_llama_server_args(model_path: &Path) -> Vec<String> {
-    vec![
+pub fn base_llama_server_args(model_path: &Path, pictures: Option<&Path>, port: u16) -> Vec<String> {
+    let mut args: Vec<String> = vec![
         "--host".into(),
         "127.0.0.1".into(),
         "--port".into(),
-        "11435".into(),
+        port.to_string(),
         "--model".into(),
         model_path.to_string_lossy().into_owned(),
         "--alias".into(),
@@ -23,7 +24,14 @@ pub fn base_llama_server_args(model_path: &Path) -> Vec<String> {
         "--jinja".into(),
         "--reasoning".into(),
         "off".into(),
-    ]
+        // One conversation at a time: every further one would need its own memory.
+        "--parallel".into(),
+        "1".into(),
+    ];
+    if let Some(p) = pictures {
+        args.extend(["--mmproj".into(), p.to_string_lossy().into_owned()]);
+    }
+    args
 }
 
 #[cfg(test)]
@@ -32,7 +40,7 @@ mod tests {
 
     #[test]
     fn base_args_enable_jinja_tool_calling_and_default_reasoning_off() {
-        let args = base_llama_server_args(Path::new("/var/lib/ultima-ai/models/lfm3.gguf"));
+        let args = base_llama_server_args(Path::new("/m/standard.gguf"), Some(Path::new("/m/p.gguf")), 11436);
         assert!(args.iter().any(|a| a == "--jinja"));
         let pos = args
             .iter()
@@ -40,6 +48,7 @@ mod tests {
             .expect("missing --reasoning");
         assert_eq!(args.get(pos + 1).map(String::as_str), Some("off"));
         assert!(args.windows(2).any(|w| w == ["--host", "127.0.0.1"]));
-        assert!(args.windows(2).any(|w| w == ["--port", "11435"]));
+        assert!(args.windows(2).any(|w| w == ["--mmproj", "/m/p.gguf"]));
+        assert!(args.windows(2).any(|w| w == ["--port", "11436"]));
     }
 }
