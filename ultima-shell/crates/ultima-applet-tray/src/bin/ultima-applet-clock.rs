@@ -348,15 +348,10 @@ mod tests {
         let total_days: usize = matrix.iter().flatten().filter(|c| c.is_some()).count();
         assert_eq!(total_days, 31);
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::TimeZone;
 
     #[test]
     fn says_when_an_event_is() {
+        use chrono::TimeZone;
         let at = |d, h| Local.with_ymd_and_hms(2026, 12, d, h, 0, 0).unwrap();
         let now = at(23, 19);
         assert_eq!(when(at(23, 20), false, now, false), "20:00");
