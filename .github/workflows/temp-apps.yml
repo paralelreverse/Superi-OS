@@ -20,7 +20,7 @@ jobs:
         run: bash scripts/make-samples.sh
         if: startsWith(matrix.part, 'files') || matrix.part == 'use:media' || matrix.part == 'use:others'
       - uses: actions/download-artifact@v8
-        with: {name: protos-0.1-x86_64.iso, run-id: "RUN", github-token: "${{ github.token }}"}
+        with: {name: protos-0.1-x86_64.iso, run-id: "51433031765", github-token: "${{ github.token }}"}
       - run: mkdir -p www
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "apps-${{ matrix.part }}"
         env: {MEMORY: "${{ matrix.part == 'use:store' && 13000 || 8192 }}"}   # without a disk, apps are installed into memory
