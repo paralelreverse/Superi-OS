@@ -6,7 +6,7 @@ def get(path, body=None):
     q = urllib.request.Request("http://127.0.0.1:9000" + path, json.dumps(body).encode() if body else None, {"Content-Type": "application/json"})
     try: return json.load(urllib.request.urlopen(q, timeout=120))
     except urllib.error.HTTPError as e: print("HTTP", e.code, e.read()[:400]); raise SystemExit(1)
-s = subprocess.Popen(["llama-server", "--host", "127.0.0.1", "--port", "9000", "--model", "m.gguf", "--mmproj", eyes, "--embeddings", "--ctx-size", "2048", "--batch-size", "2048", "--ubatch-size", "2048", "--parallel", "1", "-ngl", "0", *sys.argv[2:]], stderr=open("s.log", "w"), stdout=subprocess.STDOUT)
+s = subprocess.Popen(["llama-server", "--host", "127.0.0.1", "--port", "9000", "--model", "m.gguf", "--mmproj", eyes, "--embeddings", "--ctx-size", "2048", "--batch-size", "2048", "--ubatch-size", "2048", "--parallel", "1", "-ngl", "0", *sys.argv[2:]], stdout=open("s.log", "w"), stderr=subprocess.STDOUT)
 t = time.time()
 for _ in range(120):
     try: urllib.request.urlopen("http://127.0.0.1:9000/health"); break
@@ -21,7 +21,7 @@ def rss():
     return [l for l in open(f"/proc/{s.pid}/status") if l.startswith("VmRSS")][0].split()[1]
 print("memory MB", int(rss()) // 1024)
 V, took = {}, []
-for f in PICS if (PICS := sys.modules["__main__"].__dict__.get("PICS")) else __import__("glob").glob("p/*"):
+for f in sorted(__import__("glob").glob("p/*")):
     im = Image.open(f).convert("RGB"); im.thumbnail((768, 768)); b = io.BytesIO(); im.save(b, "JPEG", quality=88)
     t = time.time(); V[f[2:].rsplit(".", 1)[0]] = emb({"prompt_string": mark, "multimodal_data": [base64.b64encode(b.getvalue()).decode()]}); took.append(time.time() - t)
 print("seconds a photo", [round(x, 1) for x in took], "memory MB", int(rss()) // 1024)

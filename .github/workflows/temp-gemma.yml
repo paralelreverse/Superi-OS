@@ -20,8 +20,8 @@ jobs:
           for f in messi5.jpg lena.jpg fruits.jpg butterfly.jpg home.jpg building.jpg sudoku.png; do curl -sSfL -o p/$f $D/opencv/opencv/4.x/samples/data/$f; done; ls -l p
         env: {GH_TOKEN: "${{ github.token }}"}
       - run: python3 t/strip.py eyes.gguf eyes-only.gguf; ls -l *.gguf
-      - run: python3 t/look.py eyes.gguf || tail -40 s.log
-      - run: python3 t/look.py eyes-only.gguf || tail -40 s.log
+      - run: python3 t/look.py eyes.gguf || { tail -40 s.log; exit 1; }
+      - run: python3 t/look.py eyes-only.gguf || { tail -40 s.log; exit 1; }
         if: always()
-      - run: python3 t/look.py eyes-only.gguf --image-max-tokens 140 || tail -40 s.log
+      - run: python3 t/look.py eyes-only.gguf --image-max-tokens 140 || { tail -40 s.log; exit 1; }
         if: always()
