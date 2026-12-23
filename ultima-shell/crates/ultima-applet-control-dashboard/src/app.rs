@@ -60,6 +60,7 @@ pub struct Details {
 #[derive(Debug, Clone)]
 pub enum Message {
     Tick,
+    Nothing,
     TogglePopup,
     PopupClosed(Id),
     Symbols(Symbols),
@@ -438,12 +439,18 @@ impl cosmic::Application for ControlDashboardApplet {
         match message {
             Message::Tick => {
                 self.ticks = self.ticks.wrapping_add(1);
+                // About once a minute, and not right after login.
+                if self.ticks % 20 == 10 {
+                    let offer = Task::perform(ultima_devices::offer::offer_extensions(), |()| app(Message::Nothing));
+                    return Task::batch([Self::refresh_symbols(), offer]);
+                }
                 if self.popup.is_some() && self.ticks % 2 == 0 {
                     Task::batch([Self::refresh_symbols(), Self::refresh_details()])
                 } else {
                     Self::refresh_symbols()
                 }
             }
+            Message::Nothing => Task::none(),
             Message::Refresh => Task::batch([Self::refresh_symbols(), Self::refresh_details()]),
             Message::TogglePopup => {
                 if self.popup.is_some() {

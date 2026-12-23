@@ -43,7 +43,12 @@ impl State {
     }
 
     pub fn save(&self) {
-        let _ = shared::save(&path(), &json!({ "installed": self.installed, "off": self.off }));
+        // "offered" in the same file belongs to the corner panel.
+        let old = std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+        let mut all = old.filter(Value::is_object).unwrap_or_else(|| json!({}));
+        all["installed"] = json!(self.installed);
+        all["off"] = json!(self.off);
+        let _ = shared::save(&path(), &all);
     }
 
     pub fn has(&self, id: &str) -> bool {

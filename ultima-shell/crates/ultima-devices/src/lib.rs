@@ -8,6 +8,7 @@ pub mod bluez;
 pub mod input;
 pub mod kind;
 pub mod noise;
+pub mod offer;
 pub mod phone;
 pub mod run;
 pub mod system;
