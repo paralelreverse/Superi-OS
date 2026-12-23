@@ -130,6 +130,10 @@ impl Flatpak {
     }
 
     fn ref_to_package<R: InstalledRefExt + RefExt>(&self, r: &R) -> Option<Package> {
+        if r.kind() != libflatpak::RefKind::App {
+            // Themes and other parts belong to the runtimes, not to the apps
+            return None;
+        }
         let id_raw = r.name()?;
         let id = AppId::new(&id_raw);
         let origin = r.origin()?;

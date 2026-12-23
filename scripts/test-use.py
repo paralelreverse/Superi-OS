@@ -277,6 +277,7 @@ for f in glob.glob("/var/lib/flatpak/appstream/flathub/*/active/appstream.xml.gz
         m = re.search("<id>" + re.escape(app) + "</id>.*?</component>", text, re.S)
         print(app, re.findall("<icon.*?</icon>", m[0]) if m else "is not in the list", glob.glob(f.rsplit("/", 1)[0] + "/icons/*/*" + app + "*"))
 """], capture_output=True, text=True).stdout)
+    say("  shops:", user("flatpak", "remotes")[1])
     check("eyedropper" in there, f"Store: installs an app {there.split()}")
     close(u)
 

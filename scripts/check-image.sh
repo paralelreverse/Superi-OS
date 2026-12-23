@@ -55,6 +55,7 @@ ok "the AI's door stays in the wrong SELinux role" bash -c "semodule -l | grep -
 ok "nobody opens PDFs" test -s /usr/share/applications/org.gnome.Evince.desktop
 ok "the calculator is missing" test -x /usr/bin/gnome-calculator
 ok "login services do not know the desktop, so no screenshots" grep -qx XDG_CURRENT_DESKTOP=COSMIC /usr/lib/environment.d/50-protos.conf
+ok "Fedora adds its own app shop next to Flathub" test "$(readlink /etc/systemd/system/flatpak-add-fedora-repos.service)" = /dev/null
 ok "Windows+E does not open Files" grep -q '\[Super\], key: "e"): System(HomeFolder)' /usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults
 ok "the Windows key does not open the Start menu" grep -q 'Launcher: "busctl.*StartMenu' /usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions
 for kind in image/jpeg image/png text/calendar video/mp4 audio/mpeg application/pdf image/svg.xml \

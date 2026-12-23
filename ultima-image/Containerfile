@@ -350,6 +350,7 @@ RUN dnf5 install -y \
     grep -q 'Launcher: "busctl' $keys && \
     tar -C /usr/lib/protos/flatpak/exports/share -ch --exclude='*.cache' --exclude=index.theme . | tar -C /usr/share -x --no-overwrite-dir --no-same-owner && \
     { gtk-update-icon-cache -qf /usr/share/icons/hicolor || true; } && update-desktop-database /usr/share/applications && \
+    systemctl mask flatpak-add-fedora-repos.service && \
     mkdir -p /etc/flatpak/remotes.d && \
     curl -sSfL --retry 5 -o /etc/flatpak/remotes.d/flathub.flatpakrepo https://dl.flathub.org/repo/flathub.flatpakrepo && \
     semanage boolean -N -m --on systemd_socket_proxyd_bind_any && \

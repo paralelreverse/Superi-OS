@@ -117,9 +117,9 @@ impl Operation {
     pub fn failed_dialog(&self, err: &str) -> (String, String) {
         //TODO: translate
         let verb = match &self.kind {
-            OperationKind::Install => "install",
-            OperationKind::Uninstall { .. } => "uninstall",
-            OperationKind::Update => "update",
+            OperationKind::Install => "installed",
+            OperationKind::Uninstall { .. } => "removed",
+            OperationKind::Update => "updated",
             OperationKind::RepositoryAdd(adds) => {
                 return (
                     "Failed to add repositories".to_string(),
@@ -140,18 +140,15 @@ impl Operation {
             }
         };
         //TODO: get ids and names from all packages
-        (
-            format!(
-                "Failed to {verb} {} from {}",
-                self.infos[0].name, self.infos[0].source_name
-            ),
-            format!(
-                "Failed to {verb} {} ({}) from {} ({}):\n{err}",
-                self.infos[0].name,
-                self.package_ids[0].raw(),
-                self.infos[0].source_name,
-                self.infos[0].source_id
-            ),
-        )
+        let name = &self.infos[0].name;
+        let reason = if err.contains("free space") || err.contains("No space left") {
+            "There is not enough free space. Remove apps or files you no longer need and try again.\n\n\
+             If you started ProtOS from a USB stick, install it on the PC first: \
+             there is only little room without a disk."
+                .to_string()
+        } else {
+            err.to_string()
+        };
+        (format!("{name} could not be {verb}"), reason)
     }
 }

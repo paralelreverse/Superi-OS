@@ -21,11 +21,10 @@ pub fn priority(backend_name: BackendName, source_id: &str, id: &AppId) -> i32 {
         _ => {
             if backend_name == BackendName::FlatpakUser {
                 priority += 2;
-
-                // Among flatpak-user sources, the flathub source is preferred
-                if source_id == "flathub" {
-                    priority += 1;
-                }
+            }
+            // Among the sources of one backend, Flathub is preferred ("flathub (system)" for the system)
+            if source_id.starts_with("flathub") {
+                priority += 1;
             }
         }
     }
