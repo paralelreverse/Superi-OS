@@ -195,6 +195,7 @@ pub enum Action {
     ToggleFoldersFirst,
     ToggleShowHidden,
     ToggleSort(HeadingOptions),
+    UndoDelete,
     WindowClose,
     WindowNew,
     ZoomDefault,
@@ -277,6 +278,7 @@ impl Action {
                 Message::TabMessage(entity_opt, tab::Message::ToggleSort(*sort))
             }
             Self::WindowClose => Message::WindowClose,
+            Self::UndoDelete => Message::UndoDelete,
             Self::WindowNew => Message::WindowNew,
             Self::ZoomDefault => Message::ZoomDefault(entity_opt),
             Self::ZoomIn => Message::ZoomIn(entity_opt),
@@ -463,6 +465,8 @@ pub enum Message {
     ToggleFoldersFirst,
     ToggleShowHidden,
     Undo(usize),
+    /// Ctrl+Z: bring back what was deleted last.
+    UndoDelete,
     UndoTrash(widget::ToastId, Arc<[PathBuf]>),
     UndoTrashStart(Vec<TrashItem>),
     WindowClose,
@@ -762,6 +766,8 @@ pub struct App {
     #[cfg(all(feature = "wayland", feature = "desktop-applet"))]
     surface_names: FxHashMap<WindowId, String>,
     toasts: widget::toaster::Toasts<Message>,
+    /// What was moved to the trash from this window, the latest last (for Ctrl+Z).
+    deleted: Vec<Arc<[PathBuf]>>,
     watcher_opt: Option<(
         Debouncer<RecommendedWatcher, RecommendedCache>,
         FxHashSet<PathBuf>,
@@ -1324,6 +1330,35 @@ impl App {
         })
     }
 
+    /// Take deleted files out of the trash again, back to where they were.
+    fn restore_deleted(&self, recently_trashed: Arc<[PathBuf]>) -> Task<Message> {
+        let mut paths = Vec::with_capacity(recently_trashed.len());
+        let icon_sizes = self.config.tab.icon_sizes;
+
+        cosmic::task::future(async move {
+            match tokio::task::spawn_blocking(move || Location::Trash.scan(icon_sizes))
+                .await
+            {
+                Ok((_parent_item_opt, items)) => {
+                    for path in &*recently_trashed {
+                        for item in &items {
+                            if let ItemMetadata::Trash { ref entry, .. } = item.metadata
+                                && &entry.original_path == path
+                            {
+                                paths.push(entry.clone());
+                            }
+                        }
+                    }
+                }
+                Err(err) => {
+                    log::warn!("failed to rescan: {err}");
+                }
+            }
+
+            Message::UndoTrashStart(paths)
+        })
+    }
+
     fn handle_completed_operations(
         &mut self,
         completed: Vec<(u64, OperationSelection)>,
@@ -1338,6 +1373,7 @@ impl App {
                 if let Some(description) = op.toast() {
                     if let Operation::Delete { ref paths } = op {
                         let paths: Arc<[PathBuf]> = Arc::from(paths.as_slice());
+                        self.deleted.push(paths.clone());
                         commands.push(
                             self.toasts
                                 .push(
@@ -2436,6 +2472,7 @@ impl Application for App {
             #[cfg(all(feature = "wayland", feature = "desktop-applet"))]
             surface_names: FxHashMap::default(),
             toasts: widget::toaster::Toasts::new(Message::CloseToast),
+            deleted: Vec::new(),
             watcher_opt: None,
             windows: FxHashMap::default(),
             nav_dnd_hover: None,
@@ -4755,35 +4792,17 @@ impl Application for App {
             Message::Undo(_id) => {
                 // TODO: undo
             }
+            Message::UndoDelete => {
+                if let Some(paths) = self.deleted.pop() {
+                    return self.restore_deleted(paths);
+                }
+            }
             Message::UndoTrash(id, recently_trashed) => {
                 self.toasts.remove(id);
-
-                let mut paths = Vec::with_capacity(recently_trashed.len());
-                let icon_sizes = self.config.tab.icon_sizes;
-
-                return cosmic::task::future(async move {
-                    match tokio::task::spawn_blocking(move || Location::Trash.scan(icon_sizes))
-                        .await
-                    {
-                        Ok((_parent_item_opt, items)) => {
-                            for path in &*recently_trashed {
-                                for item in &items {
-                                    if let ItemMetadata::Trash { ref entry, .. } = item.metadata
-                                        && &entry.original_path == path
-                                    {
-                                        paths.push(entry.clone());
-                                    }
-                                }
-                            }
-                        }
-                        Err(err) => {
-                            log::warn!("failed to rescan: {err}");
-                        }
-                    }
-
-                    Message::UndoTrashStart(paths)
-                });
+                self.deleted.retain(|paths| *paths != recently_trashed);
+                return self.restore_deleted(recently_trashed);
             }
+            Message::UndoTrashStart(items) if items.is_empty() => {}
             Message::UndoTrashStart(items) => {
                 return self.operation(Operation::Restore { items });
             }
