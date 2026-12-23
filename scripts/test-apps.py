@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs inside ProtOS (started by test-live-iso.py, modes apps-*): opens every app, Settings page and kind of file.
 
-Usage: test-apps.py open|settings|files|use. A picture is taken of everything. The mouse, the keyboard and the
+Usage: test-apps.py open|settings|files|use:<part, see test-use.py>. A picture is taken of everything. The mouse, the keyboard and the
 pictures belong to the host: http://10.0.2.2:8000/do/... Writes to the serial port.
 """
 import configparser, glob, json, os, pwd, re, subprocess, sys, time, urllib.parse, urllib.request
@@ -187,7 +187,7 @@ def main():
             say("  ", name, "|", kind, "|", app or "NO APP FOR IT")
             close(try_out("file-" + name.replace(".", "-"), f"gio open '{path}'", seconds=30))
     if PART == "use":
-        exec(urllib.request.urlopen("http://10.0.2.2:8000/use.py").read().decode(), globals())
+        exec(urllib.request.urlopen("http://10.0.2.2:8000/test-use.py").read().decode(), globals())
     crashed = subprocess.run("coredumpctl --no-legend list", shell=True, capture_output=True, text=True).stdout.strip()
     check(not crashed, "no program crashed " + crashed)
     say(subprocess.run("journalctl -b --no-pager -o short-monotonic | grep -iE 'panicked|segfault' | tail -30; systemctl --failed --no-legend --plain", shell=True, capture_output=True, text=True).stdout)
