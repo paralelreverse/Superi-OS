@@ -295,8 +295,8 @@ pub async fn cloud_act(_: String, id: String, value: Value) -> Result<String, St
     let unit = format!("ultima-cloud@{id}.service");
     match what {
         "connect" => {
-            let login = run("rclone", &["config", "create", id, kind]);
-            match tokio::time::timeout(Duration::from_secs(300), login).await {
+            let args = ["config", "create", id, kind];
+            match tokio::time::timeout(Duration::from_secs(300), run("rclone", &args)).await {
                 Ok(Ok(_)) => {}
                 _ => {
                     let _ = run("rclone", &["config", "delete", id]).await;

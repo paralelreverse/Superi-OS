@@ -32,8 +32,7 @@ use cosmic::iced::event::{self, PlatformSpecific};
 use cosmic::iced::{self, Length, Subscription, keyboard, window};
 use cosmic::prelude::*;
 use cosmic::widget::{
-    button, column, container, flex_row, icon, id_container, nav_bar, scrollable, segmented_button,
-    settings, text_input,
+    button, column, container, flex_row, icon, id_container, nav_bar, scrollable, settings,
 };
 use cosmic::{Element, surface};
 #[cfg(feature = "cosmic-comp-config")]

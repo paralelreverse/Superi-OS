@@ -247,7 +247,8 @@ pub async fn mice(_: String) -> Vec<Group> {
     }
     let mut groups = Vec::new();
     for (id, name) in mouse_lines(&out("ratbagctl", &["list"]).await.unwrap_or_default()) {
-        let (dpi, rate) = tokio::join!(out("ratbagctl", &[&id, "dpi", "get"]), out("ratbagctl", &[&id, "rate", "get"]));
+        let dpi = out("ratbagctl", &[&id, "dpi", "get"]).await;
+        let rate = out("ratbagctl", &[&id, "rate", "get"]).await;
         let first_number = |t: Option<String>| -> f32 {
             let t = t.unwrap_or_default();
             let digits: String = t.chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
