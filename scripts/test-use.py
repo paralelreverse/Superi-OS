@@ -327,7 +327,7 @@ def panel():
 
     # What people press on Windows
     do("desktop")
-    for press, program in ("meta_l e", "cosmic-files /"), ("meta_l i", "cosmic-settings$"), ("ctrl shift esc", "cosmic-monitor"):
+    for press, program in ("meta_l e", "cosmic-files[ ]+[/f]"), ("meta_l i", "cosmic-setting[s]$"), ("ctrl shift esc", "cosmic-monito[r]"):
         running = lambda: user("pgrep", "-f", program)[1].split()
         before = running()
         keys(press, 5)
