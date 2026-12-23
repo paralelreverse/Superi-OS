@@ -17,3 +17,5 @@ Thumbs.db
 # Cosign private signing key: never commit it (only cosign.pub belongs in the repo)
 cosign.key
 cosign.private
+
+__pycache__/
