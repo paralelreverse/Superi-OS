@@ -80,6 +80,8 @@ pub enum UltimaMessage {
     RemoveTag(PathBuf, String),
     OpenDefault(PathBuf),
     OpenWith(Entity),
+    SendToChat(PathBuf),
+    SentToChat(Result<(), String>),
     Automation(AutomationRequest),
 }
 
@@ -518,6 +520,32 @@ impl App {
             UltimaMessage::OpenWith(entity) => {
                 return self.update(Message::OpenWithDialog(Some(entity)));
             }
+            UltimaMessage::SendToChat(path) => {
+                let (tags, summary) = self
+                    .ultima
+                    .inspected
+                    .as_ref()
+                    .filter(|i| i.path == path)
+                    .and_then(|i| i.data.as_ref())
+                    .map(|d| (d.pane.tags(), d.pane.get(XATTR_SUMMARY).map(str::to_owned)))
+                    .unwrap_or_default();
+                let prompt = format_send_to_chat_prompt(&path, &tags, summary.as_deref());
+                return Task::future(async move {
+                    let res = send_prompt_to_assistant(&prompt).await;
+                    cosmic::Action::App(Message::Ultima(UltimaMessage::SentToChat(res)))
+                });
+            }
+            UltimaMessage::SentToChat(Ok(())) => {}
+            UltimaMessage::SentToChat(Err(error)) => {
+                log::warn!("failed to open Ultima Assistant: {error}");
+                return self
+                    .toasts
+                    .push(widget::toaster::Toast::new(fl!(
+                        "ultima-send-to-chat-failed",
+                        error = error
+                    )))
+                    .map(cosmic::Action::App);
+            }
             UltimaMessage::Automation(request) => return self.ultima_automation(request),
         }
         Task::none()
@@ -771,7 +799,8 @@ impl App {
             }
             buttons.push(
                 widget::tooltip(
-                    widget::button::standard(fl!("ultima-send-to-chat")),
+                    widget::button::standard(fl!("ultima-send-to-chat"))
+                        .on_press(Message::Ultima(UltimaMessage::SendToChat(path.clone()))),
                     widget::text::body(fl!("ultima-send-to-chat-tooltip")),
                     widget::tooltip::Position::Top,
                 )
@@ -790,5 +819,66 @@ impl App {
                 .width(Length::Fill)
                 .into(),
         )
+    }
+}
+
+/// Build the initial prompt sent to `org.ultima.Assistant.OpenWithPrompt`.
+pub(crate) fn format_send_to_chat_prompt(
+    path: &Path,
+    tags: &[String],
+    summary: Option<&str>,
+) -> String {
+    let mut prompt = format!("Help me with `{}`", path.display());
+    if !tags.is_empty() {
+        prompt.push_str(&format!(" (tags: {})", tags.join(", ")));
+    }
+    if let Some(s) = summary.map(str::trim).filter(|s| !s.is_empty()) {
+        prompt.push_str(&format!(" — {s}"));
+    }
+    prompt
+}
+
+async fn send_prompt_to_assistant(prompt: &str) -> Result<(), String> {
+    if let Ok(conn) = zbus::Connection::session().await {
+        if conn
+            .call_method(
+                Some("org.ultima.Assistant"),
+                "/org/ultima/Assistant",
+                Some("org.ultima.Assistant"),
+                "OpenWithPrompt",
+                &(prompt,),
+            )
+            .await
+            .is_ok()
+        {
+            return Ok(());
+        }
+    }
+    std::process::Command::new("ultima-assistant")
+        .arg(prompt)
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| err.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_send_to_chat_prompt_with_optional_metadata() {
+        let p = Path::new("/home/alex/Downloads/chassis.fcstd");
+        assert_eq!(
+            format_send_to_chat_prompt(p, &[], None),
+            "Help me with `/home/alex/Downloads/chassis.fcstd`"
+        );
+        let rich = format_send_to_chat_prompt(
+            p,
+            &["engineering".into(), "cad".into()],
+            Some("Bracket v2"),
+        );
+        assert!(rich.contains("/home/alex/Downloads/chassis.fcstd"));
+        assert!(rich.contains("engineering, cad"));
+        assert!(rich.contains("Bracket v2"));
     }
 }

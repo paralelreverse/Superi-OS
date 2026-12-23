@@ -432,4 +432,5 @@ ultima-no-summary = No AI summary yet. Local AI summaries are coming in a later 
 ultima-open-in = Open in {$app}
 ultima-open-with = Open with…
 ultima-send-to-chat = Send to Chat
-ultima-send-to-chat-tooltip = Ultima Assistant isn't available yet
+ultima-send-to-chat-tooltip = Ask Ultima Assistant about this item
+ultima-send-to-chat-failed = Couldn't open Ultima Assistant: {$error}

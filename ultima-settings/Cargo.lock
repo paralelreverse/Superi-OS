@@ -5338,6 +5338,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultima-android-atl"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "ultima-bootnext-helper"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 1.0.69",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "ultima-winmigrate",
+ "zbus 4.4.0",
+]
+
+[[package]]
+name = "ultima-ext-phase6"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "ultima-android-atl",
+ "ultima-settings-ext-protocol",
+ "ultima-themer",
+ "ultima-winmigrate",
+ "zbus 4.4.0",
+]
+
+[[package]]
 name = "ultima-ext-tier-a"
 version = "0.1.0"
 dependencies = [
@@ -5383,6 +5423,28 @@ dependencies = [
  "serde",
  "serde_json",
  "zbus 4.4.0",
+]
+
+[[package]]
+name = "ultima-themer"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "ultima-winmigrate"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

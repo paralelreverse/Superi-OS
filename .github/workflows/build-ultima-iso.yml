@@ -1,46 +1,71 @@
-name: Build Verified Ultima OS PC Installer ISO
+name: Build Ultima OS ISO
+
+# One ISO for every PC: it starts to the live desktop, installs from there without
+# internet, and holds the AMD, Intel and NVIDIA drivers. A virtual PC then starts it,
+# installs it and starts the installed system.
 
 on:
   workflow_dispatch:
-    inputs:
-      flavor:
-        description: "OCI image flavor to package into a bootable PC installer ISO"
-        required: true
-        default: "main"
-        type: choice
-        options:
-          - main
-          - nvidia
+
+permissions:
+  contents: read
 
 jobs:
-  build-verified-iso:
-    name: Test, Build & Package ISO (${{ inputs.flavor || 'main' }})
-    runs-on: ubuntu-latest
+  iso:
+    name: Build and package
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Free disk space on runner for bootc-image-builder
+      - uses: actions/checkout@v4
+      - name: Free disk space and install tools
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-          df -h
-
-      - name: Install Podman
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y podman
-
-      - name: Run 3-Gate Proof & Build Bootable PC Installer ISO
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost
+          sudo docker image prune --all --force >/dev/null || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq podman skopeo squashfs-tools xorriso mtools dosfstools \
+            isomd5sum grub-common grub-pc-bin
+          df -h /
+      - name: Build the image, check it, build the ISO
         env:
           # Installed systems track this image for updates (bootc upgrade).
-          IMAGE_REF: ghcr.io/${{ github.repository_owner }}/ultima-atomic-${{ inputs.flavor || 'main' }}:latest
-        run: bash scripts/build-iso.sh "${{ inputs.flavor || 'main' }}"
-
-      - name: Upload verified PC installer ISO & SHA256
-        uses: actions/upload-artifact@v4
+          IMAGE_REF: ghcr.io/${{ github.repository_owner }}/ultima-atomic-main:latest
+        run: bash scripts/build-iso.sh
+      # The plain .iso, not a zip that has to be unpacked first. GitHub shows its SHA256.
+      - uses: actions/upload-artifact@v7
         with:
-          name: ultima-os-45-${{ inputs.flavor || 'main' }}-x86_64-iso
-          path: |
-            output/ultima-atomic-${{ inputs.flavor || 'main' }}/ultima-os-45-${{ inputs.flavor || 'main' }}-x86_64.iso
-            output/ultima-atomic-${{ inputs.flavor || 'main' }}/ultima-os-45-${{ inputs.flavor || 'main' }}-x86_64.iso.sha256
+          path: output/ultima-atomic-main/ultima-os-45-x86_64.iso
+          archive: false
+          if-no-files-found: error
           retention-days: 14
+
+  test:
+    name: Start and install (${{ matrix.firmware }} ${{ matrix.install }})
+    needs: iso
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {firmware: uefi, install: clicks}
+          - {firmware: uefi, install: text}
+          - {firmware: bios, install: text}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space and install tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 ovmf
+          sudo chmod 666 /dev/kvm
+      - uses: actions/download-artifact@v8
+        with:
+          name: ultima-os-45-x86_64.iso
+      - run: python3 scripts/test-live-iso.py ultima-os-45-x86_64.iso ${{ matrix.firmware }} ${{ matrix.install }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vm-${{ matrix.firmware }}-${{ matrix.install }}
+          path: |
+            shots
+            serial-*.log

@@ -13,7 +13,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 MODE="user-overlay"
-FLAVOR="main"
 IMAGE_REF=""
 LOCAL_BUILD=false
 SKIP_BUILD=false
@@ -76,7 +75,6 @@ Modes:
   --mode bootc          Immutable Fedora COSMIC Atomic 45 OCI rebase via `bootc switch`.
 
 Options:
-  --flavor main|nvidia  OCI flavor for bootc mode (default: main).
   --image <oci-ref>     Image for bootc mode, e.g. ghcr.io/<github-owner>/ultima-atomic-main:45
                         (required unless --local-build).
   --local-build         Build ultima-image/Containerfile locally with Podman before bootc switch.
@@ -93,10 +91,6 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --mode)
       MODE="${2:-}"
-      shift 2
-      ;;
-    --flavor)
-      FLAVOR="${2:-}"
       shift 2
       ;;
     --image)
@@ -137,11 +131,6 @@ done
 
 if [[ "$MODE" != "bootc" && "$MODE" != "user-overlay" ]]; then
   err "Invalid --mode '$MODE'. Expected 'bootc' or 'user-overlay'."
-  exit 1
-fi
-
-if [[ "$FLAVOR" != "main" && "$FLAVOR" != "nvidia" ]]; then
-  err "Invalid --flavor '$FLAVOR'. Expected 'main' or 'nvidia'."
   exit 1
 fi
 
@@ -231,7 +220,7 @@ do_user_overlay_rollback() {
 }
 
 do_bootc_update() {
-  local target="ultima-atomic-${FLAVOR}"
+  local target="ultima-atomic-main"
   # No default registry: `sudo bootc switch` must only ever pull an image you chose.
   if [[ -z "$IMAGE_REF" && "$LOCAL_BUILD" != "true" ]]; then
     err "No image given. Pass --image ghcr.io/<github-owner>/${target}:45 (the account that"

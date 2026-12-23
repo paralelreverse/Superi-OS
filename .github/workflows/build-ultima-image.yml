@@ -40,9 +40,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ultima-atomic-nvidia is left out until its kernel modules are
-        # prebuilt and signed (akmods cannot build on a read-only bootc system,
-        # and the Containerfile does not enable RPM Fusion yet).
         target:
           - ultima-atomic-main
     env:

@@ -1,0 +1,18 @@
+[package]
+name = "ultima-bootnext-helper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ultima-bootnext-helper"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+ultima-winmigrate = { path = "../ultima-winmigrate" }
+zbus.workspace = true

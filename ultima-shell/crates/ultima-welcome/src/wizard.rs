@@ -153,56 +153,44 @@ pub fn detect_gpus(drm_root: &Path) -> Vec<GpuVendor> {
     found
 }
 
-/// The image reference the system is booted from, read from `bootc status --json`.
-pub fn parse_booted_image(bootc_status_json: &str) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_str(bootc_status_json).ok()?;
-    v.pointer("/status/booted/image/image/image")
-        .and_then(|s| s.as_str())
-        .map(str::to_owned)
-}
-
-/// Same registry/owner, NVIDIA flavor. `None` if already NVIDIA or not an Ultima image.
-pub fn nvidia_image_ref(booted: &str) -> Option<String> {
-    if booted.contains("ultima-atomic-nvidia") {
-        return None;
-    }
-    booted
-        .contains("ultima-atomic-main")
-        .then(|| booted.replace("ultima-atomic-main", "ultima-atomic-nvidia"))
-}
+/// Exists only while NVIDIA's own kernel module is loaded.
+pub const NVIDIA_PROC: &str = "/proc/driver/nvidia/version";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DriverAdvice {
     /// Open drivers already cover this hardware.
     AllGood,
-    /// NVIDIA card on the open-Mesa image: offer to switch flavors.
-    SwitchToNvidia { target_image: String },
-    /// NVIDIA card, already on the NVIDIA image.
+    /// NVIDIA card running on NVIDIA's driver.
     NvidiaReady,
-    /// NVIDIA card but we cannot tell which image is running.
-    NvidiaUnknownImage,
+    /// NVIDIA card running on the basic driver: an older card, or Secure Boot
+    /// refused the NVIDIA module.
+    NvidiaBasic { secure_boot: bool },
 }
 
-pub fn driver_advice(gpus: &[GpuVendor], booted_image: Option<&str>) -> DriverAdvice {
+/// Every Ultima image carries the AMD, Intel and NVIDIA drivers, so there is
+/// nothing to download: this only reports which driver took the card.
+pub fn driver_advice(gpus: &[GpuVendor], nvidia_loaded: bool, secure_boot: bool) -> DriverAdvice {
     if !gpus.contains(&GpuVendor::Nvidia) {
-        return DriverAdvice::AllGood;
-    }
-    match booted_image {
-        Some(img) if img.contains("ultima-atomic-nvidia") => DriverAdvice::NvidiaReady,
-        Some(img) => match nvidia_image_ref(img) {
-            Some(target_image) => DriverAdvice::SwitchToNvidia { target_image },
-            None => DriverAdvice::NvidiaUnknownImage,
-        },
-        None => DriverAdvice::NvidiaUnknownImage,
+        DriverAdvice::AllGood
+    } else if nvidia_loaded {
+        DriverAdvice::NvidiaReady
+    } else {
+        DriverAdvice::NvidiaBasic { secure_boot }
     }
 }
 
-pub fn driver_advice_text(advice: &DriverAdvice) -> String {
+/// Reads the UEFI `SecureBoot` variable: 4 attribute bytes, then 1 when on.
+pub fn secure_boot_enabled(efivars: &Path) -> bool {
+    fs::read(efivars.join("SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"))
+        .is_ok_and(|v| v.get(4) == Some(&1))
+}
+
+pub fn driver_advice_text(advice: &DriverAdvice) -> &'static str {
     match advice {
-        DriverAdvice::AllGood => "Your graphics are fully supported by the built-in open drivers. Nothing to install.".into(),
-        DriverAdvice::NvidiaReady => "NVIDIA drivers are already installed and signed for Secure Boot.".into(),
-        DriverAdvice::SwitchToNvidia { .. } => "You have an NVIDIA graphics card. Install the NVIDIA edition for full speed and battery life. It downloads in the background and is used after the next restart; you can switch back any time.".into(),
-        DriverAdvice::NvidiaUnknownImage => "You have an NVIDIA graphics card, but we could not check which edition is installed. You can switch editions later in Settings → System & Updates.".into(),
+        DriverAdvice::AllGood => "Your graphics are fully supported by the built-in open drivers. Nothing to install.",
+        DriverAdvice::NvidiaReady => "Your NVIDIA card is using the built-in NVIDIA driver. Nothing to install.",
+        DriverAdvice::NvidiaBasic { secure_boot: true } => "Your NVIDIA card is using the basic driver because Secure Boot blocks the NVIDIA one. For full speed, turn off Secure Boot in your PC's firmware settings and restart.",
+        DriverAdvice::NvidiaBasic { secure_boot: false } => "Your NVIDIA card is using the basic driver. This is normal for cards older than the GTX 16 and RTX 20 series.",
     }
 }
 
@@ -346,19 +334,23 @@ mod tests {
     }
 
     #[test]
-    fn nvidia_advice_switches_same_registry() {
-        let json = r#"{"status":{"booted":{"image":{"image":{"image":"ghcr.io/acme/ultima-atomic-main:latest","transport":"registry"}}}}}"#;
-        let booted = parse_booted_image(json).unwrap();
-        assert_eq!(
-            driver_advice(&[GpuVendor::Intel, GpuVendor::Nvidia], Some(booted.as_str())),
-            DriverAdvice::SwitchToNvidia { target_image: "ghcr.io/acme/ultima-atomic-nvidia:latest".into() }
-        );
-        assert_eq!(driver_advice(&[GpuVendor::Amd], Some(booted.as_str())), DriverAdvice::AllGood);
-        assert_eq!(
-            driver_advice(&[GpuVendor::Nvidia], Some("ghcr.io/acme/ultima-atomic-nvidia:latest")),
-            DriverAdvice::NvidiaReady
-        );
-        assert_eq!(driver_advice(&[GpuVendor::Nvidia], None), DriverAdvice::NvidiaUnknownImage);
+    fn nvidia_advice_follows_the_loaded_driver() {
+        let hybrid = [GpuVendor::Intel, GpuVendor::Nvidia];
+        assert_eq!(driver_advice(&hybrid, true, false), DriverAdvice::NvidiaReady);
+        assert_eq!(driver_advice(&hybrid, false, true), DriverAdvice::NvidiaBasic { secure_boot: true });
+        assert_eq!(driver_advice(&[GpuVendor::Amd], false, true), DriverAdvice::AllGood);
+    }
+
+    #[test]
+    fn reads_the_secure_boot_variable() {
+        let d = tmpdir("efivars");
+        let var = d.join("SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c");
+        assert!(!secure_boot_enabled(&d));
+        fs::write(&var, [6, 0, 0, 0, 0]).unwrap();
+        assert!(!secure_boot_enabled(&d));
+        fs::write(&var, [6, 0, 0, 0, 1]).unwrap();
+        assert!(secure_boot_enabled(&d));
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

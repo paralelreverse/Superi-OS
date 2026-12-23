@@ -1,0 +1,12 @@
+[Unit]
+Description=Ultima OS Phase 6 Settings Extensions (Themes, Dual-Boot, ATL, Computer Use)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ultima-ext-phase6
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

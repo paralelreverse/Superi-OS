@@ -5,7 +5,7 @@
 use crate::backends::{
     control_mpris, execute_quick_toggle, probe_bluetooth_devices, probe_mpris_media,
     probe_wifi_enabled, read_backlight_pct, read_real_battery, read_volume_pct,
-    run_bluetooth_action, set_backlight_pct, set_volume_pct, HardwareSnapshot,
+    run_bluetooth_action, set_backlight_pct, set_volume_pct, HardwareSnapshot, NO_BATTERY,
 };
 use crate::widgets::{
     default_quick_toggles, BluetoothDeviceCard, MediaPlayerState, QuickToggleId, QuickToggleTile,
@@ -245,18 +245,26 @@ impl cosmic::Application for ControlDashboardApplet {
     }
 
     fn view(&self) -> Element<'_, Self::Message> {
-        let pill = Row::new()
-            .spacing(6)
+        let applet = &self.core.applet;
+        let (_, icon_size) = applet.suggested_size(true);
+        let (side, top) = applet.suggested_padding(true);
+        let mut icons = Row::new()
+            .spacing(8)
             .align_y(Alignment::Center)
-            .push(icon::from_name("network-wireless-symbolic").size(16))
-            .push(icon::from_name("audio-volume-medium-symbolic").size(16))
-            .push(icon::from_name("battery-good-symbolic").size(16));
+            .push(icon::from_name("network-wireless-symbolic").size(icon_size))
+            .push(icon::from_name("audio-volume-medium-symbolic").size(icon_size));
+        if self.battery_status != NO_BATTERY {
+            icons = icons.push(icon::from_name("battery-good-symbolic").size(icon_size));
+        }
 
-        button::custom(pill)
-            .padding([4, 10])
-            .class(cosmic::theme::Button::Standard)
-            .on_press(Message::TogglePopup)
-            .into()
+        // As tall as the other panel buttons, so the icons line up with them.
+        let button = button::custom(
+            container(icons).center_y(Length::Fixed(f32::from(icon_size + 2 * top))),
+        )
+        .padding([0, side])
+        .class(cosmic::theme::Button::AppletIcon)
+        .on_press(Message::TogglePopup);
+        applet.autosize_window(button).into()
     }
 
     fn view_window(&self, _id: Id) -> Element<'_, Self::Message> {

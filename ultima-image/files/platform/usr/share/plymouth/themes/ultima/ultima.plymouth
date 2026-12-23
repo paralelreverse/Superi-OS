@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Ultima
+Description=Scrolling boot log above a filling bar
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/ultima
+ScriptFile=/usr/share/plymouth/themes/ultima/ultima.script

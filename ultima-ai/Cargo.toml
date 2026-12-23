@@ -4,6 +4,7 @@ members = [
     "crates/ultima-ai-dispatch",
     "crates/ultima-ai-harness",
     "crates/ultima-assistant",
+    "crates/ultima-computer-use",
 ]
 
 [workspace.package]

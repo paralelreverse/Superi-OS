@@ -1,0 +1,13 @@
+# Everything written on a live system lands in RAM; the installer needs more room
+# in /var/tmp than the default overlay gives.
+[Unit]
+Description=Larger temporary space for the installer
+
+[Mount]
+What=tmpfs
+Where=/var/tmp
+Type=tmpfs
+Options=size=50%%,nr_inodes=1m
+
+[Install]
+WantedBy=local-fs.target

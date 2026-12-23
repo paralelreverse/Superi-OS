@@ -25,10 +25,13 @@ pub struct HardwareSnapshot {
     pub media: MediaPlayerState,
 }
 
+/// Battery status of a PC without a battery.
+pub const NO_BATTERY: &str = "AC Power";
+
 /// Read real battery percentage & remaining time from `/sys/class/power_supply/`.
 pub fn read_real_battery(root: &Path) -> (u8, String) {
     let Ok(entries) = fs::read_dir(root) else {
-        return (100, "AC Power".into());
+        return (100, NO_BATTERY.into());
     };
     for entry in entries.flatten() {
         let p = entry.path();
@@ -65,7 +68,7 @@ pub fn read_real_battery(root: &Path) -> (u8, String) {
         }
         return (cap, status);
     }
-    (100, "AC Power".into())
+    (100, NO_BATTERY.into())
 }
 
 pub fn read_backlight_pct(root: &Path) -> f32 {

@@ -28,6 +28,7 @@ RUN dnf5 install -y \
         dbus-devel \
         sqlite-devel \
         openssl-devel \
+        librsvg2-tools \
         git && \
     dnf5 clean all
 
@@ -56,6 +57,11 @@ RUN set -euo pipefail && \
             -exec cp -f {} /out/usr/bin/ \; || exit 1; \
     done && \
     rm -rf /tmp/cargo-target
+
+# COSMIC cannot show SVG wallpapers, so draw this one as a 4K picture.
+COPY ultima-image/files/system/usr/share/backgrounds/ultima/ultima-amber-canopy.svg /tmp/wallpaper.svg
+RUN mkdir -p /out/usr/share/backgrounds/ultima && \
+    rsvg-convert --width 3840 --height 2160 --output /out/usr/share/backgrounds/ultima/ultima-amber-canopy.png /tmp/wallpaper.svg
 
 # Phase 2 app forks: each builds with the compiler its rust-toolchain.toml pins and
 # installs itself (binary, .desktop, metainfo, icons) through its own justfile, using the
@@ -103,8 +109,32 @@ RUN set -euo pipefail && \
         /out/usr/share/dbus-1/services/org.ultima.Alarms.service && \
     rm -rf /root/.cargo /root/.rustup /build/ultima-*
 
-# Stage 2: Immutable Fedora COSMIC Atomic bootc base
-FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS ultima-base
+# Stage 2: NVIDIA's open kernel modules, compiled for exactly the kernel in the base
+# image. An installed system is read-only and cannot build them itself.
+FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS nvidia-kmod
+RUN set -euxo pipefail && \
+    mkdir -p "$(realpath /root)" /var/tmp /rpms && \
+    KV=$(rpm -q kernel-core --qf '%{version}-%{release}.%{arch}') && \
+    dnf5 install -y \
+        "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" \
+        "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm" && \
+    dnf5 install -y akmods "kernel-devel-${KV}" && \
+    dnf5 install -y --setopt=tsflags=noscripts akmod-nvidia && \
+    { akmods --force --kernels "${KV}" || { cat /var/cache/akmods/nvidia/*.log; exit 1; }; } && \
+    modinfo -k "${KV}" nvidia | grep -E '^(version|license)' && \
+    cp /var/cache/akmods/nvidia/kmod-nvidia-*.rpm /rpms/
+
+# Stage 3: the platform. Fedora COSMIC Atomic with every graphics driver (AMD, Intel and
+# NVIDIA in one image), Ultima's name and Ultima's boot screen. The live USB test builds
+# only this far, without the Rust stages.
+FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS ultima-platform
+COPY --from=nvidia-kmod /rpms/ /tmp/rpms/
+COPY ultima-image/files/platform/ /
+COPY ultima-image/platform.sh /tmp/platform.sh
+RUN bash /tmp/platform.sh && rm -rf /tmp/platform.sh /tmp/rpms
+
+# Stage 4: Ultima itself
+FROM ultima-platform AS ultima-base
 
 # Install compiled Ultima OS binaries and the Phase 2 apps' files under /usr
 COPY --from=rust-builder /out/usr/ /usr/
@@ -117,6 +147,9 @@ COPY ultima-shell/crates/ultima-hubd/data/cosmic-notifications-launcher /usr/lib
 # Bake Ultima OS system defaults (COSMIC .ron theme/panel/wallpaper, SVG emblem, GTK/Flatpak/Firefox policies, ntsync, systemd units)
 COPY ultima-image/files/system/ /
 
+# Not whisper-cpp: Fedora's package needs 5 GB of AMD developer tools (ROCm), and without
+# a voice model, which the image does not hold, it cannot do anything.
+# Not greenboot-default-health-checks: it calls a PC without internet broken and restarts it.
 # Layer base OS packages cleanly in the OCI image (zero client-side rpm-ostree layering)
 RUN dnf5 install -y \
         mesa-dri-drivers \
@@ -143,7 +176,6 @@ RUN dnf5 install -y \
         adw-gtk3-theme \
         firefox \
         greenboot \
-        greenboot-default-health-checks \
         pcsc-lite \
         pcsc-lite-ccid \
         opensc \
@@ -161,7 +193,7 @@ RUN dnf5 install -y \
         mesa-va-drivers intel-media-driver libva-utils python3-pyfuse3 \
         tesseract ffmpeg-free \
         wtype wl-clipboard rclone kde-connect malcontent-control \
-        libratbag-ratbagd wayvnc scrcpy whisper-cpp || true) && \
+        libratbag-ratbagd wayvnc scrcpy efibootmgr grim || true) && \
     if [ -x /usr/bin/cosmic-notifications ] && [ ! -e /usr/libexec/ultima/cosmic-notifications.upstream ]; then \
         mv /usr/bin/cosmic-notifications /usr/libexec/ultima/cosmic-notifications.upstream; fi && \
     install -m0755 /usr/libexec/ultima/cosmic-notifications-launcher /usr/bin/cosmic-notifications && \
@@ -169,6 +201,7 @@ RUN dnf5 install -y \
         f="/usr/share/applications/${entry}.desktop"; \
         if [ -f "$f" ] && ! grep -q '^NoDisplay=true' "$f"; then sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; fi; \
     done && \
+    rm -f /etc/xdg/autostart/com.system76.CosmicInitialSetup*.desktop && \
     { echo '[Default Applications]'; \
       for app in org.ultima.Files org.ultima.Player org.ultima.Music org.ultima.WinHandler; do \
           sed -n 's/^MimeType=//p' "/usr/share/applications/${app}.desktop" | tr ';' '\n' | sed '/^$/d' | sed "s|\$|=${app}.desktop|" || exit 1; \
@@ -203,23 +236,12 @@ RUN dnf5 install -y \
         ultima-voice-daemon.service \
         ultima-alarmd.service \
         ultima-ext-tier-a.service \
+        ultima-ext-phase6.service \
+        ultima-computer-use.service \
         ultima-clipboard-persist.service
 
-# Flavor 1: AMD & Intel (open Mesa / amdgpu / xe / i915)
+# The one image everybody runs: all graphics drivers are inside.
 FROM ultima-base AS ultima-atomic-main
 LABEL org.opencontainers.image.title="ultima-atomic-main" \
-      org.opencontainers.image.description="Ultima OS immutable desktop image (AMD & Intel) on Fedora COSMIC Atomic 45"
+      org.opencontainers.image.description="Ultima OS immutable desktop image (AMD, Intel and NVIDIA) on Fedora COSMIC Atomic 45"
 RUN bootc container lint
-
-# Flavor 2: NVIDIA open kernel modules + Runtime D3 power management
-FROM ultima-base AS ultima-atomic-nvidia
-LABEL org.opencontainers.image.title="ultima-atomic-nvidia" \
-      org.opencontainers.image.description="Ultima OS immutable desktop image (NVIDIA open kernel modules + D3 PM) on Fedora COSMIC Atomic 45"
-COPY ultima-image/files/nvidia/ /
-RUN dnf5 install -y \
-        akmod-nvidia-open \
-        xorg-x11-drv-nvidia-cuda \
-        nvidia-vaapi-driver \
-        libva-utils && \
-    dnf5 clean all && \
-    bootc container lint

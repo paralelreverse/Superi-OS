@@ -1,0 +1,19 @@
+/* The installer's colours and logo. Cockpit looks in branding/<ID>-<VARIANT_ID> first. */
+.anaconda {
+    --brand-default-light: #a87f34;
+    --brand-default: #8a6420;
+    --brand-default-dark: #5e4314;
+
+    .logo {
+        background-image: url("logo.svg");
+        background-size: contain;
+        background-repeat: no-repeat;
+        filter: unset;
+    }
+}
+
+/* It leads to Fedora's forum, which cannot help with Ultima. */
+.anaconda .feedback-section,
+.feedback-section {
+    display: none !important;
+}

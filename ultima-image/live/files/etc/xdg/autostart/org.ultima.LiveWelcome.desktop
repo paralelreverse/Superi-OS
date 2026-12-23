@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to Ultima OS
+Exec=/usr/libexec/ultima/ultima-live-welcome
+Icon=ultima-start-symbolic
+NoDisplay=true
