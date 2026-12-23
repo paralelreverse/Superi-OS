@@ -171,5 +171,5 @@ ultima-system-extensions = System Extensions
 ultima-updates-count = Updates ({$count})
 ultima-flathub-verified-repo = Flathub Verified Repo
 ultima-permissions = Permissions
-ultima-network-access = Uses the network. You can cut it off with the network kill switch in Settings › Apps & Permissions.
+ultima-network-access = Uses the network. You can turn that off in Settings › Apps & Permissions.
 ultima-verified-by = Verified Official · {$by}

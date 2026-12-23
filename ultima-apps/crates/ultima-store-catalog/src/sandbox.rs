@@ -234,16 +234,16 @@ impl SandboxPill {
     pub fn explanation(&self) -> String {
         match self {
             Self::SecpakSandboxed => {
-                "Runs with no access to your files. You pick files to open with the file chooser.".into()
+                "Runs with no access to your files. It only sees the files you open with it.".into()
             }
-            Self::DeveloperSandbox => "A development tool. It runs in a sandbox without access to \
-                the rest of the system; Ultima removes its host access."
+            Self::DeveloperSandbox => "A tool for programmers. It works in its own space and cannot \
+                reach the rest of the PC."
                 .into(),
             Self::HomeFolderBlocked => "It asks for your whole home folder. ProtOS blocks that; \
                 you can allow single folders in Settings › Apps & Permissions."
                 .into(),
             Self::Scoped(folders) => {
-                let list = folders.iter().map(FolderScope::label).collect::<Vec<_>>().join(", ");
+                let list = folders.iter().map(|f| f.label().replace("~/", "")).collect::<Vec<_>>().join(", ");
                 format!(
                     "Starts with no access to your files. It can be given access to {list} \
                      only, in Settings › Apps & Permissions."
