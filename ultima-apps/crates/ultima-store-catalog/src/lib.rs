@@ -13,7 +13,7 @@ pub mod extensions;
 pub mod sandbox;
 
 pub use badge::{BadgeColour, VERIFIED_BADGE_COLOUR, Verification, verification_from_custom};
-pub use extensions::is_system_extension;
+pub use extensions::{is_system_extension, installed_settings_extensions, set_settings_extension, SETTINGS_EXTENSIONS};
 pub use sandbox::{FlatpakPermissions, FolderScope, SandboxPill, SandboxProfile};
 
 use serde::{Deserialize, Serialize};

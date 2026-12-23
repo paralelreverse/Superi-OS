@@ -78,6 +78,9 @@ fn with_profile<T>(info: &AppInfo, f: impl FnOnce(&SandboxProfile) -> T) -> Opti
 pub enum UltimaMessage {
     SandboxProfiles(Arc<HashMap<String, SandboxProfile>>),
     Automation(AutomationCall),
+    /// Add or remove an extension of Settings.
+    SettingsExtension(&'static str, bool),
+    OpenSettings(&'static str),
 }
 
 impl fmt::Debug for UltimaMessage {
@@ -85,6 +88,8 @@ impl fmt::Debug for UltimaMessage {
         match self {
             Self::SandboxProfiles(p) => write!(f, "SandboxProfiles({})", p.len()),
             Self::Automation(call) => write!(f, "Automation({:?})", call.method),
+            Self::SettingsExtension(id, add) => write!(f, "SettingsExtension({id}, {add})"),
+            Self::OpenSettings(id) => write!(f, "OpenSettings({id})"),
         }
     }
 }
@@ -149,7 +154,44 @@ fn nav_page(store_page: StorePage) -> NavPage {
     }
 }
 
+/// "Extensions for Settings" on top of the System Extensions page: what is there (Remove) and what can
+/// be added (Get).
+pub fn settings_extensions<'a>() -> Element<'a, Message> {
+    let mine = ultima_store_catalog::installed_settings_extensions();
+    let mut list = widget::settings::section().title("Extensions for Settings");
+    for ext in &ultima_store_catalog::SETTINGS_EXTENSIONS {
+        let have = mine.iter().any(|i| i == ext.id);
+        let mut buttons = widget::row::with_capacity(2).spacing(8).align_y(Alignment::Center);
+        if have {
+            buttons = buttons
+                .push(widget::button::standard("Open").on_press(Message::Ultima(UltimaMessage::OpenSettings(ext.id))))
+                .push(widget::button::destructive("Remove").on_press(Message::Ultima(UltimaMessage::SettingsExtension(ext.id, false))));
+        } else {
+            buttons = buttons
+                .push(widget::button::suggested("Get").on_press(Message::Ultima(UltimaMessage::SettingsExtension(ext.id, true))));
+        }
+        list = list.add(
+            widget::settings::item::builder(ext.name)
+                .description(ext.about)
+                .icon(widget::icon::from_name(ext.icon).size(40))
+                .control(buttons),
+        );
+    }
+    list.into()
+}
+
 impl App {
+    /// `cosmic-store updates` and `cosmic-store settings-extensions` open a page; anything else is a search.
+    pub fn ultima_open(&mut self, what: &str) -> Option<Task<Message>> {
+        let page = match what {
+            "updates" => NavPage::Updates,
+            "settings-extensions" => NavPage::Applets,
+            _ => return None,
+        };
+        let id = self.nav_model.iter().find(|id| self.nav_model.data::<NavPage>(*id) == Some(&page))?;
+        Some(self.on_nav_select(id))
+    }
+
     /// Load sandbox profiles for every app the backends know, in the background.
     pub fn ultima_load_sandbox_profiles(&self) -> Task<Message> {
         if LOADING.swap(true, Ordering::SeqCst) {
@@ -219,6 +261,18 @@ impl App {
                     *guard = Some(profiles);
                 }
                 LOADING.store(false, Ordering::SeqCst);
+                Task::none()
+            }
+            UltimaMessage::SettingsExtension(id, add) => {
+                if let Err(err) = ultima_store_catalog::set_settings_extension(id, add) {
+                    log::error!("settings extension {id}: {err}");
+                }
+                Task::none()
+            }
+            UltimaMessage::OpenSettings(id) => {
+                if let Ok(mut child) = std::process::Command::new("cosmic-settings").args(["open", id]).spawn() {
+                    std::thread::spawn(move || child.wait());
+                }
                 Task::none()
             }
             UltimaMessage::Automation(call) => {

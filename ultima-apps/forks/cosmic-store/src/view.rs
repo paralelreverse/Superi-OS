@@ -1193,6 +1193,15 @@ impl App {
                     nav_page => {
                         // Show loading indicator when no results for current page
                         if !self.has_category_results_for_page(nav_page) {
+                            if matches!(nav_page, NavPage::Applets) {
+                                return widget::column::with_capacity(3)
+                                    .spacing(space_xxs)
+                                    .width(Length::Fill)
+                                    .push(widget::container(widget::text::title2(nav_page.title())).padding(title_padding))
+                                    .push(crate::ultima::settings_extensions())
+                                    .push(self.loading_indicator(&fl!("loading")))
+                                    .into();
+                            }
                             return widget::column::with_capacity(2)
                                 .spacing(space_xxs)
                                 .width(Length::Fill)
@@ -1213,6 +1222,8 @@ impl App {
                                 .padding(title_padding),
                         );
                         if matches!(nav_page, NavPage::Applets) {
+                            column = column.push(crate::ultima::settings_extensions());
+                            column = column.push(widget::space::vertical().height(space_m));
                             let sources = self.sources();
                             if !sources.is_empty()
                                 && sources.iter().any(|source| {

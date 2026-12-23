@@ -2247,10 +2247,15 @@ impl Application for App {
             );
         }
 
+        let mut opened = Task::none();
         if let Some(subcommand) = flags.subcommand_opt {
-            // Search for term
-            app.search_active = true;
-            app.search_input = subcommand;
+            if let Some(task) = app.ultima_open(&subcommand) {
+                opened = task;
+            } else {
+                // Search for term
+                app.search_active = true;
+                app.search_input = subcommand;
+            }
         }
 
         match app.mode {
@@ -2261,6 +2266,7 @@ impl Application for App {
         }
 
         let command = Task::batch([
+            opened,
             app.update_title(),
             app.update_backends(false),
             // Run one-time preview cache cleanup in background
@@ -2319,10 +2325,14 @@ impl Application for App {
             tasks.push(task.map(|_id| action::none()));
         }
         if let cosmic::dbus_activation::Details::ActivateAction { action, .. } = msg.msg {
-            // Search for term
-            self.search_active = true;
-            self.search_input = action;
-            tasks.push(self.search());
+            if let Some(task) = self.ultima_open(&action) {
+                tasks.push(task);
+            } else {
+                // Search for term
+                self.search_active = true;
+                self.search_input = action;
+                tasks.push(self.search());
+            }
         }
         Task::batch(tasks)
     }
