@@ -193,7 +193,7 @@ pub fn deep_search() -> bool {
 }
 
 pub async fn file_search(_: String) -> Vec<Group> {
-    let detail = "People you named in Photos, spoken words in videos and recordings, and meaning instead of only words. Files are read while you don't use the PC, and nothing leaves it.";
+    let detail = "Finds photos by what they show, people you named in Photos, spoken words in videos and recordings, and texts by what they mean. Files are read while you don't use the PC, and nothing leaves it.";
     let deep = if is_on() {
         item("tier2_multimodal_search", "Also what is in pictures, music and videos", detail, Control::Toggle(deep_search()))
     } else {
@@ -204,8 +204,8 @@ pub async fn file_search(_: String) -> Vec<Group> {
 
 pub async fn file_search_act(_: String, id: String, value: Value) -> Result<String, String> {
     shared::write(&id, json!(on(&value)))?;
-    let what = if on(&value) { "start" } else { "stop" };
-    run("systemctl", &["--user", what, "ultima-enrichd.service"]).await
+    // It goes on with names and texts when this is off.
+    run("systemctl", &["--user", "restart", "ultima-enrichd.service"]).await
 }
 
 // ----------------------------------------------------------------------- reading aloud

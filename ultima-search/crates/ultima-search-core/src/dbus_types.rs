@@ -54,6 +54,9 @@ pub struct SearchResponse {
     pub counts: CategoryCounts,
     pub hits: Vec<SearchHit>,
     pub latency_ms: u32,
+    /// The search model is still being loaded: asking again in a moment finds more.
+    #[serde(default)]
+    pub more_coming: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,22 +1,17 @@
-//! <50 ms query pipeline: deterministic slot parser -> SQLite FTS5 BM25
-//! (+ optional FTS5 OR fallback & direct slot scan + optional Tier 2 256d EmbeddingGemma 2
-//! vector query with 150 ms timeout fallback) -> RRF (`k = 60`) -> categorized Start Menu
-//! cards & contextual action buttons.
+//! From a question to results: what it says about time, place, people and kind of file becomes a filter, the
+//! rest is looked for as words (SQLite FTS5) and by meaning (EmbeddingGemma 2, texts and photos). Both lists
+//! are merged (RRF, `k = 60`) into the cards of the Start menu.
 
 use chrono::{DateTime, Datelike, Timelike, Utc};
 use rusqlite::params;
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use ultima_search_core::db::{sanitize_fts5_or_query, sanitize_fts5_query, SearchDb};
 use ultima_search_core::dbus_types::{
     CategoryCounts, HitAction, SearchCategory, SearchHit, SearchResponse,
 };
 use ultima_search_core::rrf::fuse_rrf;
 use ultima_search_core::slot_parser::parse_query_slots;
-
-/// Strict timeout ceiling for optional Tier 2 semantic vector search before
-/// transparently falling back to pure FTS5 BM25.
-pub const SEMANTIC_TIMEOUT: Duration = Duration::from_millis(150);
 
 /// Format Unix timestamp into a compact human-readable label (`Today, HH:MM`,
 /// `Yesterday, HH:MM`, `N days ago`, or `Mon DD, YYYY`).
@@ -135,13 +130,11 @@ fn scan_all_file_ids(db: &SearchDb) -> Vec<i64> {
     ids
 }
 
-/// For slot-only queries (where FTS5 had no residual text), pick the most informative
-/// chunk for `file_id`, preferring timestamped `audio_transcript`/`video_scene` chunks
-/// that mention any extracted `slots.objects` term so `Play from M:SS` still fires.
+/// For questions without words of their own ("videos from yesterday"): the most telling text of a file,
+/// spoken words with a time first so that `Play from M:SS` works.
 fn lookup_best_slot_chunk(
     conn: &rusqlite::Connection,
     file_id: i64,
-    objects: &[String],
 ) -> Option<(String, String, Option<u32>, Option<u32>)> {
     let mut stmt = conn
         .prepare(
@@ -166,18 +159,13 @@ fn lookup_best_slot_chunk(
     let mut best: Option<(i32, String, String, Option<u32>, Option<u32>)> = None;
     for row in rows.flatten() {
         let (ctype, text, s, e) = row;
-        let low = text.to_lowercase();
-        let obj_hits = objects
-            .iter()
-            .filter(|o| low.contains(o.as_str()))
-            .count() as i32;
         let has_ts = if s.is_some() { 2 } else { 0 };
         let type_bonus = match ctype.as_str() {
             "audio_transcript" | "video_scene" => 2,
             "image_ocr" => 1,
             _ => 0,
         };
-        let score = obj_hits * 10 + has_ts + type_bonus;
+        let score = has_ts + type_bonus;
         let snippet: String = text.chars().take(180).collect();
         if best.as_ref().map_or(true, |(bs, _, _, _, _)| score > *bs) {
             best = Some((
@@ -192,22 +180,20 @@ fn lookup_best_slot_chunk(
     best.map(|(_, c, t, s, e)| (c, t, s, e))
 }
 
-pub fn execute_search(
-    db: &SearchDb,
-    query: &str,
-    category_filter: &str,
-    limit: u32,
-    known_contacts: &[String],
-) -> SearchResponse {
-    execute_search_with_options(
-        db,
-        query,
-        category_filter,
-        limit,
-        known_contacts,
-        None,
-        Utc::now().timestamp(),
-    )
+/// The passage that was found by its meaning, or the photo itself (`chunk_id` below zero).
+fn lookup_chunk(conn: &rusqlite::Connection, chunk_id: i64) -> Option<(String, String, Option<u32>, Option<u32>)> {
+    if chunk_id < 0 {
+        return Some(("picture".into(), String::new(), None, None));
+    }
+    conn.query_row("SELECT chunk_type, text, start_sec, end_sec FROM chunks WHERE id = ?1", params![chunk_id], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?.chars().take(180).collect(),
+            r.get::<_, Option<i64>>(2)?.map(|v| v as u32),
+            r.get::<_, Option<i64>>(3)?.map(|v| v as u32),
+        ))
+    })
+    .ok()
 }
 
 pub fn execute_search_with_options(
@@ -225,7 +211,6 @@ pub fn execute_search_with_options(
     let has_slot_filters = slots.location.is_some()
         || slots.season.is_some()
         || !slots.people.is_empty()
-        || !slots.objects.is_empty()
         || slots.date_hint.is_some()
         || slots.file_type.is_some();
 
@@ -237,29 +222,37 @@ pub fn execute_search_with_options(
         };
     }
 
-    // 1. Primary FTS5 AND match on residual text
+    // 1. All words
     let (mut fts_ranked, mut best_chunk_for_file) = run_fts_query(db, &sanitized_and);
 
-    // 2. Fallback to FTS5 OR match if AND produced 0 results
+    // 2. Or at least some of them
+    let mut fts_weight = 1.0;
     if fts_ranked.is_empty() && !sanitized_and.is_empty() {
         let sanitized_or = sanitize_fts5_or_query(&slots.residual_text);
         let (or_ranked, or_chunks) = run_fts_query(db, &sanitized_or);
+        fts_weight = 0.5;
         fts_ranked = or_ranked;
         best_chunk_for_file = or_chunks;
     }
 
-    // 3. Pure slot query OR slot-bearing query with no literal residual hit -> scan files table
-    if fts_ranked.is_empty() && has_slot_filters {
+    // 3. Only a time, a place, a person or a kind of file: everything it fits to
+    if sanitized_and.is_empty() && has_slot_filters {
         fts_ranked = scan_all_file_ids(db);
     }
 
-    // 4. Optional Tier 2 256d vector ranking within strict SEMANTIC_TIMEOUT budget
-    let vec_ranked: Vec<i64> = match query_vec {
-        Some(v) if start.elapsed() < SEMANTIC_TIMEOUT => db.query_top_k_vectors(v, 100),
-        _ => Vec::new(),
-    };
+    // 4. By meaning
+    let by_meaning = query_vec.map(|v| db.find_by_meaning(v, 100)).unwrap_or_default();
+    let vec_ranked: Vec<i64> = by_meaning.iter().map(|(file, _)| *file).collect();
+    for (file_id, chunk_id) in by_meaning {
+        let words = best_chunk_for_file.get(&file_id).map(|c| c.0.as_str());
+        if matches!(words, None | Some("metadata" | "filename")) {
+            if let Some(chunk) = lookup_chunk(db.connection(), chunk_id) {
+                best_chunk_for_file.insert(file_id, chunk);
+            }
+        }
+    }
 
-    let fused = fuse_rrf(&fts_ranked, &vec_ranked);
+    let fused = fuse_rrf(&fts_ranked, &vec_ranked, fts_weight);
 
     let conn = db.connection();
     let mut counts = CategoryCounts::default();
@@ -269,7 +262,7 @@ pub fn execute_search_with_options(
     for ranked in fused {
         let row = conn.query_row(
             "SELECT path, filename, file_type, size_bytes, modified_at, season, location_city,
-                    location_country, summary, tags_csv, objects_csv, people_csv, thumbnail_path
+                    location_country, summary, tags_csv, people_csv, thumbnail_path
              FROM files WHERE id = ?1",
             params![ranked.file_id],
             |r| {
@@ -285,8 +278,7 @@ pub fn execute_search_with_options(
                     r.get::<_, Option<String>>(8)?,
                     r.get::<_, String>(9)?,
                     r.get::<_, String>(10)?,
-                    r.get::<_, String>(11)?,
-                    r.get::<_, Option<String>>(12)?,
+                    r.get::<_, Option<String>>(11)?,
                 ))
             },
         );
@@ -302,7 +294,6 @@ pub fn execute_search_with_options(
             country,
             summary,
             tags_csv,
-            objects_csv,
             people_csv,
             thumbnail_path,
         )) = row
@@ -341,21 +332,6 @@ pub fn execute_search_with_options(
                 ppl_lower.contains(&first)
             });
             if !all_people_match {
-                continue;
-            }
-        }
-        if !slots.objects.is_empty() {
-            let hay = format!(
-                "{} {} {} {}",
-                objects_csv.to_lowercase(),
-                tags_csv.to_lowercase(),
-                filename.to_lowercase(),
-                best_chunk_for_file
-                    .get(&ranked.file_id)
-                    .map(|(_, s, _, _)| s.to_lowercase())
-                    .unwrap_or_default()
-            );
-            if !slots.objects.iter().all(|o| hay.contains(o.as_str())) {
                 continue;
             }
         }
@@ -399,27 +375,29 @@ pub fn execute_search_with_options(
         let (chunk_type, snippet, start_sec, end_sec) = best_chunk_for_file
             .get(&ranked.file_id)
             .cloned()
-            .or_else(|| lookup_best_slot_chunk(conn, ranked.file_id, &slots.objects))
+            .or_else(|| lookup_best_slot_chunk(conn, ranked.file_id))
             .unwrap_or_else(|| {
                 (
                     "filename".into(),
-                    summary.clone().unwrap_or_default(),
+                    String::new(),
                     None,
                     None,
                 )
             });
 
         let match_label = match (cat, chunk_type.as_str()) {
-            (SearchCategory::Audio, "audio_transcript") => "Lyrics ASR Match",
-            (SearchCategory::Videos, "audio_transcript") => "Scene & ASR Match",
-            (SearchCategory::Videos, "video_scene") => "Scene Match",
-            (SearchCategory::Photos, _) if !people_csv.is_empty() => "Scene & People Match",
-            (SearchCategory::Photos, "image_ocr") => "Image OCR Match",
-            (SearchCategory::Photos, _) => "Scene Match",
-            (SearchCategory::Docs, "image_ocr") => "Scanned OCR Match",
-            (SearchCategory::Docs, _) => "Document Match",
-            _ => "Match",
+            (SearchCategory::Audio | SearchCategory::Videos, "audio_transcript") => "Spoken words",
+            (SearchCategory::Photos, "image_ocr") => "Text in the photo",
+            (SearchCategory::Docs, "image_ocr") => "Text in the scan",
+            (_, "picture") => "What it shows",
+            (SearchCategory::Photos, _) if !slots.people.is_empty() => "Person in the photo",
+            (SearchCategory::Photos, _) => "Photo",
+            (SearchCategory::Videos, _) => "Video",
+            (SearchCategory::Audio, _) => "Audio",
+            _ => "Document",
         };
+        // The name and the labels are on the card anyway.
+        let snippet = if matches!(chunk_type.as_str(), "filename" | "metadata") { String::new() } else { snippet };
 
         let actions = build_actions(cat, &filename, start_sec);
         let tags: Vec<String> = tags_csv
@@ -458,6 +436,7 @@ pub fn execute_search_with_options(
         counts,
         hits,
         latency_ms: start.elapsed().as_millis() as u32,
+        more_coming: false,
     }
 }
 
@@ -710,7 +689,7 @@ mod tests {
 
         let q2 = execute_search_with_options(&db, "yesterday all my troubles seemed so far away", "all", 10, &contacts, None, NOW);
         assert_eq!(q2.hits.len(), 1);
-        assert_eq!(q2.hits[0].match_label, "Lyrics ASR Match");
+        assert_eq!(q2.hits[0].match_label, "Spoken words");
         assert_eq!(q2.hits[0].start_sec, Some(14));
 
         let q3 = execute_search_with_options(&db, "dog and friend on a beach", "all", 10, &contacts, None, NOW);
@@ -734,8 +713,9 @@ mod tests {
     #[test]
     fn hybrid_vector_search_boosts_rrf_rank() {
         let (db, doc_id, photo_id) = seed_mockup_db();
-        db.upsert_embedding(doc_id, doc_id, &[0.1, 0.9, 0.0]).unwrap();
-        db.upsert_embedding(photo_id, photo_id, &[0.98, 0.02, 0.0]).unwrap();
+        let passage = db.passages("/home/alex/Documents/chassis_bracket_v2_spec.pdf").unwrap().1[0].0;
+        db.upsert_embedding(doc_id, passage, &[0.1, 0.9, 0.0]).unwrap();
+        db.upsert_embedding(photo_id, -photo_id, &[0.98, 0.02, 0.0]).unwrap();
 
         let res = execute_search_with_options(
             &db,
@@ -746,8 +726,13 @@ mod tests {
             Some(&[1.0, 0.0, 0.0]),
             NOW,
         );
-        assert!(!res.hits.is_empty());
+        assert_eq!(res.hits.len(), 1);
         assert_eq!(res.hits[0].filename, "golden_retriever_and_alex_beach.jpg");
+        assert_eq!(res.hits[0].match_label, "What it shows");
+
+        // Words that are in no file do not bring up everything, also not with a kind of file.
+        let none = execute_search_with_options(&db, "photos of spaceships", "all", 10, &[], Some(&[0.0, 0.0, 1.0]), NOW);
+        assert!(none.hits.is_empty());
     }
 
     #[test]

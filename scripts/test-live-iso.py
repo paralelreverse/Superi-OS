@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Start a live ISO in a virtual PC, install it to an empty disk, then start that disk.
 
-Usage: test-live-iso.py <iso> <uefi|bios> [clicks|text|look]
+Usage: test-live-iso.py <iso> <uefi|bios> [clicks|text|look|ai]
 clicks installs through the installer's window with mouse and keyboard, the way a person
 does; text installs with an answer file; look clicks through the live desktop (Start menu, trash,
-corner panel, Settings, Store) and leaves a picture of each. Without any of these it only starts the live desktop.
+corner panel, Settings, Store) and leaves a picture of each; ai installs like text, then asks
+the installed system's AI (test-ai.py). Without any of these it only starts the live desktop.
 LIVE_PATCH=<script> runs that script as root in the live system first, to try a change
 without building a new ISO. Needs QEMU, KVM and (for uefi) OVMF. Leaves screenshots in shots/ and logs in *.log,
 and exits with an error if a step does not get where it should.
@@ -239,6 +240,22 @@ def need(ok, what):
         failures.append(what)
 
 
+def prepare_ai():
+    """Photos whose names say nothing about what they show, for test-ai.py."""
+    os.makedirs("www/ai", exist_ok=True)
+    web = "https://raw.githubusercontent.com/"
+    with open("www/ai/photos.txt", "w") as names:
+        for n, (what, where) in enumerate([(w, "pjreddie/darknet/master/data") for w in ("dog", "eagle", "giraffe", "horses", "kite")]
+                                          + [(w, "opencv/opencv/4.x/samples/data") for w in ("messi5", "lena", "fruits", "butterfly", "home")], 2001):
+            subprocess.run(["curl", "-sSfL", "--retry", "5", "-o", f"www/ai/IMG_{n}.jpg", f"{web}{where}/{what}.jpg"], check=True)
+            names.write(f"IMG_{n}.jpg {what}\n")
+    here = os.path.dirname(os.path.abspath(__file__))
+    subprocess.run(["cp", here + "/test-ai.py", "www/ai/"], check=True)
+    open("www/ai.sh", "w").write("""curl -s 10.0.2.2:8000/ai/test-ai.py > /tmp/ai.py
+python3 -I /tmp/ai.py > /dev/ttyS0 2>&1; echo "@@ AI-DONE" > /dev/ttyS0
+""")
+
+
 def read(pc):
     return open(pc.serial, errors="replace").read()
 
@@ -259,7 +276,7 @@ def check_live():
     need(pc.run("liveuser", "", "live.sh", "@@ LIVE-DONE", 90), "live system answers")
     need('PRETTY_NAME="ProtOS 0.1' in read(pc), "live system is called ProtOS 0.1")
     need("cosmic-comp" in read(pc), "live desktop is running")
-if INSTALL not in ("clicks", "look"):
+if INSTALL not in ("clicks", "look", "ai"):
     check_live()
 if INSTALL == "look":
     pc.key("esc")                       # the welcome question
@@ -345,7 +362,13 @@ if INSTALL == "clicks":
     except subprocess.TimeoutExpired:
         pc.shot("-no-reboot")
     need(pc.vm.poll() is not None, "installer finishes and restarts the PC")
-elif INSTALL == "text" and not failures:
+elif INSTALL in ("text", "ai") and not failures:
+    if INSTALL == "ai":
+        prepare_ai()
+        pc.key("ctrl", "alt", "f3")
+        time.sleep(4)
+        pc.type("liveuser\n")
+        time.sleep(3)
     pc.type("curl -s 10.0.2.2:8000/install.sh > /tmp/i\n")
     time.sleep(2)
     pc.type("sudo bash /tmp/i\n")
@@ -353,7 +376,7 @@ elif INSTALL == "text" and not failures:
     pc.wait_serial("@@ INSTALL-DONE", 2400)
     # It switches the PC off right after "Complete!", sometimes before anything else is written.
     need(re.search("Installation complete|Complete!", read(pc)) and not re.search(r"@@ INSTALL-EXIT [1-9]", read(pc)), "installer finishes")
-if INSTALL in ("clicks", "text") and not failures:
+if INSTALL in ("clicks", "text", "ai") and not failures:
     try:
         pc.vm.wait(60)
     except subprocess.TimeoutExpired:
@@ -368,6 +391,32 @@ if INSTALL in ("clicks", "text") and not failures:
     need(pc.run("tester", PASSWORD, "disk.sh", "@@ DISK-DONE", 90), "installed system starts and accepts the login")
     need('PRETTY_NAME="ProtOS 0.1' in read(pc), "installed system is called ProtOS 0.1")
     need("cosmic-panel" in read(pc), "installed system reaches the desktop")
+    if INSTALL == "ai":
+        pc.type("curl -s 10.0.2.2:8000/ai.sh > /tmp/a; sudo bash /tmp/a\n")
+        time.sleep(3)
+        pc.type(PASSWORD + "\n")
+        seen, end = 0, time.time() + 4500
+        while time.time() < end and "@@ AI-DONE" not in read(pc) and pc.vm.poll() is None:
+            for name in re.findall(r"@@ SHOT (\S+)", read(pc))[seen:]:
+                seen += 1
+                pc.shot("-" + name)
+            time.sleep(.5)
+        for line in re.findall(r"@@ AI (ok  |FAIL) (.*)", read(pc)):
+            need(line[0] != "FAIL", "AI: " + line[1].strip()[:300])
+        need("@@ AI-FAILED" in read(pc), "AI test came to its end")
+        # Search in the Start menu, as a person does it.
+        for n, text in enumerate(("dog", "electricity bill", "beach")):
+            pc.click(24, 776)
+            time.sleep(4)
+            pc.type(text)
+            time.sleep(6)
+            pc.shot(f"-start-{n}-" + text.replace(" ", "-"))
+            pc.key("esc")
+            time.sleep(1)
+            pc.key("esc")
+            time.sleep(2)
+        pc.off()
+        sys.exit(1 if failures else 0)
     # The everyday start: the first one after installing does extra work.
     pc.type("sudo systemctl poweroff\n")
     time.sleep(3 * SLOW)

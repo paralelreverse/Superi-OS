@@ -131,7 +131,7 @@ pub const WHITELISTED_TOOLS: &[McpToolSpec] = &[
     McpToolSpec {
         name: "files_search",
         domain: ToolDomain::FileSystem,
-        description: "Search local files via org.ultima.Search metadata & FTS5 index",
+        description: "Search the user's own files and photos by name, content or what a photo shows, and read the best document",
         keywords: &[
             "file", "find", "search", "document", "doc", "pdf", "photo", "image", "picture",
             "video", "song", "audio", "draft", "downloads", "locate",

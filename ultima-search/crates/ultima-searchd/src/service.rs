@@ -1,30 +1,86 @@
 //! `org.ultima.Search` session D-Bus service implementation.
 
-use crate::pipeline::{execute_search_with_options, SEMANTIC_TIMEOUT};
+use crate::pipeline::execute_search_with_options;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use ultima_search_core::db::SearchDb;
 use ultima_search_core::dbus_types::IndexStats;
 use ultima_search_core::xattr_store::{MetadataFallbackDb, UltimaXattrs};
 use zbus::interface;
 
+/// How long a search waits for the search model. It answers in 30 ms on an ordinary PC, but has to be loaded
+/// first when it was not used for ten minutes.
+const PATIENCE: Duration = Duration::from_millis(700);
+
+/// What questions mean, as numbers. Loading the model never holds up a search: until it is there, files are
+/// found by their words only, and the answer says that more is coming.
+#[derive(Clone)]
+struct Meaning {
+    endpoint: String,
+    loading: Arc<AtomicBool>,
+    last: Arc<Mutex<Option<(String, Vec<f32>)>>>,
+}
+
+impl Meaning {
+    /// The numbers, or whether they are on their way.
+    async fn of(&self, question: &str) -> Result<Vec<f32>, bool> {
+        if let Some((q, v)) = self.last.lock().expect("meaning lock").as_ref() {
+            if q == question {
+                return Ok(v.clone());
+            }
+        }
+        if self.loading.load(Ordering::SeqCst) {
+            return Err(true);
+        }
+        match fetch_query_embedding_256d(&self.endpoint, question, PATIENCE).await {
+            Ok(v) => {
+                self.keep(question, &v);
+                Ok(v)
+            }
+            Err(e) if e.is_timeout() => {
+                if !self.loading.swap(true, Ordering::SeqCst) {
+                    let (this, question) = (self.clone(), question.to_string());
+                    tokio::spawn(async move {
+                        // From a hard disk this can take minutes.
+                        if let Ok(v) = fetch_query_embedding_256d(&this.endpoint, &question, Duration::from_secs(330)).await {
+                            this.keep(&question, &v);
+                        }
+                        this.loading.store(false, Ordering::SeqCst);
+                    });
+                }
+                Err(true)
+            }
+            Err(_) => Err(false),
+        }
+    }
+
+    fn keep(&self, question: &str, v: &[f32]) {
+        *self.last.lock().expect("meaning lock") = Some((question.to_string(), v.to_vec()));
+    }
+}
+
 pub struct SearchService {
     db: Arc<Mutex<SearchDb>>,
     fallback_db: Arc<Mutex<MetadataFallbackDb>>,
-    ai_endpoint: String,
+    meaning: Meaning,
 }
 
 impl SearchService {
     pub fn new(db: Arc<Mutex<SearchDb>>, fallback_db: Arc<Mutex<MetadataFallbackDb>>) -> Self {
-        let ai_endpoint = std::env::var("ULTIMA_AI_SEARCH_ENDPOINT")
-            .unwrap_or_else(|_| "http://127.0.0.1:11437".to_string());
+        let meaning = Meaning {
+            endpoint: std::env::var("ULTIMA_AI_SEARCH_ENDPOINT").unwrap_or_else(|_| "http://127.0.0.1:11437".to_string()),
+            loading: Arc::default(),
+            last: Arc::default(),
+        };
         Self {
             db,
             fallback_db,
-            ai_endpoint,
+            meaning,
         }
     }
 }
@@ -93,29 +149,25 @@ struct QueryEmbedItem {
     embedding: Vec<f32>,
 }
 
-async fn fetch_query_embedding_256d(endpoint: &str, query: &str) -> Option<Vec<f32>> {
-    if query.trim().is_empty() {
-        return None;
-    }
+async fn fetch_query_embedding_256d(endpoint: &str, query: &str, patience: Duration) -> reqwest::Result<Vec<f32>> {
     let model = std::env::var("ULTIMA_EMBED_MODEL")
         .ok()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "embeddinggemma-2".into());
-    let client = reqwest::Client::builder()
-        .timeout(SEMANTIC_TIMEOUT)
-        .build()
-        .ok()?;
-    let resp = client
+    let parsed: QueryEmbedResponse = reqwest::Client::builder()
+        .timeout(patience)
+        .build()?
         .post(format!("{endpoint}/v1/embeddings"))
         .json(&QueryEmbedRequest {
             model: &model,
             input: &format!("task: search result | query: {query}"),
         })
         .send()
-        .await
-        .ok()?;
-    let parsed: QueryEmbedResponse = resp.json().await.ok()?;
-    let mut vec = parsed.data.into_iter().next()?.embedding;
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    let mut vec = parsed.data.into_iter().next().map(|d| d.embedding).unwrap_or_default();
     vec.truncate(256);
     let norm: f32 = vec.iter().map(|x| x * x).sum::<f32>().sqrt();
     if norm > 0.0 {
@@ -123,7 +175,7 @@ async fn fetch_query_embedding_256d(endpoint: &str, query: &str) -> Option<Vec<f
             *x /= norm;
         }
     }
-    Some(vec)
+    Ok(vec)
 }
 
 #[interface(name = "org.ultima.Search")]
@@ -135,28 +187,27 @@ impl SearchService {
         };
 
         let (tier2_enabled, ai_master) = read_search_ai_flags();
-        let query_vec = if tier2_enabled && ai_master && has_embeddings {
-            tokio::time::timeout(
-                SEMANTIC_TIMEOUT,
-                fetch_query_embedding_256d(&self.ai_endpoint, query),
-            )
-            .await
-            .ok()
-            .flatten()
+        let question = query.trim();
+        // One or two letters mean nothing yet.
+        let meaning = if tier2_enabled && ai_master && has_embeddings && question.chars().count() > 2 {
+            self.meaning.of(question).await
         } else {
-            None
+            Err(false)
         };
 
         let guard = self.db.lock().expect("search db lock");
-        let resp = execute_search_with_options(
+        let mut resp = execute_search_with_options(
             &guard,
             query,
             category,
             limit.clamp(1, 50),
             &known_contacts,
-            query_vec.as_deref(),
+            meaning.as_deref().ok(),
             chrono::Utc::now().timestamp(),
         );
+        // A folder may have been deleted with everything in it.
+        resp.hits.retain(|h| Path::new(&h.path).exists());
+        resp.more_coming = meaning == Err(true);
         serde_json::to_string(&resp).unwrap_or_else(|_| "{}".into())
     }
 
@@ -189,6 +240,13 @@ impl SearchService {
             return serde_json::to_string(&attrs).unwrap_or_else(|_| "{}".into());
         }
         "{}".into()
+    }
+
+    /// The beginning of what is written or said in a file.
+    fn get_file_text(&self, path: &str, limit: u32) -> String {
+        let guard = self.db.lock().expect("search db lock");
+        let text = guard.passages(path).map(|(_, p)| p).unwrap_or_default();
+        text.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join("\n").chars().take(limit as usize).collect()
     }
 
     fn get_file_transcript(&self, path: &str) -> String {

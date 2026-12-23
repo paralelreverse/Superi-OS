@@ -1,8 +1,8 @@
 [Unit]
-Description=ProtOS: look into files when the PC has settled
+Description=ProtOS: look after files when the PC has settled
 
 [Timer]
-OnStartupSec=10min
+OnStartupSec=90s
 
 [Install]
 WantedBy=graphical-session.target

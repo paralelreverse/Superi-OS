@@ -2,6 +2,7 @@
 """Finds the people in photos, only on this PC.
 
 ultima-vision-worker <photo>                 the faces in it as JSON, for the file search
+ultima-vision-worker --small <jpg> <photo>   the same, and keeps a small copy of the photo there
 ultima-vision-worker --name "Ana" <photo>    says who is in it: the largest face nobody has named yet.
                                              All photos seen so far with the same face get the name too.
 
@@ -91,6 +92,18 @@ def analyse(path):
     return result
 
 
+def small_copy(path, where):
+    """For the search cards and the search model, which looks at about 570 x 570 pixels."""
+    if os.path.exists(where):
+        return
+    with Image.open(path) as im:
+        im.draft("RGB", (1280, 1280))
+        photo = ImageOps.exif_transpose(im).convert("RGB")
+    photo.thumbnail((640, 640))
+    photo.save(where + ".new", "JPEG", quality=80)
+    os.replace(where + ".new", where)
+
+
 def store():
     os.makedirs(DATA, mode=0o700, exist_ok=True)
     db = sqlite3.connect(os.path.join(DATA, "faces.sqlite"), timeout=20)
@@ -159,8 +172,10 @@ def give_name(name, path):
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "--name" and sys.argv[2].strip():
         give_name(sys.argv[2].strip().replace(",", " "), os.path.abspath(sys.argv[3]))
-    elif len(sys.argv) == 2 and not sys.argv[1].startswith("-"):
-        faces = look(store(), os.path.abspath(sys.argv[1]))
+    elif len(sys.argv) == 2 and not sys.argv[1].startswith("-") or len(sys.argv) == 4 and sys.argv[1] == "--small":
+        if len(sys.argv) == 4:
+            small_copy(sys.argv[3], sys.argv[2])
+        faces = look(store(), os.path.abspath(sys.argv[-1]))
         print(json.dumps({"objects": [], "faces": [
             {"confidence": round(s, 3), "embedding": [round(float(x), 5) for x in v], **({"name": n} if n else {})} for _, s, v, n in faces]}))
     else:

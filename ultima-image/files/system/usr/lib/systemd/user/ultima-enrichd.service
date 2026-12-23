@@ -1,16 +1,18 @@
 [Unit]
-Description=ProtOS Idle Sequential Metadata Enricher
+Description=ProtOS: looks into files so that the search finds them
 After=ultima-searchd.service
-# Reading pictures and recordings: on where the PC can handle AI, or as chosen in Settings > AI and
-# search > File search.
+# Names and texts on every PC. Pictures and recordings only where ultima-search-deep allows it, which it
+# asks itself.
 
 [Service]
 Type=simple
-ExecCondition=/usr/libexec/ultima/ultima-search-deep
 ExecStart=/usr/bin/ultima-enrichd
 Restart=on-failure
 RestartSec=10
 Nice=15
 IOSchedulingClass=idle
-MemoryMax=768M
+# Writing down speech takes about 1 GB, but only for as long as it lasts. If one file needs too much, only
+# the program that reads it is stopped.
+MemoryMax=2G
+OOMPolicy=continue
 

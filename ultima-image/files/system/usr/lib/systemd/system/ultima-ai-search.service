@@ -12,6 +12,8 @@ ExecStart=/usr/bin/ultima-ai-dispatch --search
 ExecStartPost=/usr/bin/bash -c 'for i in {1..300}; do curl -sf -o /dev/null http://127.0.0.1:11438/health && exit 0; sleep 1; done; exit 1'
 TimeoutStartSec=330
 Restart=no
+# It works through all files in the background; other programs come first.
+Nice=10
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes

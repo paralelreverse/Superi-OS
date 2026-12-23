@@ -773,6 +773,59 @@ fn format_mm_ss(sec: u32) -> String {
     format!("{}:{:02}", sec / 60, sec % 60)
 }
 
+/// Asks the file search, and again while its model is still being loaded.
+async fn search_files(conn: &zbus::Connection, plan: &SearchDbusPlan) -> Result<Value, String> {
+    let mut tries = 0;
+    loop {
+        let reply = conn
+            .call_method(
+                Some(plan.bus_name),
+                plan.object_path,
+                Some(plan.interface),
+                plan.method,
+                &(plan.query.as_str(), plan.category.as_str(), plan.limit),
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+        let json = reply.body().deserialize::<String>().map_err(|e| e.to_string())?;
+        let found: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+        tries += 1;
+        if found["more_coming"] != true || tries > 30 {
+            return Ok(found);
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+}
+
+/// The results in a few words each: the model can only keep 4096 of them in mind.
+fn describe_hits(found: &Value, text_of_first: &str) -> String {
+    let hits = found["hits"].as_array().map(Vec::as_slice).unwrap_or_default();
+    if hits.is_empty() {
+        return "No files found.".into();
+    }
+    let mut out = String::from("Found files, the best first:\n");
+    for (n, hit) in hits.iter().take(6).enumerate() {
+        let part = |key: &str| hit[key].as_str().map(str::trim).filter(|s| !s.is_empty());
+        out.push_str(&format!("{}. {}", n + 1, part("path").unwrap_or_default()));
+        out.push_str(&format!(" ({}, {})", part("match_label").unwrap_or("file"), part("modified_display").unwrap_or("no date")));
+        let people: Vec<&str> = hit["people"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        if !people.is_empty() {
+            out.push_str(&format!(" with {}", people.join(", ")));
+        }
+        if let Some(place) = part("location") {
+            out.push_str(&format!(" in {place}"));
+        }
+        if let Some(words) = part("summary").or_else(|| part("snippet")) {
+            out.push_str(&format!(": {}", words.replace('\n', " ").chars().take(160).collect::<String>()));
+        }
+        out.push('\n');
+    }
+    if !text_of_first.trim().is_empty() {
+        out.push_str(&format!("\nText of the first file:\n{}\n", text_of_first.trim()));
+    }
+    out
+}
+
 fn quick_actions_for_search_hits(val: &Value) -> Vec<QuickActionSpec> {
     let mut actions = Vec::new();
     let Some(first) = val
@@ -1330,42 +1383,25 @@ pub async fn execute_tool_call_with_state(
                     ));
                 }
             };
-            let reply = match conn
-                .call_method(
-                    Some(plan.bus_name),
-                    plan.object_path,
-                    Some(plan.interface),
-                    plan.method,
-                    &(plan.query.as_str(), plan.category.as_str(), plan.limit),
-                )
-                .await
-            {
-                Ok(r) => r,
-                Err(e) => {
-                    return Ok(ToolExecutionResult::err(
-                        tool_name,
-                        "org.ultima.Search.Search failed",
-                        e.to_string(),
-                    ));
-                }
+            let found = match search_files(&conn, &plan).await {
+                Ok(v) => v,
+                Err(e) => return Ok(ToolExecutionResult::err(tool_name, "The file search did not answer", e)),
             };
-            let json_str = match reply.body().deserialize::<String>() {
-                Ok(s) => s,
-                Err(e) => {
-                    return Ok(ToolExecutionResult::err(
-                        tool_name,
-                        "Invalid reply from org.ultima.Search",
-                        e.to_string(),
-                    ));
+            let actions = quick_actions_for_search_hits(&found);
+            // What the best document says, so that questions about it can be answered.
+            let mut text = String::new();
+            if let Some(path) = found["hits"][0]["path"].as_str().filter(|_| found["hits"][0]["category"] == "Docs") {
+                if let Ok(r) = conn
+                    .call_method(Some(plan.bus_name), plan.object_path, Some(plan.interface), "GetFileText", &(path, 1500u32))
+                    .await
+                {
+                    text = r.body().deserialize::<String>().unwrap_or_default();
                 }
-            };
-            let actions = serde_json::from_str::<Value>(&json_str)
-                .map(|v| quick_actions_for_search_hits(&v))
-                .unwrap_or_default();
+            }
             let mut res = ToolExecutionResult::ok(
                 tool_name,
-                format!("Searched local metadata index for `{}`", plan.query),
-                json_str,
+                format!("Searched your files for `{}`", plan.query),
+                describe_hits(&found, &text),
                 actions,
             );
             res.read_local_sensitive_data = true;
@@ -1955,6 +1991,21 @@ pub async fn execute_tool_call(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn describes_found_files_in_few_words() {
+        let found = json!({"hits": [
+            {"path": "/home/a/Documents/scan-0412.txt", "category": "Docs", "match_label": "Document", "modified_display": "Today, 10:00",
+             "snippet": "Invoice\nTotal 84,20 EUR", "people": [], "location": null, "summary": null},
+            {"path": "/home/a/Pictures/IMG_1.jpg", "category": "Photos", "match_label": "What it shows", "modified_display": "Jun 01, 2025",
+             "snippet": "", "people": ["Ana"], "location": "Prague", "summary": null},
+        ]});
+        let said = describe_hits(&found, "Invoice\nTotal 84,20 EUR\nPay until 15. 1.");
+        assert!(said.contains("1. /home/a/Documents/scan-0412.txt (Document, Today, 10:00): Invoice Total 84,20 EUR\n"));
+        assert!(said.contains("2. /home/a/Pictures/IMG_1.jpg (What it shows, Jun 01, 2025) with Ana in Prague\n"));
+        assert!(said.ends_with("Pay until 15. 1.\n"));
+        assert_eq!(describe_hits(&json!({"hits": []}), ""), "No files found.");
+    }
 
     #[test]
     fn alarm_timer_plans_match_ultima_alarmd_dbus_signatures_exactly() {

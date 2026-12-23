@@ -165,18 +165,21 @@ RUN set -euxo pipefail && mkdir -p /voice/usr/share/ultima/ai/voice && \
 # The AI models, always part of the system (the owner's decision). Whether they are used depends on the
 # PC, see ultima-ai.socket. All of them may be passed on: the licence texts are next to them.
 #   model   LFM3-VL 2B              assistant, understands pictures   LFM Open License 1.0
-#   search  EmbeddingGemma 2        finds files by meaning            Apache-2.0
+#   search  EmbeddingGemma 2        finds texts and photos by meaning Apache-2.0
 #   voice   Whisper medium          speech to text, ~100 languages    MIT (made in the stage llama)
 #   speech  Supertonic 3            reads aloud in 31 languages       OpenRAIL-M
 #   faces   YuNet and SFace         people in photos                  MIT, Apache-2.0
 FROM registry.fedoraproject.org/fedora:${FEDORA_VERSION} AS models
 COPY ultima-image/build/models.sha256 /models.sha256
+COPY ultima-image/build/eyes-only.py /eyes-only.py
+RUN dnf5 install -y python3-pip python3-numpy && pip install -q gguf==0.19.0 && dnf5 clean all
 RUN set -euo pipefail && mkdir -p /out/usr/share/ultima/ai && cd /out/usr/share/ultima/ai && \
     while read -r sum file url; do \
         [ -n "$url" ] || continue; mkdir -p "$(dirname "$file")"; echo "$file"; \
         curl -sSfL --retry 5 --retry-all-errors -o "$file" "https://huggingface.co/$url"; \
         [ "$sum" = - ] || echo "$sum  $file" | sha256sum -c --quiet; \
     done < /models.sha256 && \
+    python3 /eyes-only.py search/all-senses.gguf search/pictures.gguf && rm search/all-senses.gguf && \
     grep -q 'LFM Open License v1.0' model/LICENSE && test -s speech/LICENSE && \
     chmod -R a+rX /out && du -sh . ./*
 
@@ -272,6 +275,7 @@ RUN dnf5 install -y \
         python3-pillow \
         python3-onnxruntime \
         tesseract \
+        tesseract-langpack-{slk,ces,deu,pol,hun,fra,spa,ita,por,nld} \
         system-config-printer \
         firewalld \
         brightnessctl \

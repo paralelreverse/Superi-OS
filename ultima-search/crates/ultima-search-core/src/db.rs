@@ -134,6 +134,20 @@ pub fn sanitize_fts5_or_query(raw: &str) -> String {
     sanitize_fts5_tokens(raw).join(" OR ")
 }
 
+/// What was already done with a file (`files.looked`), so that it is done only once.
+pub const LOOKED_INSIDE: i64 = 1;
+pub const LOOKED_MEANING: i64 = 2;
+pub const LOOKED_SUMMARY: i64 = 4;
+/// Raise it when files have to be looked into again after an update.
+const LOOK_VERSION: i64 = 1;
+
+/// How close a question has to be to a photo or a text to count as found. Measured with EmbeddingGemma 2:
+/// photos that fit get 0.67 to 0.80, others stay below about 0.66; texts that fit 0.77, others 0.56 to 0.65.
+const PICTURE_FITS: f32 = 0.665;
+const TEXT_FITS: f32 = 0.69;
+/// Results that much worse than the best one are left out.
+const CLOSE_TO_BEST: f32 = 0.055;
+
 pub struct SearchDb {
     conn: Connection,
     vec_enabled: bool,
@@ -295,6 +309,15 @@ impl SearchDb {
              );",
         )?;
 
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version < LOOK_VERSION {
+            // Fails if the column is already there.
+            let _ = conn.execute("ALTER TABLE files ADD COLUMN looked INTEGER NOT NULL DEFAULT 0", []);
+            conn.execute_batch(&format!(
+                "UPDATE files SET looked = 0; DELETE FROM chunk_embeddings; PRAGMA user_version = {LOOK_VERSION};"
+            ))?;
+        }
+
         // Attempt to initialize sqlite-vec 256d Matryoshka vector table when extension is loaded.
         let vec_enabled = conn
             .execute_batch(
@@ -335,33 +358,61 @@ impl SearchDb {
             .ok()
     }
 
-    /// Collect concatenated searchable text (filename + metadata + chunks) for embedding.
-    pub fn get_searchable_text_for_file(&self, path: &str) -> Option<(i64, String)> {
+    /// The texts of a file in pieces of a few paragraphs, each with the number of its first chunk.
+    pub fn passages(&self, path: &str) -> Option<(i64, Vec<(i64, String)>)> {
+        const LONG: usize = 1200;
+        const MOST: usize = 12;
         let file_id = self.file_id_by_path(path)?;
-        let file = self.get_file_by_path(path)?;
-        let mut parts = vec![file.filename.clone(), build_metadata_chunk_text(&file)];
-        if let Ok(mut stmt) = self
+        let mut stmt = self
             .conn
-            .prepare("SELECT text FROM chunks WHERE file_id = ?1 AND chunk_type != 'metadata' ORDER BY chunk_index ASC LIMIT 24")
-        {
-            if let Ok(rows) = stmt.query_map(params![file_id], |r| r.get::<_, String>(0)) {
-                for text in rows.flatten() {
-                    if !text.trim().is_empty() {
-                        parts.push(text);
-                    }
+            .prepare(
+                "SELECT id, text FROM chunks WHERE file_id = ?1 AND chunk_type NOT IN ('metadata', 'filename')
+                 ORDER BY chunk_index LIMIT 2000",
+            )
+            .ok()?;
+        let rows = stmt.query_map(params![file_id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).ok()?;
+        let mut out: Vec<(i64, String)> = Vec::new();
+        for (id, text) in rows.flatten().filter(|(_, t)| !t.trim().is_empty()) {
+            match out.last_mut() {
+                Some((_, last)) if last.len() + text.len() <= LONG => {
+                    last.push(' ');
+                    last.push_str(text.trim());
                 }
+                _ if out.len() == MOST => break,
+                _ => out.push((id, text.trim().to_string())),
             }
         }
-        let combined = parts
-            .into_iter()
-            .filter(|s| !s.trim().is_empty())
-            .collect::<Vec<_>>()
-            .join("\n");
-        if combined.is_empty() {
-            None
-        } else {
-            Some((file_id, combined))
+        Some((file_id, out))
+    }
+
+    /// Fingerprint, time, size and what was already done with a file.
+    pub fn known_state(&self, path: &str) -> Option<(String, i64, i64, i64)> {
+        self.conn
+            .query_row(
+                "SELECT blake3_hash, modified_at, size_bytes, looked FROM files WHERE path = ?1",
+                params![path],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .ok()
+    }
+
+    pub fn set_modified(&self, path: &str, time: i64) {
+        let _ = self.conn.execute("UPDATE files SET modified_at = ?1 WHERE path = ?2", params![time, path]);
+    }
+
+    pub fn mark_looked(&self, path: &str, what: i64) {
+        let _ = self.conn.execute("UPDATE files SET looked = looked | ?1 WHERE path = ?2", params![what, path]);
+    }
+
+    /// The small pictures that are still used, to clear away the others.
+    pub fn thumbnails(&self) -> std::collections::HashSet<String> {
+        let mut out = std::collections::HashSet::new();
+        if let Ok(mut stmt) = self.conn.prepare("SELECT thumbnail_path FROM files WHERE thumbnail_path IS NOT NULL") {
+            if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
+                out.extend(rows.flatten());
+            }
         }
+        out
     }
 
     pub fn has_any_embeddings(&self) -> bool {
@@ -494,6 +545,10 @@ impl SearchDb {
             params![file.path],
             |r| r.get(0),
         )?;
+
+        // The file is new or was changed: everything about its content has to be found out again.
+        tx.execute("UPDATE files SET looked = 0 WHERE id = ?1", params![file_id])?;
+        tx.execute("DELETE FROM chunk_embeddings WHERE file_id = ?1", params![file_id])?;
 
         // Remove stale FTS5 rows before deleting old chunks.
         tx.execute(
@@ -678,6 +733,7 @@ impl SearchDb {
         Ok(())
     }
 
+    /// `chunk_id` is the first chunk of a passage, or minus the file's number for the picture itself.
     pub fn upsert_embedding(
         &self,
         file_id: i64,
@@ -746,32 +802,37 @@ impl SearchDb {
         Ok(removed)
     }
 
-    pub fn query_top_k_vectors(&self, query_vec: &[f32], k: usize) -> Vec<i64> {
+    /// Files whose photo or text means what is asked for, the best first: (file, chunk or minus the file for
+    /// the photo itself).
+    pub fn find_by_meaning(&self, question: &[f32], k: usize) -> Vec<(i64, i64)> {
         let Ok(mut stmt) = self
             .conn
-            .prepare("SELECT file_id, vec_blob FROM chunk_embeddings")
+            .prepare("SELECT file_id, chunk_id, vec_blob FROM chunk_embeddings")
         else {
             return Vec::new();
         };
-        let mut best_by_file: std::collections::HashMap<i64, f32> = std::collections::HashMap::new();
-        if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Vec<u8>>(1)?))) {
-            for row in rows.flatten() {
-                let (file_id, blob) = row;
-                let v = decode_f32_vec(&blob);
-                let sim = cosine_similarity(query_vec, &v);
-                best_by_file
-                    .entry(file_id)
-                    .and_modify(|e| {
-                        if sim > *e {
-                            *e = sim;
-                        }
-                    })
-                    .or_insert(sim);
+        // How far above the line each file is.
+        let mut best: std::collections::HashMap<i64, (f32, i64)> = std::collections::HashMap::new();
+        if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, Vec<u8>>(2)?))) {
+            for (file_id, chunk_id, blob) in rows.flatten() {
+                let line = if chunk_id < 0 { PICTURE_FITS } else { TEXT_FITS };
+                let above = cosine_similarity(question, &decode_f32_vec(&blob)) - line;
+                if above >= 0.0 && best.get(&file_id).map_or(true, |(b, _)| above > *b) {
+                    best.insert(file_id, (above, chunk_id));
+                }
             }
         }
-        let mut ranked: Vec<(i64, f32)> = best_by_file.into_iter().collect();
-        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-        ranked.into_iter().take(k).map(|(id, _)| id).collect()
+        let mut ranked: Vec<(i64, f32, i64)> = best.into_iter().map(|(f, (above, chunk))| (f, above, chunk)).collect();
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let Some(top) = ranked.first().map(|r| r.1) else {
+            return Vec::new();
+        };
+        ranked
+            .into_iter()
+            .take_while(|r| r.1 >= top - CLOSE_TO_BEST)
+            .take(k)
+            .map(|(f, _, chunk)| (f, chunk))
+            .collect()
     }
 }
 
@@ -921,6 +982,13 @@ mod tests {
         assert_eq!(stored.objects_csv, "bracket");
         assert_eq!(stored.people_csv, "Alex M.");
         assert_eq!(stored.thumbnail_path.as_deref(), Some("/tmp/thumb.jpg"));
+        // What the old content meant is gone.
+        assert!(!db.has_any_embeddings());
+        assert_eq!(db.known_state(&enriched.path).unwrap().3, 0);
+        db.mark_looked(&enriched.path, LOOKED_INSIDE);
+        db.mark_looked(&enriched.path, LOOKED_MEANING);
+        assert_eq!(db.known_state(&enriched.path).unwrap().3, LOOKED_INSIDE | LOOKED_MEANING);
+        db.upsert_embedding(fid, -fid, &[1.0, 0.0, 0.0]).unwrap();
 
         // Re-running Tier 1 replaces old OCR chunk without duplicating
         let ocr1 = vec![ChunkRecord {
@@ -951,8 +1019,11 @@ mod tests {
             .unwrap();
         assert_eq!(ocr_count, 1);
 
-        // Vector query matches
-        assert_eq!(db.query_top_k_vectors(&[0.9, 0.1, 0.0], 5), vec![fid]);
+        assert_eq!(db.passages(&enriched.path).unwrap().1.len(), 1);
+
+        // Found by meaning: only what is close enough
+        assert_eq!(db.find_by_meaning(&[0.9, 0.1, 0.0], 5), vec![(fid, -fid)]);
+        assert!(db.find_by_meaning(&[0.0, 1.0, 0.0], 5).is_empty());
 
         // Delete removes everything cleanly
         assert!(db.delete_file_by_path(&enriched.path).unwrap());

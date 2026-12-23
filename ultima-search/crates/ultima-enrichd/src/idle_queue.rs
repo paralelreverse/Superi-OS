@@ -1,120 +1,96 @@
-//! Strict sequential idle queue enforcing the 8 GB RAM Rule:
-//! NEVER loads two heavy AI models into RAM concurrently.
+//! What to do next, one thing at a time, so that never two AI models are in the memory at once.
+//!
+//! Order: names and texts of all files, then photos and scans, then what they mean, then summaries of
+//! documents, and last recordings and videos, because writing down speech takes minutes per file.
 
-use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::collections::{HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use ultima_search_core::db::{LOOKED_INSIDE, LOOKED_MEANING, LOOKED_SUMMARY};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnrichmentStage {
+pub enum Stage {
+    /// Name, date, place and text of the file. Quick, on every PC.
     Classic,
-    Tier1VisionOcrAsr,
-    Tier2MultimodalVectors,
-    Tier2DocSummary,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EnrichmentJob {
-    pub path: PathBuf,
-    pub stage: EnrichmentStage,
+    /// Faces and text in photos, spoken words.
+    Inside,
+    /// EmbeddingGemma 2: photos and texts by what they mean.
+    Meaning,
+    /// LFM3-VL: two sentences about a document.
+    Summary,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct SystemPowerState {
+pub struct PowerState {
     pub on_ac_power: bool,
-    pub cpu_load_pct: f32,
-    pub tier2_enabled: bool,
-    /// Single master AI off-switch (`ai_master_enabled` in settings.json; default `true`).
-    pub ai_master_enabled: bool,
+    /// Whether somebody else needs the processor.
+    pub busy: bool,
+    /// Whether this PC may use AI for the file search.
+    pub deep: bool,
 }
 
-pub struct SequentialIdleQueue {
-    classic_queue: VecDeque<PathBuf>,
-    tier1_queue: VecDeque<PathBuf>,
-    tier2_queue: VecDeque<EnrichmentJob>,
-    active_heavy_stage: Option<EnrichmentStage>,
+#[derive(Default)]
+pub struct IdleQueue {
+    lists: [VecDeque<PathBuf>; 5],
+    waiting: [HashSet<PathBuf>; 5],
 }
 
-impl SequentialIdleQueue {
-    pub fn new() -> Self {
-        Self {
-            classic_queue: VecDeque::new(),
-            tier1_queue: VecDeque::new(),
-            tier2_queue: VecDeque::new(),
-            active_heavy_stage: None,
+const NAMES: usize = 0;
+const PHOTOS: usize = 1;
+const MEANING: usize = 2;
+const SUMMARIES: usize = 3;
+const RECORDINGS: usize = 4;
+
+impl IdleQueue {
+    pub fn add_file(&mut self, path: PathBuf) {
+        self.push(NAMES, path);
+    }
+
+    fn push(&mut self, list: usize, path: PathBuf) {
+        if self.waiting[list].insert(path.clone()) {
+            self.lists[list].push_back(path);
         }
     }
 
-    pub fn enqueue_file(&mut self, path: PathBuf, allow_tier2: bool) {
-        if !self.classic_queue.contains(&path) {
-            self.classic_queue.push_back(path.clone());
-        }
-        if !self.tier1_queue.contains(&path) {
-            self.tier1_queue.push_back(path.clone());
-        }
-        if allow_tier2 {
-            let vec_job = EnrichmentJob {
-                path: path.clone(),
-                stage: EnrichmentStage::Tier2MultimodalVectors,
-            };
-            if !self.tier2_queue.contains(&vec_job) {
-                self.tier2_queue.push_back(vec_job);
-            }
-            let sum_job = EnrichmentJob {
-                path,
-                stage: EnrichmentStage::Tier2DocSummary,
-            };
-            if !self.tier2_queue.contains(&sum_job) {
-                self.tier2_queue.push_back(sum_job);
-            }
-        }
+    fn pop(&mut self, list: usize) -> Option<PathBuf> {
+        let path = self.lists[list].pop_front()?;
+        self.waiting[list].remove(&path);
+        Some(path)
     }
 
-    /// Pop the next permissible job without ever overlapping two heavy model stages.
-    pub fn pop_next(&mut self, power: SystemPowerState) -> Option<EnrichmentJob> {
-        // Classic metadata is instant & synchronous; always runs first even if AI is off.
-        if let Some(path) = self.classic_queue.pop_front() {
-            return Some(EnrichmentJob {
-                path,
-                stage: EnrichmentStage::Classic,
-            });
-        }
-
-        // Master AI off-switch pauses both Tier 1 and Tier 2.
-        if !power.ai_master_enabled {
-            return None;
-        }
-
-        // Enforce strict single heavy model residency in RAM.
-        if self.active_heavy_stage.is_some() {
-            return None;
-        }
-
-        // Only run Tier 1 / Tier 2 when the host CPU is reasonably idle.
-        if power.cpu_load_pct > 55.0 {
-            return None;
-        }
-
-        if let Some(path) = self.tier1_queue.pop_front() {
-            self.active_heavy_stage = Some(EnrichmentStage::Tier1VisionOcrAsr);
-            return Some(EnrichmentJob {
-                path,
-                stage: EnrichmentStage::Tier1VisionOcrAsr,
-            });
-        }
-
-        // Tier 2 (EmbeddingGemma 2 / rare LFM3-VL summaries) requires AC power + opt-in.
-        if power.tier2_enabled && power.on_ac_power {
-            if let Some(job) = self.tier2_queue.pop_front() {
-                self.active_heavy_stage = Some(job.stage);
-                return Some(job);
-            }
-        }
-
-        None
+    /// Queues whatever was not done yet with this file.
+    pub fn add_rest(&mut self, path: &Path, file_type: &str, looked: i64) {
+        let recording = matches!(file_type, "audio" | "videos");
+        let list = if file_type == "other" {
+            return;
+        } else if looked & LOOKED_INSIDE == 0 {
+            if recording { RECORDINGS } else { PHOTOS }
+        } else if looked & LOOKED_MEANING == 0 {
+            MEANING
+        } else if looked & LOOKED_SUMMARY == 0 && file_type == "docs" {
+            SUMMARIES
+        } else {
+            return;
+        };
+        self.push(list, path.to_path_buf());
     }
 
-    pub fn mark_heavy_stage_finished(&mut self) {
-        self.active_heavy_stage = None;
+    pub fn next(&mut self, power: PowerState) -> Option<(PathBuf, Stage)> {
+        if let Some(path) = self.pop(NAMES) {
+            return Some((path, Stage::Classic));
+        }
+        if !power.deep || power.busy {
+            return None;
+        }
+        if let Some(path) = self.pop(PHOTOS) {
+            return Some((path, Stage::Inside));
+        }
+        // The models need more power than a battery should give for this.
+        if !power.on_ac_power {
+            return None;
+        }
+        [(MEANING, Stage::Meaning), (SUMMARIES, Stage::Summary), (RECORDINGS, Stage::Inside)]
+            .into_iter()
+            .find_map(|(list, stage)| Some((self.pop(list)?, stage)))
     }
 }
 
@@ -122,50 +98,34 @@ impl SequentialIdleQueue {
 mod tests {
     use super::*;
 
+    const IDLE: PowerState = PowerState { on_ac_power: true, busy: false, deep: true };
+
     #[test]
-    fn never_runs_two_heavy_stages_concurrently_and_gates_tier2_on_ac_power() {
-        let mut q = SequentialIdleQueue::new();
-        q.enqueue_file(PathBuf::from("/tmp/doc.md"), true);
-        // Duplicate enqueue is ignored
-        q.enqueue_file(PathBuf::from("/tmp/doc.md"), true);
-
-        let battery_idle = SystemPowerState {
-            on_ac_power: false,
-            cpu_load_pct: 10.0,
-            tier2_enabled: true,
-            ai_master_enabled: true,
-        };
-        assert_eq!(q.pop_next(battery_idle).unwrap().stage, EnrichmentStage::Classic);
-        assert_eq!(q.pop_next(battery_idle).unwrap().stage, EnrichmentStage::Tier1VisionOcrAsr);
-        // While Tier 1 is active, no second heavy stage may start.
-        assert!(q.pop_next(battery_idle).is_none());
-        q.mark_heavy_stage_finished();
-        // On battery, Tier 2 stays paused.
-        assert!(q.pop_next(battery_idle).is_none());
-
-        let ac_idle = SystemPowerState {
-            on_ac_power: true,
-            cpu_load_pct: 10.0,
-            tier2_enabled: true,
-            ai_master_enabled: true,
-        };
-        assert_eq!(
-            q.pop_next(ac_idle).unwrap().stage,
-            EnrichmentStage::Tier2MultimodalVectors
-        );
+    fn names_are_read_on_every_pc_and_the_rest_only_where_it_may() {
+        let mut q = IdleQueue::default();
+        q.add_file("/a.jpg".into());
+        q.add_file("/a.jpg".into());
+        let weak = PowerState { deep: false, ..IDLE };
+        assert_eq!(q.next(weak), Some(("/a.jpg".into(), Stage::Classic)));
+        q.add_rest(Path::new("/a.jpg"), "photos", 0);
+        assert_eq!(q.next(weak), None);
+        assert_eq!(q.next(PowerState { busy: true, ..IDLE }), None);
+        assert_eq!(q.next(IDLE), Some(("/a.jpg".into(), Stage::Inside)));
+        q.add_rest(Path::new("/a.jpg"), "photos", LOOKED_INSIDE);
+        assert_eq!(q.next(PowerState { on_ac_power: false, ..IDLE }), None);
+        assert_eq!(q.next(IDLE), Some(("/a.jpg".into(), Stage::Meaning)));
+        q.add_rest(Path::new("/a.jpg"), "photos", LOOKED_INSIDE | LOOKED_MEANING);
+        assert_eq!(q.next(IDLE), None);
     }
 
     #[test]
-    fn master_ai_off_switch_keeps_classic_and_pauses_ai_stages() {
-        let mut q = SequentialIdleQueue::new();
-        q.enqueue_file(PathBuf::from("/tmp/note.md"), true);
-        let ai_off = SystemPowerState {
-            on_ac_power: true,
-            cpu_load_pct: 5.0,
-            tier2_enabled: true,
-            ai_master_enabled: false,
-        };
-        assert_eq!(q.pop_next(ai_off).unwrap().stage, EnrichmentStage::Classic);
-        assert!(q.pop_next(ai_off).is_none());
+    fn recordings_come_last() {
+        let mut q = IdleQueue::default();
+        q.add_rest(Path::new("/song.mp3"), "audio", 0);
+        q.add_rest(Path::new("/letter.pdf"), "docs", LOOKED_INSIDE | LOOKED_MEANING);
+        q.add_rest(Path::new("/b.jpg"), "photos", LOOKED_INSIDE);
+        q.add_rest(Path::new("/thing.bin"), "other", 0);
+        let order: Vec<_> = std::iter::from_fn(|| q.next(IDLE)).map(|j| j.1).collect();
+        assert_eq!(order, [Stage::Meaning, Stage::Summary, Stage::Inside]);
     }
 }

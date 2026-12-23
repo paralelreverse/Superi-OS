@@ -34,11 +34,13 @@ pub fn base_llama_server_args(model_path: &Path, pictures: Option<&Path>, port: 
     args
 }
 
-/// Arguments for the small model that turns texts into meaning (EmbeddingGemma 2). It is fast enough on
+/// Arguments for the small model that turns texts and photos into meaning (EmbeddingGemma 2, `pictures.gguf`
+/// next to it is the part that sees). A text or photo has to fit into one batch. It is fast enough on
 /// the processor, and leaves the graphics card to the assistant.
 pub fn search_server_args(model_path: &Path, port: u16) -> Vec<String> {
     ["--host", "127.0.0.1", "--port", &port.to_string(), "--model", &model_path.to_string_lossy(), "--alias", "embeddinggemma-2",
-        "--embeddings", "--ctx-size", "2048", "--parallel", "1", "-ngl", "0"]
+        "--mmproj", &model_path.with_file_name("pictures.gguf").to_string_lossy(), "--image-max-tokens", "140",
+        "--embeddings", "--ctx-size", "2048", "--batch-size", "2048", "--ubatch-size", "2048", "--parallel", "1", "-ngl", "0"]
         .map(str::to_string)
         .to_vec()
 }

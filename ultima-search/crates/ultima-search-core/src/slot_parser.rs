@@ -1,5 +1,5 @@
 //! Deterministic slot parser converting natural queries into SQL `WHERE` filters
-//! (`date_range`, `season`, `location`, `people`, `objects`, `file_type`) + clean residual FTS text.
+//! (`date_range`, `season`, `location`, `people`, `file_type`) + clean residual FTS text.
 
 use crate::geo::resolve_city_alias;
 use serde::{Deserialize, Serialize};
@@ -10,18 +10,9 @@ pub struct ParsedQuerySlots {
     pub season: Option<String>,
     pub location: Option<String>,
     pub people: Vec<String>,
-    pub objects: Vec<String>,
     pub date_hint: Option<String>,
     pub residual_text: String,
 }
-
-const KNOWN_OBJECTS: &[&str] = &[
-    "dog", "cat", "car", "person", "laptop", "beach", "cake", "birthday",
-    "screw", "bolt", "nut", "washer", "bracket", "gear",
-    "bearing", "spring", "flange", "shaft", "pcb", "resistor", "capacitor",
-    "bicycle", "bike", "mountain", "sunset", "ocean", "surf", "candle",
-    "guitar", "keyboard", "phone", "watch", "chair", "table", "tree", "flower",
-];
 
 const STOP_WORDS: &[&str] = &[
     "and", "or", "the", "a", "an", "in", "on", "at", "of", "for", "to",
@@ -138,7 +129,7 @@ pub fn parse_query_slots(query: &str, known_contacts: &[String]) -> ParsedQueryS
         }
     }
 
-    // Scan tokens for multilingual seasons, city aliases, object classes, and residual text.
+    // Scan tokens for multilingual seasons, city aliases, and residual text.
     let mut residual = Vec::new();
     for raw_tok in query.split_whitespace() {
         let clean = raw_tok
@@ -161,15 +152,6 @@ pub fn parse_query_slots(query: &str, known_contacts: &[String]) -> ParsedQueryS
             if slots.location.is_none() {
                 slots.location = Some(city.into());
             }
-            consumed = true;
-        }
-
-        if KNOWN_OBJECTS.contains(&clean.as_str()) {
-            if !slots.objects.contains(&clean) {
-                slots.objects.push(clean.clone());
-            }
-            // Keep object words in residual only? No, keep non-stop/non-slot keywords for FTS fallback,
-            // wait: stripping consumed slot words makes pure slot queries cleanly trigger direct SQL scans!
             consumed = true;
         }
 
@@ -206,9 +188,7 @@ mod tests {
         assert_eq!(parsed.location.as_deref(), Some("Prague"));
         assert_eq!(parsed.season.as_deref(), Some("summer"));
         assert_eq!(parsed.people, vec!["Alex M."]);
-        assert!(parsed.objects.contains(&"dog".to_string()));
-        assert!(parsed.objects.contains(&"beach".to_string()));
-        assert!(parsed.residual_text.is_empty());
+        assert_eq!(parsed.residual_text, "dog beach");
     }
 
     #[test]
@@ -224,8 +204,7 @@ mod tests {
     fn handles_all_four_mockup_queries() {
         let docs = parse_query_slots("chassis bracket design document", &[]);
         assert_eq!(docs.file_type.as_deref(), Some("docs"));
-        assert_eq!(docs.objects, vec!["bracket"]);
-        assert_eq!(docs.residual_text, "chassis design");
+        assert_eq!(docs.residual_text, "chassis bracket design");
 
         let lyrics = parse_query_slots("yesterday all my troubles seemed so far away", &[]);
         assert_eq!(lyrics.date_hint, None);
@@ -233,13 +212,10 @@ mod tests {
         assert!(lyrics.residual_text.contains("troubles"));
 
         let beach = parse_query_slots("dog and friend on a beach", &[]);
-        assert_eq!(beach.objects, vec!["dog", "beach"]);
-        assert_eq!(beach.residual_text, "friend");
+        assert_eq!(beach.residual_text, "dog friend beach");
 
         let birthday = parse_query_slots("birthday video cake", &[]);
         assert_eq!(birthday.file_type.as_deref(), Some("videos"));
-        assert!(birthday.objects.contains(&"birthday".to_string()));
-        assert!(birthday.objects.contains(&"cake".to_string()));
-        assert!(birthday.residual_text.is_empty());
+        assert_eq!(birthday.residual_text, "birthday cake");
     }
 }

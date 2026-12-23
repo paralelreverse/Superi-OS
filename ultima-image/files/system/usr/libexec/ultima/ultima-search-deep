@@ -1,4 +1,4 @@
 #!/usr/bin/bash
 # Whether the file search may also look into pictures, music and videos (exit 0).
 ultima-ai-allowed || exit 1
-! grep -qs '"tier2_multimodal_search": *false' "${XDG_CONFIG_HOME:-$HOME/.config}/ultima/settings.json"
+! grep -qsE '"(tier2_multimodal_search|ai_master_enabled)": *false' "${XDG_CONFIG_HOME:-$HOME/.config}/ultima/settings.json"

@@ -12,13 +12,14 @@ pub struct FusedRank {
     pub confidence_pct: u8,
 }
 
-/// Merge ranked `file_id` lists from FTS5 BM25 and optional semantic vector search.
-pub fn fuse_rrf(fts_ranked: &[i64], vec_ranked: &[i64]) -> Vec<FusedRank> {
+/// Merge ranked `file_id` lists from FTS5 BM25 and optional semantic vector search. `fts_weight` is less
+/// than 1 when only some of the words were found.
+pub fn fuse_rrf(fts_ranked: &[i64], vec_ranked: &[i64], fts_weight: f64) -> Vec<FusedRank> {
     let mut scores: HashMap<i64, f64> = HashMap::new();
 
     for (idx, &file_id) in fts_ranked.iter().enumerate() {
         let rank = (idx + 1) as f64;
-        *scores.entry(file_id).or_insert(0.0) += 1.0 / (RRF_K + rank);
+        *scores.entry(file_id).or_insert(0.0) += fts_weight / (RRF_K + rank);
     }
     for (idx, &file_id) in vec_ranked.iter().enumerate() {
         let rank = (idx + 1) as f64;
@@ -61,7 +62,7 @@ mod tests {
     fn rrf_promotes_hits_present_in_both_fts_and_vector_lists() {
         let fts = vec![10, 20, 30];
         let vec = vec![20, 40, 10];
-        let fused = fuse_rrf(&fts, &vec);
+        let fused = fuse_rrf(&fts, &vec, 1.0);
         assert_eq!(fused[0].file_id, 20);
         assert!(fused[0].confidence_pct >= 90);
     }

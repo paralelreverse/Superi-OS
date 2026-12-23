@@ -244,6 +244,16 @@ impl StartMenuApplet {
     }
 
     /// Apps that fit first, then files.
+    fn look_for(query: String, wait: std::time::Duration) -> Task<Message> {
+        Task::perform(
+            async move {
+                tokio::time::sleep(wait).await;
+                crate::search_view::fetch_search_results(query, SearchCategory::All).await
+            },
+            |resp| cosmic::Action::App(Message::SearchResultReady(resp)),
+        )
+    }
+
     fn render_search(&self) -> Element<'_, Message> {
         let apps: Vec<AppTile> = search_apps(&self.desktop_apps, &self.search_query)
             .into_iter()
@@ -459,11 +469,7 @@ impl cosmic::Application for StartMenuApplet {
                     self.search_response = SearchResponse::default();
                     return Task::none();
                 }
-                let cat = SearchCategory::All;
-                Task::perform(
-                    crate::search_view::fetch_search_results(q, cat),
-                    |resp| cosmic::Action::App(Message::SearchResultReady(resp)),
-                )
+                Self::look_for(q, std::time::Duration::ZERO)
             }
             Message::ClearSearch => {
                 self.search_query.clear();
@@ -476,7 +482,8 @@ impl cosmic::Application for StartMenuApplet {
                     launch_desktop_exec(&app.exec_cmd);
                     return self.close();
                 }
-                if is_conversational_query(&q) || self.search_response.hits.is_empty() {
+                let found = self.search_response.query.trim() == q && !self.search_response.hits.is_empty();
+                if is_conversational_query(&q) || !found {
                     return Task::perform(
                         async move {
                             if let Ok(conn) = zbus::Connection::session().await {
@@ -491,11 +498,29 @@ impl cosmic::Application for StartMenuApplet {
                         |_| cosmic::Action::App(Message::ClearSearch),
                     );
                 }
-                Task::none()
+                // Enter opens the first file.
+                let hit = &self.search_response.hits[0];
+                let Some(action) = hit.actions.first() else {
+                    return Task::none();
+                };
+                let first = SearchViewMessage::TriggerAction {
+                    path: hit.path.clone(),
+                    action_id: action.id.clone(),
+                    start_sec: action.start_sec,
+                };
+                self.update(Message::SearchView(first))
             }
             Message::SearchResultReady(resp) => {
+                // An answer to what was typed before can arrive later than the one to the whole word.
+                if resp.query != self.search_query {
+                    return Task::none();
+                }
+                let again = resp.more_coming.then(|| resp.query.clone());
                 self.search_response = resp;
-                Task::none()
+                match again {
+                    Some(q) => Self::look_for(q, std::time::Duration::from_millis(1500)),
+                    None => Task::none(),
+                }
             }
             Message::SearchView(SearchViewMessage::TriggerAction { path, action_id, start_sec }) => {
                 match action_id.as_str() {

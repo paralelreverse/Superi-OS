@@ -42,7 +42,7 @@ pub fn render_inline_search(response: &SearchResponse) -> Element<'_, SearchView
     if response.hits.is_empty() {
         cards = cards.push(
             container(
-                text("No files found.").size(13),
+                text(if response.more_coming { "Still looking…" } else { "No files found." }).size(13),
             )
             .padding(16)
             .width(Length::Fill)
@@ -64,8 +64,8 @@ pub fn render_inline_search(response: &SearchResponse) -> Element<'_, SearchView
 
 fn render_hit_card<'a>(hit: &'a SearchHit) -> Element<'a, SearchViewMessage> {
     let subtitle = format!(
-        "{} ({}%) · {} · {}",
-        hit.match_label, hit.confidence_pct, hit.size_display, hit.modified_display
+        "{} · {} · {}",
+        hit.match_label, hit.size_display, hit.modified_display
     );
 
     let mut meta_lines = Column::new().spacing(4).width(Length::Fill);

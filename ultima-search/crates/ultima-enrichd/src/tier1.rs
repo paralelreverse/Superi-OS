@@ -12,18 +12,16 @@ use ultima_search_core::db::{cosine_similarity, ChunkRecord, ChunkType};
 pub const DEFAULT_FACE_MATCH_THRESHOLD: f32 = 0.42;
 pub const SCANNED_PDF_MIN_CHARS: usize = 20;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Tier1ModelPaths {
-    pub thumbnails_dir: PathBuf,
+/// Small copies of photos and one picture of each video, for the search cards and the search model.
+pub fn thumbnails_dir() -> PathBuf {
+    dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("/tmp")).join("ultima/search/thumbnails")
 }
 
-impl Default for Tier1ModelPaths {
-    fn default() -> Self {
-        let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("/usr/share"));
-        Self {
-            thumbnails_dir: base.join("ultima/search/thumbnails"),
-        }
-    }
+fn thumbnail_for(blake3_hash: &str) -> Option<PathBuf> {
+    let dir = thumbnails_dir();
+    fs::create_dir_all(&dir).ok()?;
+    let short: String = blake3_hash.chars().take(16).collect();
+    (!short.is_empty()).then(|| dir.join(format!("{short}.jpg")))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,7 +33,6 @@ pub struct FaceTemplate {
 #[derive(Debug, Clone, Default)]
 pub struct Tier1EnrichmentOutput {
     pub people: Vec<String>,
-    pub objects: Vec<String>,
     pub ocr_snippet: Option<String>,
     pub faces: Vec<(String, f32, Option<i64>)>,
     pub thumbnail_path: Option<String>,
@@ -59,7 +56,7 @@ pub fn load_contact_face_templates() -> Vec<FaceTemplate> {
         .unwrap_or_default()
 }
 
-/// Match an `EdgeFace-XXS` embedding vector against known local contact templates.
+/// Match a face embedding vector against known local contact templates.
 pub fn match_face_embedding(
     embedding: &[f32],
     templates: &[FaceTemplate],
@@ -88,8 +85,6 @@ struct VisionWorkerFace {
 #[derive(Debug, Deserialize)]
 struct VisionWorkerJson {
     #[serde(default)]
-    objects: Vec<String>,
-    #[serde(default)]
     faces: Vec<VisionWorkerFace>,
     #[serde(default)]
     caption: Option<String>,
@@ -105,12 +100,6 @@ pub fn parse_vision_worker_json(
     let Ok(parsed) = serde_json::from_str::<VisionWorkerJson>(json_text) else {
         return out;
     };
-    for obj in parsed.objects {
-        let clean = obj.trim().to_lowercase();
-        if !clean.is_empty() && !out.objects.contains(&clean) {
-            out.objects.push(clean);
-        }
-    }
     for face in parsed.faces {
         if let Some(emb) = face.embedding {
             if let Some((contact, score)) =
@@ -299,12 +288,17 @@ fn load_sidecar_transcript(path: &Path) -> Vec<ChunkRecord> {
     Vec::new()
 }
 
+/// Faces; also keeps a small copy of the photo at `small`.
 fn run_vision_worker(
     path: &Path,
+    small: Option<&Path>,
     templates: &[FaceTemplate],
     timestamp_sec: Option<i64>,
 ) -> Tier1EnrichmentOutput {
     let mut cmd = Command::new("ultima-vision-worker");
+    if let Some(small) = small {
+        cmd.arg("--small").arg(small);
+    }
     cmd.arg(path);
     if let Ok(out) = cmd.output() {
         if out.status.success() {
@@ -318,27 +312,59 @@ fn run_vision_worker(
     Tier1EnrichmentOutput::default()
 }
 
+/// Tesseract's name for the language of the system, if it knows it.
+fn own_language() -> Option<&'static str> {
+    let lang = std::env::var("LC_ALL").or_else(|_| std::env::var("LANG")).unwrap_or_default();
+    let code = match lang.get(..2)? {
+        "sk" => "slk",
+        "cs" => "ces",
+        "de" => "deu",
+        "pl" => "pol",
+        "hu" => "hun",
+        "fr" => "fra",
+        "es" => "spa",
+        "it" => "ita",
+        "pt" => "por",
+        "nl" => "nld",
+        _ => return None,
+    };
+    Path::new(&format!("/usr/share/tesseract/tessdata/{code}.traineddata")).is_file().then_some(code)
+}
+
+/// Text in a picture. Only words Tesseract is sure about: in photos of grass and hair it sees letters too.
 fn run_image_ocr(path: &Path) -> Option<String> {
-    for (bin, extra) in [
-        ("oar-ocr", vec![]),
-        ("ppocr-cli", vec![]),
-        ("tesseract", vec!["stdout", "--oem", "1", "-l", "eng"]),
-    ] {
-        let mut cmd = Command::new(bin);
-        cmd.arg(path);
-        for a in extra {
-            cmd.arg(a);
+    let languages = own_language().map_or("eng".to_string(), |own| format!("{own}+eng"));
+    let out = Command::new("tesseract")
+        .arg(path)
+        .args(["stdout", "--oem", "1", "-l", &languages, "tsv"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    sure_words(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// From Tesseract's table: level page block par line word left top width height conf text
+fn sure_words(table: &str) -> Option<String> {
+    let mut lines: Vec<(String, Vec<&str>)> = Vec::new();
+    for row in table.lines().skip(1) {
+        let cells: Vec<&str> = row.split('\t').collect();
+        let [_, page, block, par, line, _, _, _, _, _, conf, word] = cells[..] else { continue };
+        if word.trim().is_empty() || conf.parse::<f32>().unwrap_or(-1.0) < 60.0 {
+            continue;
         }
-        if let Ok(out) = cmd.output() {
-            if out.status.success() {
-                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                if !text.is_empty() {
-                    return Some(text);
-                }
-            }
+        let place = format!("{page}/{block}/{par}/{line}");
+        match lines.last_mut() {
+            Some((p, words)) if *p == place => words.push(word.trim()),
+            _ => lines.push((place, vec![word.trim()])),
         }
     }
-    None
+    let real = |w: &&str| w.chars().filter(|c| c.is_alphabetic()).count() >= 3;
+    lines.retain(|(_, words)| words.iter().any(|w| real(w)));
+    // One lonely word is a mistake more often than a text.
+    if lines.iter().flat_map(|(_, w)| w).filter(|w| real(w)).count() < 2 {
+        return None;
+    }
+    Some(lines.iter().map(|(_, w)| w.join(" ")).collect::<Vec<_>>().join("\n"))
 }
 
 /// OCR pages 1..=5 of a scanned PDF using `pdftoppm` into a temporary directory, then clean up.
@@ -420,38 +446,25 @@ fn run_audio_asr(path: &Path) -> Vec<ChunkRecord> {
     result
 }
 
-/// Extract a single representative video thumbnail via `ffmpeg -ss 00:00:02 -frames:v 1`.
-pub fn extract_video_thumbnail(
-    path: &Path,
-    blake3_hash: &str,
-    thumb_dir: &Path,
-) -> Option<PathBuf> {
-    fs::create_dir_all(thumb_dir).ok()?;
-    let short_hash: String = blake3_hash.chars().take(16).collect();
-    let out_path = thumb_dir.join(format!("{short_hash}.jpg"));
-    if out_path.is_file() {
-        return Some(out_path);
-    }
-    let ok = Command::new("ffmpeg")
-        .args(["-y", "-loglevel", "error", "-ss", "00:00:02", "-i"])
-        .arg(path)
-        .args(["-frames:v", "1", "-q:v", "4"])
-        .arg(&out_path)
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if ok && out_path.is_file() {
-        Some(out_path)
-    } else {
-        None
-    }
+/// One picture of a video, two seconds in or at the start of a shorter one.
+fn extract_video_thumbnail(path: &Path, out: &Path) -> bool {
+    out.is_file()
+        || ["2", "0"].into_iter().any(|start| {
+            Command::new("ffmpeg")
+                .args(["-y", "-loglevel", "error", "-ss", start, "-i"])
+                .arg(path)
+                .args(["-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "4"])
+                .arg(out)
+                .status()
+                .is_ok_and(|s| s.success())
+                && out.is_file()
+        })
 }
 
 pub fn run_tier1_for_file(
     path: &Path,
     file_type: &str,
     blake3_hash: &str,
-    models: &Tier1ModelPaths,
 ) -> Tier1EnrichmentOutput {
     let mut out = Tier1EnrichmentOutput::default();
     let templates = load_contact_face_templates();
@@ -468,11 +481,12 @@ pub fn run_tier1_for_file(
                 });
                 out.ocr_snippet = Some(ocr.chars().take(1024).collect());
             }
-            let vis = run_vision_worker(path, &templates, None);
+            let small = thumbnail_for(blake3_hash);
+            let vis = run_vision_worker(path, small.as_deref(), &templates, None);
             out.people.extend(vis.people);
-            out.objects.extend(vis.objects);
             out.faces.extend(vis.faces);
             out.chunks.extend(vis.chunks);
+            out.thumbnail_path = small.filter(|s| s.is_file()).map(|s| s.to_string_lossy().to_string());
         }
         "docs" => {
             let is_pdf = path
@@ -502,11 +516,9 @@ pub fn run_tier1_for_file(
         }
         "videos" => {
             out.chunks.extend(run_audio_asr(path));
-            if let Some(thumb) = extract_video_thumbnail(path, blake3_hash, &models.thumbnails_dir)
-            {
-                let vis = run_vision_worker(&thumb, &templates, Some(2));
+            if let Some(thumb) = thumbnail_for(blake3_hash).filter(|t| extract_video_thumbnail(path, t)) {
+                let vis = run_vision_worker(&thumb, None, &templates, Some(2));
                 out.people.extend(vis.people);
-                out.objects.extend(vis.objects);
                 out.faces.extend(vis.faces);
                 out.chunks.extend(vis.chunks);
                 out.thumbnail_path = Some(thumb.to_string_lossy().to_string());
@@ -568,7 +580,6 @@ mod tests {
             },
         ];
         let json = r#"{
-            "objects": ["Dog", "beach", "dog"],
             "faces": [
                 { "embedding": [0.95, 0.05, 0.0] },
                 { "embedding": [0.0, 0.0, 1.0] }
@@ -576,7 +587,6 @@ mod tests {
             "caption": "Golden retriever running on beach"
         }"#;
         let out = parse_vision_worker_json(json, &templates, Some(5));
-        assert_eq!(out.objects, vec!["dog", "beach"]);
         assert_eq!(out.people, vec!["Alex M."]);
         assert_eq!(out.faces.len(), 1);
         assert_eq!(out.faces[0].0, "Alex M.");
@@ -584,5 +594,14 @@ mod tests {
         assert_eq!(out.chunks[0].chunk_type, ChunkType::VideoScene);
         assert!(needs_scanned_pdf_ocr(5));
         assert!(!needs_scanned_pdf_ocr(120));
+    }
+
+    #[test]
+    fn keeps_only_words_it_is_sure_about() {
+        let head = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n";
+        let word = |line: u32, conf: &str, text: &str| format!("5\t1\t1\t1\t{line}\t1\t0\t0\t9\t9\t{conf}\t{text}\n");
+        let table = [head, "1\t1\t0\t0\t0\t0\t0\t0\t9\t9\t-1\t\n", &word(1, "96.1", "CONCERT"), &word(1, "95", "IN"), &word(1, "91", "BRATISLAVA"), &word(2, "12", "~ey"), &word(3, "88", "17"), &word(3, "93", "APRIL")].concat();
+        assert_eq!(sure_words(&table).as_deref(), Some("CONCERT IN BRATISLAVA\n17 APRIL"));
+        assert_eq!(sure_words(&[head, &word(1, "70", "eae")].concat()), None);
     }
 }
