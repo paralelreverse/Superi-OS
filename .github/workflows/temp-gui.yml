@@ -1,0 +1,38 @@
+name: Temporary - quick look at the desktop
+on:
+  push:
+    branches: [ci/gui]
+permissions: {contents: read, actions: read}
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf podman zstd
+          sudo chmod 666 /dev/kvm
+      - run: python3 scripts/build-parts.py build panel panel.tar.zst && tar --zstd -xf panel.tar.zst && ls -l out/usr/bin
+      - uses: actions/download-artifact@v8
+        with: {name: protos-0.1-x86_64.iso, run-id: "51278160185", github-token: "${{ github.token }}"}
+      - run: |
+          mkdir -p www && tar czf www/bins.tgz -C out/usr/bin cosmic-panel
+          cp ultima-image/files/system/usr/libexec/ultima/ultima-startup-sound www/
+          cat > patch.sh <<'P'
+          curl -s 10.0.2.2:8000/bins.tgz | tar xz -C /tmp && install -m 755 /tmp/cosmic-panel /usr/bin/cosmic-panel
+          curl -s 10.0.2.2:8000/ultima-startup-sound > /usr/libexec/ultima/ultima-startup-sound
+          ln -sf ultima-store /usr/bin/cosmic-store
+          restorecon /usr/bin/cosmic-panel
+          sed -i '/GTK_THEME/d' /var/lib/flatpak/overrides/global; cat /var/lib/flatpak/overrides/global > /dev/ttyS0
+          ls -l /usr/bin/cosmic-panel > /dev/ttyS0; pkill cosmic-panel; sleep 8; pgrep -a cosmic-panel > /dev/ttyS0
+          P
+          sed -i 's/^          //' patch.sh
+          LIVE_PATCH=patch.sh python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi look
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: look
+          path: |
+            shots
+            serial-*.log
