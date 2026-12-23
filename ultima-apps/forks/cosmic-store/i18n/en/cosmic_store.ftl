@@ -137,7 +137,7 @@ system-package-updates = Package updates
 
 ## System package names
 system-packages = System Packages
-flatpak-runtimes = Flatpak Runtimes
+flatpak-runtimes = Shared parts of apps
 system-packages-summary = { $count ->
     [one] { $count } package
    *[other] { $count } packages

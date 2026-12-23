@@ -999,8 +999,9 @@ impl App {
             async move {
                 tokio::task::spawn_blocking(move || {
                     let start = Instant::now();
-                    let results = Self::generic_search(&apps, &backends, |id, _info, installed| {
-                        if installed {
+                    let results = Self::generic_search(&apps, &backends, |id, info, installed| {
+                        // The parts that apps share are not an app; their updates are on the Updates page.
+                        if installed && !(id.is_system() && !info.flatpak_refs.is_empty()) {
                             Some(if id.is_system() { -1 } else { 0 })
                         } else {
                             None

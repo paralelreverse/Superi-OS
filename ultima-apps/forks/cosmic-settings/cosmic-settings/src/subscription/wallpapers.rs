@@ -38,7 +38,9 @@ pub fn wallpapers(current_dir: PathBuf) -> cosmic::iced::Subscription<WallpaperE
 async fn inner(tx: Sender<WallpaperEvent>, current_dir: PathBuf) -> anyhow::Result<()> {
     tx.clone().send(WallpaperEvent::Loading).await?;
 
-    let mut stream = cosmic_settings_wallpaper::load_each_from_path(current_dir).await;
+    // The wallpaper of now first: the page shows it large.
+    let first = cosmic_settings_wallpaper::current_image();
+    let mut stream = cosmic_settings_wallpaper::load_each_from_path(current_dir, first).await;
 
     while let Some((path, display, selection)) = stream.next().await {
         if let Err(e) = tx

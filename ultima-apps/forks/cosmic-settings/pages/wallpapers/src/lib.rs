@@ -143,10 +143,22 @@ pub fn cache_dir() -> Option<PathBuf> {
 }
 
 /// Loads wallpapers in parallel by spawning tasks with a rayon thread pool.
+/// The picture that is the wallpaper now, if it is one picture.
+#[must_use]
+pub fn current_image() -> Option<PathBuf> {
+    let context = cosmic_bg_config::context().ok()?;
+    match Config::load(&context).ok()?.default_background.source {
+        cosmic_bg_config::Source::Path(path) if path.is_file() => Some(path),
+        _ => None,
+    }
+}
+
+/// `first`: this picture comes before the others.
 pub async fn load_each_from_path(
     path: PathBuf,
+    first: Option<PathBuf>,
 ) -> Pin<Box<dyn Send + Stream<Item = (PathBuf, RgbaImage, RgbaImage)>>> {
-    let candidate_paths: Vec<_> = WalkDir::new(path)
+    let mut candidate_paths: Vec<_> = WalkDir::new(path)
         .max_depth(3)
         .follow_links(true)
         .into_iter()
@@ -154,6 +166,9 @@ pub async fn load_each_from_path(
         .filter(|entry| entry.file_type().is_file())
         .map(|entry| entry.path().to_path_buf())
         .collect();
+    if let Some(first) = first {
+        candidate_paths.sort_by_key(|path| *path != first);
+    }
 
     let future = futures_util::stream::iter(candidate_paths)
         .map(|path| {

@@ -259,7 +259,12 @@ pub fn main() -> color_eyre::Result<()> {
     {
         cosmic::app::run::<app::SettingsApp>(settings, args)?;
     }
-    Ok(())
+    // End right here. The usual way first unloads the graphics driver while the threads that listen
+    // to sound and screens still run, and one of them can crash then.
+    unsafe extern "C" {
+        fn _exit(code: std::ffi::c_int) -> !;
+    }
+    unsafe { _exit(0) }
 }
 
 fn init_localizer() {
