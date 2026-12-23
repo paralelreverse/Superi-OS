@@ -1,13 +1,13 @@
-//! "Secpak Sandboxed" / "Scoped" permission pills.
+//! "Sandboxed" / "Scoped" permission pills.
 //!
 //! The pills describe what an app can get on Ultima, not what its Flatpak manifest asks for.
 //! `ultima-secpakd` installs every new app with no access to `~/` (see
 //! `ultima_security_core::policy::AppPermissionPolicy::default_hardened`) and strips `home`,
 //! `host` and dotfile grants. The user can then allow one storage scope preset. So:
 //!
-//! - an app that asks for no user folders is "Secpak Sandboxed";
+//! - an app that asks for no user folders is "Sandboxed";
 //! - an app that asks for specific folders is "Scoped" to them: the most it can ever be given;
-//! - an app that asks for the whole home folder or host is still "Secpak Sandboxed", with a
+//! - an app that asks for the whole home folder or host is still "Sandboxed", with a
 //!   "Home folder blocked" note, because secpakd removes that grant;
 //! - development tools that ask for the host get "Developer Sandbox";
 //! - games are scoped to `~/Games` only, like Proton / umu games.
@@ -218,11 +218,11 @@ pub enum SandboxPill {
 impl SandboxPill {
     pub fn label(&self) -> String {
         match self {
-            Self::SecpakSandboxed => "Secpak Sandboxed".into(),
+            Self::SecpakSandboxed => "Sandboxed".into(),
             Self::DeveloperSandbox => "Developer Sandbox".into(),
             Self::HomeFolderBlocked => "Home folder blocked".into(),
             Self::Scoped(folders) => match folders.as_slice() {
-                [] => "Secpak Sandboxed".into(),
+                [] => "Sandboxed".into(),
                 [one] => format!("Scoped: {} only", one.label()),
                 [a, b] => format!("Scoped: {}, {}", a.label(), b.label()),
                 [a, rest @ ..] => format!("Scoped: {} +{}", a.label(), rest.len()),
@@ -439,7 +439,7 @@ mod tests {
             false,
         );
         assert_eq!(profile.primary_pill(), SandboxPill::SecpakSandboxed);
-        assert_eq!(profile.primary_pill().label(), "Secpak Sandboxed");
+        assert_eq!(profile.primary_pill().label(), "Sandboxed");
         assert_eq!(profile.suggested_preset(), StoragePreset::NoFiles);
     }
 

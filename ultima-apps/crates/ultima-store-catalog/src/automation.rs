@@ -90,7 +90,7 @@ pub struct AppSummary {
     pub app_id: String,
     pub name: String,
     pub verified: bool,
-    /// Main permission pill, e.g. "Secpak Sandboxed", when known.
+    /// Main permission pill, e.g. "Sandboxed", when known.
     pub sandbox: Option<String>,
 }
 

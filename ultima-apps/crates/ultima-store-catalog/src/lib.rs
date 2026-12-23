@@ -2,7 +2,7 @@
 //! kept out of the UI so it is tested in the `ultima-apps` workspace:
 //!
 //! - [`badge`]: Flathub "Verified Official" badges and their colour.
-//! - [`sandbox`]: "Secpak Sandboxed" / "Scoped" pills from Flatpak permissions and the
+//! - [`sandbox`]: "Sandboxed" / "Scoped" pills from Flatpak permissions and the
 //!   `ultima-secpakd` policy model.
 //! - [`extensions`]: the "System Extensions" category.
 //! - [`automation`]: the Store's `org.ultima.AppAutomation` actions.

@@ -1232,6 +1232,13 @@ impl App {
                                         SourceKind::Recommended { enabled: true, .. }
                                     )
                                 })
+                                // Ultima: Flathub is set up for the whole system, not for one user.
+                                && !self.backends.values().any(|backend| {
+                                    backend
+                                        .info_caches()
+                                        .iter()
+                                        .any(|cache| cache.source_id == "flathub")
+                                })
                             {
                                 column = column.push(
                                     widget::column::with_children([
