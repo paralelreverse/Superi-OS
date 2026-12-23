@@ -166,7 +166,7 @@ pub fn dualboot_schema(st: &Phase6ExtState) -> ExtensionPageSchema {
         meta: ExtensionMetadata {
             id: "windows-dualboot".into(),
             title: "Windows Dual-Boot & Migration".into(),
-            icon_name: "drive-harddisk-symbolic".into(),
+            icon_name: "drive-harddisk-system-symbolic".into(),
             subtitle: "BitLocker/NTFS read-only pre-flight · BootNext · copy-only migrator".into(),
         },
         sections: vec![ExtensionSection {

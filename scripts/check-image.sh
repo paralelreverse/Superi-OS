@@ -52,6 +52,13 @@ ok "the AI may not open its door (SELinux)" bash -c "semanage boolean -l -C | gr
 ok "blocking an app's internet would ask for a password" test -x /usr/libexec/ultima/ultima-netguard-helper
 ok "the AI's door stays in the wrong SELinux role" bash -c "semodule -l | grep -qw door"
 
+ok "nobody opens PDFs" test -s /usr/share/applications/org.gnome.Evince.desktop
+ok "the calculator is missing" test -x /usr/bin/gnome-calculator
+ok "login services do not know the desktop, so no screenshots" grep -qx XDG_CURRENT_DESKTOP=COSMIC /usr/lib/environment.d/50-protos.conf
+ok "the Windows key does not open the Start menu" grep -q 'Launcher: "busctl.*StartMenu' /usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions
+for kind in image/jpeg image/png text/calendar video/mp4 audio/mpeg application/pdf; do
+  ok "no standard app for ${kind}" grep -q "^${kind}=" /etc/xdg/mimeapps.list
+done
 ok "cosmic-store is not our Store" test "$(readlink /usr/bin/cosmic-store)" = ultima-store
 ok "the panel does not start" bash -c "ldd /usr/bin/cosmic-panel | grep -c 'not found' | grep -qx 0"
 

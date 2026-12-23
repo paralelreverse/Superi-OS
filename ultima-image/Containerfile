@@ -314,6 +314,7 @@ RUN dnf5 install -y \
         tesseract ffmpeg-free \
         wtype wl-clipboard rclone fuse3 malcontent-control \
         libratbag-ratbagd wayvnc efibootmgr grim || true) && \
+    dnf5 install -y --setopt=install_weak_deps=False gnome-calculator evince && \
     dnf5 remove -y gnome-system-monitor kde-connect scrcpy && \
     if [ -x /usr/bin/cosmic-notifications ] && [ ! -e /usr/libexec/ultima/cosmic-notifications.upstream ]; then \
         mv /usr/bin/cosmic-notifications /usr/libexec/ultima/cosmic-notifications.upstream; fi && \
@@ -323,7 +324,7 @@ RUN dnf5 install -y \
         if [ -f "$f" ] && ! grep -q '^NoDisplay=true' "$f"; then sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; fi; \
     done && \
     rm -f /etc/xdg/autostart/com.system76.CosmicInitialSetup*.desktop /etc/xdg/autostart/nvidia-settings*.desktop && \
-    { echo '[Default Applications]'; \
+    { echo '[Default Applications]'; echo 'application/pdf=org.gnome.Evince.desktop'; \
       for app in org.ultima.Files org.ultima.Player org.ultima.Music org.ultima.Photos org.ultima.Calendar org.ultima.WinHandler; do \
           sed -n 's/^MimeType=//p' "/usr/share/applications/${app}.desktop" | tr ';' '\n' | sed '/^$/d' | sed "s|\$|=${app}.desktop|" || exit 1; \
       done; } > /etc/xdg/mimeapps.list && \
