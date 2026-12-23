@@ -1,0 +1,23 @@
+name: Temporary - install on 4 GB, kept awake
+on: {push: {branches: [ci/live-4gb]}}
+permissions: {contents: read, actions: read}
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3]}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf
+          sudo chmod 666 /dev/kvm; df -h .
+      - uses: actions/download-artifact@v8
+        with: {name: protos-0.1-x86_64.iso, run-id: "51278160185", github-token: "${{ github.token }}"}
+      - run: |
+          (while sleep 60; do df -h --output=avail . | tail -1; du -sh disk.img | cut -f1; free -m | sed -n 2p; done > host.log) &
+          python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi text
+        env: {MEMORY: 4096, LIVE_PATCH: "${{ matrix.n != 3 && 'patch-awake.sh' || '' }}", SLOW: 2, DISK_OPTS: ",throttling.bps-total=90000000,throttling.iops-total=150", STICK_OPTS: ",throttling.bps-total=40000000"}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "slow-${{ matrix.n }}", path: "shots\nserial-*.log\nhost.log"}
