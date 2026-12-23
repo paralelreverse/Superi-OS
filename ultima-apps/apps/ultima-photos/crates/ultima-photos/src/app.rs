@@ -3,6 +3,7 @@
 
 use crate::automation::{self, ActiveAppContext, AutomationResult, Reply, Request};
 use crate::thumbs;
+use crate::viewer::{self, Viewer};
 use cosmic::app::{Core, Task};
 use cosmic::iced::widget::container as iced_container;
 use cosmic::iced::{Alignment, Background, Border, Color, ContentFit, Length, Subscription};
@@ -63,6 +64,9 @@ pub enum Message {
     SaveWho,
     WhoSaved(Result<String, String>),
     OpenSelected,
+    CloseViewer,
+    StepViewer(isize),
+    EscapeViewer,
     ShowInFolder,
     ShowMore,
     Import,
@@ -88,6 +92,8 @@ pub struct PhotosApp {
     status: Option<String>,
     /// Name being typed for the person in the chosen photo.
     who: Option<String>,
+    /// The picture shown large.
+    viewer: Option<Viewer>,
 }
 
 /// Tells the face finder who is in a photo. It gives the name to the same face in the other photos too.
@@ -202,6 +208,20 @@ impl PhotosApp {
         thumb_task(self.pending_thumbs())
     }
 
+    /// Shows a photo large. Next and previous go through the photos on the screen.
+    fn open(&mut self, path: &Path) {
+        let list = group_photos(&self.visible(), self.granularity)
+            .iter()
+            .flat_map(|g| g.items.iter().copied())
+            .map({
+                let visible = self.visible();
+                move |i| visible[i].path.clone()
+            })
+            .collect();
+        self.selected = Some(path.to_path_buf());
+        self.viewer = Some(Viewer::new(list, path));
+    }
+
     fn set_favorite(&mut self, path: &Path, favorite: bool) -> Result<(), String> {
         if self.library.find(path).is_none() {
             return Err(format!("{} is not in the library", path.display()));
@@ -299,10 +319,10 @@ impl PhotosApp {
                 _ => (AutomationResult::err("No such photo in the library"), Task::none()),
             },
             "open_photo" => match target {
-                Some(p) if self.library.find(&p).is_some() => match open_with_default_app(&p) {
-                    Ok(()) => (AutomationResult::ok(format!("Opened {}", p.display()), None), Task::none()),
-                    Err(e) => (AutomationResult::err(format!("Could not open: {e}")), Task::none()),
-                },
+                Some(p) if self.library.find(&p).is_some() => {
+                    self.open(&p);
+                    (AutomationResult::ok(format!("Opened {}", p.display()), None), Task::none())
+                }
                 _ => (AutomationResult::err("No photo given or selected"), Task::none()),
             },
             "set_favorite" => match target {
@@ -677,7 +697,7 @@ impl PhotosApp {
 
 impl cosmic::Application for PhotosApp {
     type Executor = cosmic::executor::Default;
-    type Flags = ();
+    type Flags = Vec<PathBuf>;
     type Message = Message;
     const APP_ID: &'static str = APP_ID;
 
@@ -689,10 +709,12 @@ impl cosmic::Application for PhotosApp {
         &mut self.core
     }
 
-    fn init(core: Core, _flags: Self::Flags) -> (Self, Task<Self::Message>) {
+    fn init(core: Core, files: Self::Flags) -> (Self, Task<Self::Message>) {
         let mut expanded = HashSet::new();
         expanded.insert(Section::Albums);
         expanded.insert(Section::Objects);
+        let viewer = Viewer::from_files(files);
+        let alone = viewer.is_some();
         let app = Self {
             core,
             library: Library::default(),
@@ -702,21 +724,29 @@ impl cosmic::Application for PhotosApp {
             granularity: Granularity::Months,
             expanded,
             thumbs: HashMap::new(),
-            selected: None,
+            selected: viewer.as_ref().map(|v| v.path().to_path_buf()),
             favorites: FavoritesStore::load_default(),
             limit: PAGE,
             status: None,
             who: None,
             by_content: HashSet::new(),
+            viewer,
         };
-        (app, scan_task())
+        (app, if alone { Task::none() } else { scan_task() })
     }
 
     fn subscription(&self) -> Subscription<Self::Message> {
-        automation::subscription()
+        if self.viewer.is_some() {
+            Subscription::batch([automation::subscription(), viewer::keys()])
+        } else {
+            automation::subscription()
+        }
     }
 
     fn view(&self) -> Element<'_, Self::Message> {
+        if let Some(viewer) = &self.viewer {
+            return viewer.view(self.library.find(viewer.path()).map(|p| p.meta.favorite));
+        }
         let count = self.visible().len();
         let mut content = Column::new()
             .spacing(10)
@@ -832,9 +862,7 @@ impl cosmic::Application for PhotosApp {
             }
             Message::ClickPhoto(path) => {
                 if self.selected.as_ref() == Some(&path) {
-                    if let Err(e) = open_with_default_app(&path) {
-                        self.status = Some(format!("Could not open the photo: {e}"));
-                    }
+                    self.open(&path);
                 } else {
                     self.selected = Some(path);
                 }
@@ -884,12 +912,22 @@ impl cosmic::Application for PhotosApp {
                 }
             },
             Message::OpenSelected => {
-                if let Some(path) = &self.selected {
-                    if let Err(e) = open_with_default_app(path) {
-                        self.status = Some(format!("Could not open the photo: {e}"));
-                    }
+                if let Some(path) = self.selected.clone() {
+                    self.open(&path);
                 }
                 Task::none()
+            }
+            Message::StepViewer(by) => {
+                if let Some(viewer) = &mut self.viewer {
+                    viewer.step(by);
+                    self.selected = Some(viewer.path().to_path_buf());
+                }
+                Task::none()
+            }
+            Message::EscapeViewer if self.viewer.as_ref().is_some_and(|v| v.alone) => cosmic::iced::exit(),
+            Message::EscapeViewer | Message::CloseViewer => {
+                // The library was not read yet when a single picture was opened.
+                if self.viewer.take().is_some_and(|v| v.alone) { scan_task() } else { Task::none() }
             }
             Message::ShowInFolder => {
                 if let Some(dir) = self.selected.as_deref().and_then(Path::parent) {

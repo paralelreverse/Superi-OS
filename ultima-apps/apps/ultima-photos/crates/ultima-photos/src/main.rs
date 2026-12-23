@@ -5,6 +5,7 @@
 mod app;
 mod automation;
 mod thumbs;
+mod viewer;
 
 fn main() -> cosmic::iced::Result {
     tracing_subscriber::fmt()
@@ -15,5 +16,6 @@ fn main() -> cosmic::iced::Result {
         .init();
     let settings = cosmic::app::Settings::default()
         .size(cosmic::iced::Size::new(1080.0, 680.0));
-    cosmic::app::run::<app::PhotosApp>(settings, ())
+    let files = std::env::args().skip(1).filter_map(|a| viewer::file_of(&a)).collect();
+    cosmic::app::run::<app::PhotosApp>(settings, files)
 }

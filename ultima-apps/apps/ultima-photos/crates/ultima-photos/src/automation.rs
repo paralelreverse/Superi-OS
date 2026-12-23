@@ -72,7 +72,7 @@ pub fn capabilities() -> Vec<AppCapability> {
         cap("set_grouping", r#"Group the grid by years, months or days. params: {"granularity":"months"}"#),
         cap("list_tags", "Return the sidebar counts: object tags, people, places and albums"),
         cap("select_photo", r#"Select a photo. params: {"path":"/home/me/Pictures/a.jpg"}"#),
-        cap("open_photo", r#"Open a photo in the default image viewer. params: {"path":"..."} (default: the selection)"#),
+        cap("open_photo", r#"Show a photo large. params: {"path":"..."} (default: the selection)"#),
         cap("set_favorite", r#"Mark or unmark a favourite. params: {"path":"...","favorite":true} (default path: the selection)"#),
         cap("rescan", "Rescan the photo folders"),
     ]

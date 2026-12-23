@@ -324,7 +324,7 @@ RUN dnf5 install -y \
     done && \
     rm -f /etc/xdg/autostart/com.system76.CosmicInitialSetup*.desktop /etc/xdg/autostart/nvidia-settings*.desktop && \
     { echo '[Default Applications]'; \
-      for app in org.ultima.Files org.ultima.Player org.ultima.Music org.ultima.WinHandler; do \
+      for app in org.ultima.Files org.ultima.Player org.ultima.Music org.ultima.Photos org.ultima.Calendar org.ultima.WinHandler; do \
           sed -n 's/^MimeType=//p' "/usr/share/applications/${app}.desktop" | tr ';' '\n' | sed '/^$/d' | sed "s|\$|=${app}.desktop|" || exit 1; \
       done; } > /etc/xdg/mimeapps.list && \
     dnf5 clean all && \
