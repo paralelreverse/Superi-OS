@@ -33,24 +33,8 @@ pub const MANAGED_COSMIC_KEYS: &[&str] = &[
     "com.system76.CosmicPanel.Dock/v1/plugins_center",
     "com.system76.CosmicPanel.Dock/v1/plugins_wings",
     "com.system76.CosmicPanel.Dock/v1/size",
-    // Theme mode & Dark/Light builders
+    // Light or dark. The colours themselves are files in /usr/share/ultima/themes (see `apply::import_colours`).
     "com.system76.CosmicTheme.Mode/v1/is_dark",
-    "com.system76.CosmicTheme.Dark/v1/active_hint",
-    "com.system76.CosmicTheme.Dark/v1/is_frosted",
-    "com.system76.CosmicTheme.Dark.Builder/v1/accent",
-    "com.system76.CosmicTheme.Dark.Builder/v1/active_hint",
-    "com.system76.CosmicTheme.Dark.Builder/v1/bg_color",
-    "com.system76.CosmicTheme.Dark.Builder/v1/corner_radii",
-    "com.system76.CosmicTheme.Dark.Builder/v1/is_frosted",
-    "com.system76.CosmicTheme.Dark.Builder/v1/neutral_tint",
-    "com.system76.CosmicTheme.Light/v1/active_hint",
-    "com.system76.CosmicTheme.Light/v1/is_frosted",
-    "com.system76.CosmicTheme.Light.Builder/v1/accent",
-    "com.system76.CosmicTheme.Light.Builder/v1/active_hint",
-    "com.system76.CosmicTheme.Light.Builder/v1/bg_color",
-    "com.system76.CosmicTheme.Light.Builder/v1/corner_radii",
-    "com.system76.CosmicTheme.Light.Builder/v1/is_frosted",
-    "com.system76.CosmicTheme.Light.Builder/v1/neutral_tint",
     // Compositor border hint
     "com.system76.CosmicComp/v1/active_hint",
 ];
@@ -153,25 +137,17 @@ pub fn get_pack_spec(id: ThemePackId) -> ThemePackSpec {
             cosmic_overrides: vec![
                 ov("com.system76.CosmicTheme.Mode/v1/is_dark", "true"),
                 ov("com.system76.CosmicComp/v1/active_hint", "false"),
-                ov("com.system76.CosmicTheme.Dark/v1/active_hint", "1"),
-                ov("com.system76.CosmicTheme.Dark/v1/is_frosted", "true"),
-                ov("com.system76.CosmicTheme.Dark.Builder/v1/active_hint", "1"),
-                ov("com.system76.CosmicTheme.Dark.Builder/v1/is_frosted", "true"),
                 ov(
-                    "com.system76.CosmicTheme.Dark.Builder/v1/accent",
-                    "Some((red: 0.310, green: 0.620, blue: 0.890))",
+                                    "Some((red: 0.310, green: 0.620, blue: 0.890))",
                 ),
                 ov(
-                    "com.system76.CosmicTheme.Dark.Builder/v1/bg_color",
-                    "Some((red: 0.095, green: 0.145, blue: 0.215, alpha: 0.78))",
+                                    "Some((red: 0.095, green: 0.145, blue: 0.215, alpha: 0.78))",
                 ),
                 ov(
-                    "com.system76.CosmicTheme.Dark.Builder/v1/neutral_tint",
-                    "Some((red: 0.160, green: 0.230, blue: 0.320))",
+                                    "Some((red: 0.160, green: 0.230, blue: 0.320))",
                 ),
                 ov(
-                    "com.system76.CosmicTheme.Dark.Builder/v1/corner_radii",
-                    "(\n    radius_0: (0.0, 0.0, 0.0, 0.0),\n    radius_xs: (4.0, 4.0, 4.0, 4.0),\n    radius_s: (6.0, 6.0, 6.0, 6.0),\n    radius_m: (8.0, 8.0, 8.0, 8.0),\n    radius_l: (12.0, 12.0, 12.0, 12.0),\n    radius_xl: (999.0, 999.0, 999.0, 999.0),\n)",
+                                    "(\n    radius_0: (0.0, 0.0, 0.0, 0.0),\n    radius_xs: (4.0, 4.0, 4.0, 4.0),\n    radius_s: (6.0, 6.0, 6.0, 6.0),\n    radius_m: (8.0, 8.0, 8.0, 8.0),\n    radius_l: (12.0, 12.0, 12.0, 12.0),\n    radius_xl: (999.0, 999.0, 999.0, 999.0),\n)",
                 ),
                 ov("com.system76.CosmicPanel/v1/entries", "[\n    \"Panel\",\n]"),
                 ov("com.system76.CosmicPanel.Panel/v1/anchor", "Bottom"),
@@ -219,25 +195,17 @@ button.suggested-action {
             cosmic_overrides: vec![
                 ov("com.system76.CosmicTheme.Mode/v1/is_dark", "false"),
                 ov("com.system76.CosmicComp/v1/active_hint", "false"),
-                ov("com.system76.CosmicTheme.Light/v1/active_hint", "2"),
-                ov("com.system76.CosmicTheme.Light/v1/is_frosted", "false"),
-                ov("com.system76.CosmicTheme.Light.Builder/v1/active_hint", "2"),
-                ov("com.system76.CosmicTheme.Light.Builder/v1/is_frosted", "false"),
                 ov(
-                    "com.system76.CosmicTheme.Light.Builder/v1/accent",
-                    "Some((red: 0.145, green: 0.365, blue: 0.855))",
+                                    "Some((red: 0.145, green: 0.365, blue: 0.855))",
                 ),
                 ov(
-                    "com.system76.CosmicTheme.Light.Builder/v1/bg_color",
-                    "Some((red: 0.925, green: 0.914, blue: 0.847, alpha: 1.0))",
+                                    "Some((red: 0.925, green: 0.914, blue: 0.847, alpha: 1.0))",
                 ),
                 ov(
-                    "com.system76.CosmicTheme.Light.Builder/v1/neutral_tint",
-                    "Some((red: 0.850, green: 0.835, blue: 0.775))",
+                                    "Some((red: 0.850, green: 0.835, blue: 0.775))",
                 ),
                 ov(
-                    "com.system76.CosmicTheme.Light.Builder/v1/corner_radii",
-                    "(\n    radius_0: (0.0, 0.0, 0.0, 0.0),\n    radius_xs: (2.0, 2.0, 2.0, 2.0),\n    radius_s: (3.0, 3.0, 3.0, 3.0),\n    radius_m: (4.0, 4.0, 4.0, 4.0),\n    radius_l: (6.0, 6.0, 6.0, 6.0),\n    radius_xl: (8.0, 8.0, 8.0, 8.0),\n)",
+                                    "(\n    radius_0: (0.0, 0.0, 0.0, 0.0),\n    radius_xs: (2.0, 2.0, 2.0, 2.0),\n    radius_s: (3.0, 3.0, 3.0, 3.0),\n    radius_m: (4.0, 4.0, 4.0, 4.0),\n    radius_l: (6.0, 6.0, 6.0, 6.0),\n    radius_xl: (8.0, 8.0, 8.0, 8.0),\n)",
                 ),
                 ov("com.system76.CosmicPanel/v1/entries", "[\n    \"Panel\",\n]"),
                 ov("com.system76.CosmicPanel.Panel/v1/anchor", "Bottom"),
@@ -281,25 +249,17 @@ button.suggested-action {
             cosmic_overrides: vec![
                 ov("com.system76.CosmicTheme.Mode/v1/is_dark", "true"),
                 ov("com.system76.CosmicComp/v1/active_hint", "false"),
-                ov("com.system76.CosmicTheme.Dark/v1/active_hint", "0"),
-                ov("com.system76.CosmicTheme.Dark/v1/is_frosted", "true"),
-                ov("com.system76.CosmicTheme.Dark.Builder/v1/active_hint", "0"),
-                ov("com.system76.CosmicTheme.Dark.Builder/v1/is_frosted", "true"),
                 ov(
-                    "com.system76.CosmicTheme.Dark.Builder/v1/accent",
-                    "Some((red: 0.000, green: 0.478, blue: 1.000))",
+                                    "Some((red: 0.000, green: 0.478, blue: 1.000))",
                 ),
                 ov(
-                    "com.system76.CosmicTheme.Dark.Builder/v1/bg_color",
-                    "Some((red: 0.118, green: 0.122, blue: 0.133, alpha: 0.82))",
+                                    "Some((red: 0.118, green: 0.122, blue: 0.133, alpha: 0.82))",
                 ),
                 ov(
-                    "com.system76.CosmicTheme.Dark.Builder/v1/neutral_tint",
-                    "Some((red: 0.180, green: 0.184, blue: 0.200))",
+                                    "Some((red: 0.180, green: 0.184, blue: 0.200))",
                 ),
                 ov(
-                    "com.system76.CosmicTheme.Dark.Builder/v1/corner_radii",
-                    "(\n    radius_0: (0.0, 0.0, 0.0, 0.0),\n    radius_xs: (6.0, 6.0, 6.0, 6.0),\n    radius_s: (10.0, 10.0, 10.0, 10.0),\n    radius_m: (14.0, 14.0, 14.0, 14.0),\n    radius_l: (20.0, 20.0, 20.0, 20.0),\n    radius_xl: (999.0, 999.0, 999.0, 999.0),\n)",
+                                    "(\n    radius_0: (0.0, 0.0, 0.0, 0.0),\n    radius_xs: (6.0, 6.0, 6.0, 6.0),\n    radius_s: (10.0, 10.0, 10.0, 10.0),\n    radius_m: (14.0, 14.0, 14.0, 14.0),\n    radius_l: (20.0, 20.0, 20.0, 20.0),\n    radius_xl: (999.0, 999.0, 999.0, 999.0),\n)",
                 ),
                 ov(
                     "com.system76.CosmicPanel/v1/entries",

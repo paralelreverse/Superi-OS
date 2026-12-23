@@ -129,6 +129,8 @@ pub fn apply_pack(paths: &ThemerPaths, pack_id: ThemePackId) -> Result<ThemerSta
         write_file_creating_parents(&p, value)?;
     }
 
+    import_colours(paths, pack_id);
+
     update_gtk_css(&paths.gtk3_css, &spec.gtk_css)?;
     update_gtk_css(&paths.gtk4_css, &spec.gtk_css)?;
 
@@ -137,6 +139,19 @@ pub fn apply_pack(paths: &ThemerPaths, pack_id: ThemePackId) -> Result<ThemerSta
     state.updated_epoch_secs = now_epoch_secs();
     save_state(paths, &state)?;
     Ok(state)
+}
+
+/// Colours, corners and glass of a pack. COSMIC makes the finished theme from the file and every open
+/// window changes at once. Does nothing in tests and on a PC without these files.
+fn import_colours(paths: &ThemerPaths, pack_id: ThemePackId) {
+    let file = Path::new("/usr/share/ultima/themes").join(format!("{}.ron", pack_id.id()));
+    if !file.is_file() || ThemerPaths::from_env().cosmic_dir != paths.cosmic_dir {
+        return;
+    }
+    let done = std::process::Command::new("cosmic-settings").args(["appearance", "import"]).arg(&file).status();
+    if !done.as_ref().is_ok_and(|s| s.success()) {
+        tracing::warn!(?done, "the colours of {} could not be used", pack_id.id());
+    }
 }
 
 /// Validates and installs a Niri/Smithay/`cosmic-comp` compatible GLSL ES 3.00
