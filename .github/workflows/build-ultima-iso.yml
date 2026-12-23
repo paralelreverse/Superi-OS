@@ -39,10 +39,10 @@ jobs:
           retention-days: 14
 
   test:
-    name: Start and install (${{ matrix.firmware }} ${{ matrix.install }})
+    name: Test (${{ matrix.firmware }} ${{ matrix.install }}${{ matrix.pc }})
     needs: iso
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -50,6 +50,9 @@ jobs:
           - {firmware: uefi, install: clicks}
           - {firmware: uefi, install: text}
           - {firmware: bios, install: text}
+          - {firmware: uefi, install: look}
+          # The owner's test PC: 4 GB of memory and a hard disk.
+          - {firmware: uefi, install: text, pc: " 4 GB", memory: 4096, slow: 2, disk: ",throttling.bps-total=90000000,throttling.iops-total=150", stick: ",throttling.bps-total=40000000"}
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space and install tools
@@ -62,10 +65,15 @@ jobs:
         with:
           name: protos-0.1-x86_64.iso
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso ${{ matrix.firmware }} ${{ matrix.install }}
+        env:
+          MEMORY: ${{ matrix.memory || 8192 }}
+          SLOW: ${{ matrix.slow || 1 }}
+          DISK_OPTS: ${{ matrix.disk }}
+          STICK_OPTS: ${{ matrix.stick }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vm-${{ matrix.firmware }}-${{ matrix.install }}
+          name: vm-${{ matrix.firmware }}-${{ matrix.install }}-${{ matrix.memory || 8192 }}
           path: |
             shots
             serial-*.log

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Start a live ISO in a virtual PC, install it to an empty disk, then start that disk.
 
-Usage: test-live-iso.py <iso> <uefi|bios> [clicks|text]
+Usage: test-live-iso.py <iso> <uefi|bios> [clicks|text|look]
 clicks installs through the installer's window with mouse and keyboard, the way a person
-does; text installs with an answer file. Without either it only starts the live desktop.
+does; text installs with an answer file; look clicks through the live desktop (Start menu, trash,
+corner panel, Settings, Store) and leaves a picture of each. Without any of these it only starts the live desktop.
 LIVE_PATCH=<script> runs that script as root in the live system first, to try a change
 without building a new ISO. Needs QEMU, KVM and (for uefi) OVMF. Leaves screenshots in shots/ and logs in *.log,
 and exits with an error if a step does not get where it should.
@@ -12,7 +13,8 @@ import http.server, json, os, re, socket, subprocess, sys, threading, time
 
 ISO, FIRMWARE = sys.argv[1:3]
 INSTALL = sys.argv[3] if len(sys.argv) > 3 else ""
-PASSWORD = "ultimatest1"
+PASSWORD = "protostest1"
+SLOW = float(os.environ.get("SLOW", "1"))      # stretches every wait
 os.makedirs("shots", exist_ok=True)
 os.makedirs("www", exist_ok=True)
 
@@ -23,7 +25,15 @@ echo "@@ failed units"; systemctl --failed --no-legend --plain
 echo "@@ time"; systemd-analyze; systemctl get-default; systemctl is-active graphical.target
 echo "@@ gpu"; lsmod | grep -E '^(nvidia|nouveau|amdgpu|i915|xe|virtio_gpu)'
 echo "@@ disks"; lsblk -o NAME,SIZE,TYPE,FSTYPE,TRAN,MOUNTPOINTS; df -h / /var/tmp; findmnt -no OPTIONS /sysroot
+echo "@@ memory"; free -m; swapon --show; ps -eo rss,comm --sort=-rss | head -40
+echo "@@ slowest"; systemd-analyze blame | head -25; systemd-analyze critical-chain | head -40
+echo "@@ user services"; sudo -u "$(id -nu 1000)" XDG_RUNTIME_DIR=/run/user/1000 systemctl --user --no-pager --plain list-units 'ultima*' --all --no-legend < /dev/null
+echo "@@ pressure"; head /proc/pressure/{cpu,io,memory}
 echo "@@ sessions"; loginctl --no-legend; pgrep -a cosmic | head -30
+echo "@@ ai"; systemctl is-active ultima-ai.socket ultima-ai-search.socket; ls -l /usr/share/ultima/ai/*; ultima-ai-allowed && echo "AI is on" || echo "AI is off"
+echo "@@ names"; grep -rlE "^Name=.*(COSMIC|Ultima|Fedora)" /usr/share/applications /var/lib/flatpak/exports/share/applications; bootctl list 2>/dev/null | grep title; grep -h ^title /boot/loader/entries/*; efibootmgr
+echo "@@ sound services"; systemctl --no-pager status ultima-sound-start ultima-sound-greeter | grep -E "Active|ultima-startup"
+echo "@@ zone"; timedatectl | head -4; firewall-cmd --get-default-zone; flatpak list
 echo "@@ errors"; journalctl -b -p 3 --no-pager | tail -60
 """
 open("www/live.sh", "w").write(DIAG.replace("$1", "LIVE") + """
@@ -47,11 +57,17 @@ user --name=tester --password={PASSWORD} --plaintext --groups=wheel
 poweroff
 K
 export LANG=en_US.UTF-8 TERM=linux
-timeout 1500 anaconda --text --noninteractive --kickstart=/tmp/test.ks
+timeout 5400 anaconda --text --noninteractive --kickstart=/tmp/test.ks
 echo "@@ INSTALL-EXIT $?"
 tail -n 60 /tmp/anaconda.log; grep -iE 'error|traceback' -A12 /tmp/program.log /tmp/storage.log | tail -60
 echo "@@ INSTALL-DONE"
 sync; systemctl poweroff
+""")
+open("www/after.sh", "w").write("""exec > /dev/ttyS0 2>&1
+echo; echo "@@ AFTER"; coredumpctl --no-legend list 2>/dev/null && echo "@@ CRASHED"
+free -m; pgrep -a 'cosmic|ultima'; journalctl --user -M liveuser@ -b -p 4 --no-pager 2>/dev/null | tail -80
+journalctl -b --no-pager | grep -iE 'panick|segfault|ultima|homebound' | tail -80
+echo "@@ AFTER-DONE"
 """)
 if os.environ.get("LIVE_PATCH"):
     open("www/patch.sh", "w").write(open(os.environ["LIVE_PATCH"]).read() + """
@@ -82,13 +98,13 @@ class PC:
     def __init__(self, name, with_iso):
         self.name, self.t0 = name, time.time()
         self.serial = f"serial-{name}.log"
-        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "4", "-m", "8192",
+        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "4", "-m", os.environ.get("MEMORY", "8192"),
                "-device", "qemu-xhci,id=xhci", "-device", "usb-tablet", "-device", "virtio-vga", "-display", "none", "-no-reboot",
                "-nic", "user,model=virtio-net-pci", "-audiodev", "none,id=a0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=a0",
                "-serial", f"file:{self.serial}", "-qmp", f"unix:{name}.sock,server,nowait",
-               "-drive", "if=none,id=d0,format=raw,discard=unmap,file=disk.img", "-device", "ide-hd,bus=ide.0,drive=d0,bootindex=1" if not with_iso else "ide-hd,bus=ide.0,drive=d0"]
+               "-drive", "if=none,id=d0,format=raw,discard=unmap,file=disk.img" + os.environ.get("DISK_OPTS", ""), "-device", "ide-hd,bus=ide.0,drive=d0,bootindex=1" if not with_iso else "ide-hd,bus=ide.0,drive=d0"]
         if with_iso:
-            cmd += ["-drive", f"if=none,id=stick,format=raw,readonly=on,file={ISO}",
+            cmd += ["-drive", f"if=none,id=stick,format=raw,readonly=on,file={ISO}" + os.environ.get("STICK_OPTS", ""),
                     "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"]
         if FIRMWARE == "uefi":
             if not os.path.exists("vars.fd"):
@@ -150,13 +166,13 @@ class PC:
         return tuple(data[at:at + 3])
 
     def watch(self, seconds, every=10):
-        end = time.time() + seconds
+        end = time.time() + seconds * SLOW
         while time.time() < end and self.vm.poll() is None:
             self.shot()
             time.sleep(every)
 
     def wait_serial(self, marker, seconds, every=30):
-        end = time.time() + seconds
+        end = time.time() + seconds * SLOW
         while time.time() < end:
             if marker in open(self.serial, errors="replace").read():
                 return True
@@ -169,22 +185,36 @@ class PC:
     def run(self, user, password, script, marker, seconds):
         """Log in on a text console and run one of the scripts above as root."""
         self.key("ctrl", "alt", "f3")
-        time.sleep(4)
+        time.sleep(4 * SLOW)
         self.type(user + "\n")
-        time.sleep(3)
+        time.sleep(3 * SLOW)
         if password:
             self.type(password + "\n")
-            time.sleep(4)
+            time.sleep(4 * SLOW)
         self.shot("-console")
         self.type(f"curl -s 10.0.2.2:8000/{script} > /tmp/t\n")
         time.sleep(3)
         self.type("sudo bash /tmp/t\n")
         if password:
-            time.sleep(2)
+            time.sleep(2 * SLOW)
             self.type(password + "\n")
         done = self.wait_serial(marker, seconds)
         self.shot("-after")
         return done
+
+    def run_quiet(self, command):
+        """Start a program on the desktop with the keyboard, through the launcher's terminal."""
+        open("www/do.sh", "w").write(command + " &\n")
+        self.key("ctrl", "alt", "f3")
+        time.sleep(2)
+        if not getattr(self, "logged_in", False):
+            self.type("liveuser\n")
+            time.sleep(3)
+            self.type("export XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1\n")
+            self.logged_in = True
+        self.type("curl -s 10.0.2.2:8000/do.sh > d; setsid bash d > /dev/null 2>&1\n")
+        time.sleep(1.5)
+        self.key("ctrl", "alt", "f1")
 
     def off(self):
         if self.vm.poll() is None:
@@ -219,11 +249,60 @@ if os.environ.get("LIVE_PATCH"):
     pc.shot("-patched")
 if INSTALL != "clicks":
     need(pc.run("liveuser", "", "live.sh", "@@ LIVE-DONE", 90), "live system answers")
-    need('PRETTY_NAME="Ultima OS' in read(pc), "live system is called Ultima OS")
+    need('PRETTY_NAME="ProtOS 0.1' in read(pc), "live system is called ProtOS 0.1")
     need("cosmic-comp" in read(pc), "live desktop is running")
+if INSTALL == "look":
+    pc.key("ctrl", "alt", "f1")
+    time.sleep(3)
+    pc.key("esc")                       # the welcome question
+    time.sleep(4)
+    pc.shot("-look0-desktop")
+
+    def look(name, *clicks, wait=6, close=True):
+        for at in clicks:
+            pc.click(*at)
+            time.sleep(wait * SLOW)
+        pc.shot(f"-look-{name}")
+        if close:
+            pc.key("esc")
+            time.sleep(2)
+
+    BOTTOM = 776
+    look("start-menu", (24, BOTTOM), close=False)
+    pc.type("settings")
+    time.sleep(3)
+    pc.shot("-look-start-search")
+    pc.key("ret")
+    time.sleep(12 * SLOW)
+    pc.shot("-look-settings")
+    pc.key("alt", "f4")
+    time.sleep(3)
+    # The right end of the panel: downloads, trash, corner, clock, Hub.
+    for x in range(1040, 1280, 34):
+        look(f"panel-{x}", (x, BOTTOM))
+    for page in "sound", "about", "open assistant", "open file-search", "open storage", "open update", "open hotspot", "open firewall", "open all-apps", "open ext-earbuds", "appearance", "wired":
+        pc.run_quiet(f"cosmic-settings {page}")
+        time.sleep(9 * SLOW)
+        pc.shot("-look-settings-" + page.replace(" ", "-"))
+    pc.run_quiet("cosmic-store settings-extensions")
+    time.sleep(20 * SLOW)
+    pc.shot("-look-store")
+    for app in "ultima-assistant", "cosmic-term", "cosmic-files --trash", "ultima-photos", "cosmic-monitor", "flatpak run io.github.homebound.Homebound":
+        pc.run_quiet(app)
+        time.sleep(14 * SLOW)
+        pc.shot("-look-app-" + app.split()[-1].replace("--", ""))
+    need(pc.run("liveuser", "", "after.sh", "@@ AFTER-DONE", 60), "desktop is still alive after clicking around")
+    need("@@ CRASHED" not in read(pc), "nothing crashed")
 if INSTALL == "clicks":
     NEXT = 405, 702                     # stays in place on every page
-    pc.click(764, 343)                  # "Install Ultima OS" in the welcome question
+    pc.click(764, 343)                  # "Install ProtOS" in the welcome question
+    time.sleep(5)
+    pc.shot("-zone")
+    pc.click(560, 330)                  # a row of the list of cities
+    pc.type("vienna")
+    time.sleep(2)
+    pc.shot("-zone-typed")
+    pc.key("ret")
     pc.watch(60, 10)
     for page in "2-date", "3-method", "4-storage", "5-account":
         pc.click(*NEXT)
@@ -273,9 +352,26 @@ if INSTALL and not failures:
     pc.watch(60, 3)
     pc.watch(30, 10)
     pc.type(PASSWORD + "\n")            # on the login screen
-    pc.watch(60, 10)
+    pc.watch(60, 5)
+    time.sleep(150)
     need(pc.run("tester", PASSWORD, "disk.sh", "@@ DISK-DONE", 90), "installed system starts and accepts the login")
-    need('PRETTY_NAME="Ultima OS' in read(pc), "installed system is called Ultima OS")
+    need('PRETTY_NAME="ProtOS 0.1' in read(pc), "installed system is called ProtOS 0.1")
     need("cosmic-panel" in read(pc), "installed system reaches the desktop")
+    # The everyday start: the first one after installing does extra work.
+    pc.type("sudo systemctl poweroff\n")
+    time.sleep(3 * SLOW)
+    pc.type(PASSWORD + "\n")
+    try:
+        pc.vm.wait(120 * SLOW)
+    except subprocess.TimeoutExpired:
+        pass
+    pc.off()
+    pc = PC("again", False)
+    pc.watch(60, 2)
+    pc.watch(30, 10)
+    pc.type(PASSWORD + "\n")
+    pc.watch(60, 3)
+    time.sleep(150)
+    need(pc.run("tester", PASSWORD, "disk.sh", "@@ DISK-DONE", 90), "installed system starts a second time")
 pc.off()
 sys.exit(1 if failures else 0)
