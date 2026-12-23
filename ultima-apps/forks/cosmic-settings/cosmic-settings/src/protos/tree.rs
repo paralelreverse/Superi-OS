@@ -196,7 +196,6 @@ impl Tree {
         own(pages, s, "cloud");
 
         let s = at("ai");
-        own(pages, s, "ai-download");
         own(pages, s, "assistant");
         own(pages, s, "ai-internet");
         own(pages, s, "file-search");

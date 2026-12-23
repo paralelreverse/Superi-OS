@@ -1,6 +1,5 @@
 //! `llama-server` before 1.1.0 can be attacked through a prepared model file. It is not used.
-//! The models themselves are checked against a fixed SHA256 when they are downloaded
-//! (`ultima-ai-download`), and only that service can write to their folder.
+//! The model itself is checked against a fixed SHA256 when the system is built, and is read-only.
 
 use thiserror::Error;
 

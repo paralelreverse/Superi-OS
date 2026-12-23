@@ -27,7 +27,6 @@ fn places() -> Vec<(&'static str, &'static str, &'static str, PathBuf)> {
         ("music", "Music", "folder-music-symbolic", dir(dirs::audio_dir(), "Music")),
         ("videos", "Videos", "folder-videos-symbolic", dir(dirs::video_dir(), "Videos")),
         ("trash", "Trash", "user-trash-symbolic", home().join(".local/share/Trash")),
-        ("ai", "AI", "folder-symbolic", PathBuf::from("/var/lib/ultima-ai")),
     ]
 }
 

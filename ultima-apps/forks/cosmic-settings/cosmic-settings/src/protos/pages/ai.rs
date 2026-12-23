@@ -1,32 +1,12 @@
-//! The assistant: downloading its model, what it may do, and what it remembers.
+//! The assistant: whether this PC runs the AI, what it may do, and what it remembers.
 
 use crate::protos::tools::*;
 use crate::protos::{Control, Group, Value, group, item};
 use serde_json::{Value as Json, json};
 use std::path::PathBuf;
 
-pub struct Model {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub detail: &'static str,
-    pub bytes: u64,
-    /// Memory the PC should have, in GB.
-    pub memory: f32,
-}
-
-/// The addresses and checksums are in `/usr/share/ultima/ai/models.json`, used by the download service.
-pub const MODELS: [Model; 2] = [
-    Model { id: "small", name: "Small", detail: "Quick, for PCs with 4 GB of memory. Fine for short questions, makes more mistakes.", bytes: 563_036_064, memory: 3.5 },
-    Model { id: "standard", name: "Standard", detail: "Better answers, and understands pictures. For PCs with 8 GB of memory or more.", bytes: 1_302_659_680, memory: 7.0 },
-];
-
-const STATE: &str = "/run/ultima-ai/download.json";
-const ACTIVE: &str = "/var/lib/ultima-ai/models/active";
-
-pub fn installed_model() -> Option<&'static Model> {
-    let id = std::fs::read_to_string(ACTIVE).ok()?;
-    MODELS.iter().find(|m| m.id == id.trim())
-}
+/// Memory in GB from which the AI is on without asking. The same as in `ultima-ai.socket`.
+const ENOUGH: f32 = 6.5;
 
 fn memory_gb() -> f32 {
     let info = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
@@ -34,66 +14,14 @@ fn memory_gb() -> f32 {
     kb / 1_048_576.0
 }
 
-async fn free_bytes(path: &str) -> u64 {
-    let t = out("df", &["--output=avail", "-B1", path]).await.unwrap_or_default();
-    t.lines().nth(1).and_then(|n| n.trim().parse().ok()).unwrap_or(0)
+/// Whether the AI runs on this PC: what a person chose, or else what the PC can handle.
+pub fn is_on() -> bool {
+    let chosen = |file: &str| std::path::Path::new("/var/lib/ultima").join(file).exists();
+    chosen_or_able(chosen("ai-off"), chosen("ai-on"), memory_gb()) && shared::flag("ai_master_enabled", true)
 }
 
-pub async fn download(_: String) -> Vec<Group> {
-    let state: Json = std::fs::read_to_string(STATE).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    let here = installed_model();
-    let mut groups = Vec::new();
-    if state["state"] == "loading" || state["state"] == "checking" {
-        let (done, total) = (state["bytes"].as_u64().unwrap_or(0), state["total"].as_u64().unwrap_or(1).max(1));
-        let part = done as f32 / total as f32;
-        let text = if state["state"] == "checking" {
-            "Checking that everything arrived…".to_string()
-        } else {
-            format!("{:.0} % · {} of {}", part * 100.0, size(done), size(total))
-        };
-        groups.push(group("", vec![
-            item("", "Downloading AI", "You can go on using the PC, and close this window", Control::Progress { part, text }),
-            item("cancel", "Stop", "What has arrived is kept. The next download continues from there.", Control::Button("Stop".into())),
-        ]));
-        return groups;
-    }
-    if state["state"] == "failed" {
-        groups.push(group("", vec![note("The download stopped", state["message"].as_str().unwrap_or("Check the internet connection and try again."))]));
-    }
-    if let Some(m) = here {
-        groups.push(group("On this PC", vec![
-            item("", m.name, m.detail, Control::Info(size(m.bytes))),
-            item("remove", "Remove", "Frees the space. The assistant stops answering.", Control::Danger { button: "Remove".into(), question: "Remove the AI from this PC?".into() }),
-        ]));
-    } else {
-        groups.push(group("", vec![note("Not downloaded yet", "The assistant needs this to answer. It then works on this PC, without the internet, and nothing you write leaves it.")]));
-    }
-    let memory = memory_gb();
-    let free = free_bytes("/var").await;
-    let mut others = Vec::new();
-    for m in MODELS.iter().filter(|m| here.is_none_or(|h| h.id != m.id)) {
-        let control = if free < m.bytes + 2_000_000_000 {
-            Control::Info(format!("Needs {} free space", size(m.bytes + 2_000_000_000)))
-        } else if memory < m.memory {
-            Control::Danger {
-                button: format!("Download ({})", size(m.bytes)),
-                question: format!("This PC has {memory:.0} GB of memory. {} will be very slow on it, and other apps may be closed. Download it anyway?", m.name),
-            }
-        } else {
-            Control::Button(format!("Download ({})", size(m.bytes)))
-        };
-        others.push(item(m.id, m.name, m.detail, control));
-    }
-    groups.push(group(if here.is_some() { "Replace it with" } else { "Choose one" }, others));
-    groups
-}
-
-pub async fn download_act(_: String, id: String, _: Value) -> Result<String, String> {
-    match id.as_str() {
-        "cancel" => helper(&["ai-cancel"]).await,
-        "remove" => helper(&["ai-remove"]).await.map(|_| "Removed.".into()),
-        model => helper(&["ai-download", model]).await,
-    }
+fn chosen_or_able(off: bool, on: bool, memory: f32) -> bool {
+    !off && (on || memory >= ENOUGH)
 }
 
 // --------------------------------------------------------------------------- assistant
@@ -126,10 +54,13 @@ pub async fn assistant(arg: String) -> Vec<Group> {
         return vec![group("", vec![add]), group("It remembers", items)];
     }
     let flag = |k: &str, o: bool| Control::Toggle(shared::flag(k, o));
-    let mut first = vec![item("ai_master_enabled", "Use AI", "Off: the assistant and all AI functions stop", flag("ai_master_enabled", true))];
-    if installed_model().is_none() {
-        first.push(item("get", "AI is not downloaded yet", "", Control::Go("ai-download")));
-    }
+    let memory = memory_gb();
+    let detail = if memory >= ENOUGH {
+        "It works on this PC and without the internet. Nothing you write leaves it.".to_string()
+    } else {
+        format!("This PC has {:.0} GB of memory, and the AI needs 8 GB to work well. You can switch it on anyway, but it will be very slow and other apps may be closed.", memory.ceil())
+    };
+    let first = vec![item("ai", "AI on this PC", detail, Control::Toggle(is_on()))];
     vec![
         group("", first),
         group("Before it changes something", vec![
@@ -164,8 +95,9 @@ pub async fn assistant_act(_: String, id: String, value: Value) -> Result<String
             save_memories(&all)
         }
         "assistant_weather_city" => shared::write(&id, json!(typed(value))),
-        "ai_master_enabled" => {
-            shared::write(&id, json!(on(&value)))?;
+        "ai" => {
+            helper(&["ai", if on(&value) { "on" } else { "off" }]).await?;
+            shared::write("ai_master_enabled", json!(on(&value)))?;
             allow_internet(on(&value) && shared::flag("assistant_internet_enabled", false)).await
         }
         _ => shared::write(&id, json!(on(&value))),
@@ -266,4 +198,17 @@ pub async fn file_search_act(_: String, id: String, value: Value) -> Result<Stri
     shared::write(&id, json!(on(&value)))?;
     let what = if on(&value) { "start" } else { "stop" };
     run("systemctl", &["--user", what, "ultima-enrichd.service"]).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn on_where_the_pc_can_handle_it_unless_somebody_chose() {
+        assert!(chosen_or_able(false, false, 7.6));
+        assert!(!chosen_or_able(false, false, 3.7));
+        assert!(chosen_or_able(false, true, 3.7));
+        assert!(!chosen_or_able(true, false, 15.5));
+    }
 }

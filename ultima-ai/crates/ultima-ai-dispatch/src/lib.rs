@@ -1,4 +1,4 @@
-//! Chooses how `llama-server` runs on this PC, and which downloaded model it gets.
+//! Chooses how `llama-server` runs on this PC, and where its model is.
 
 pub mod installed;
 pub mod version;

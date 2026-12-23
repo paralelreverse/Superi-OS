@@ -4,7 +4,7 @@ polkit.addRule(function (action, subject) {
         return polkit.Result.NOT_HANDLED;
     }
     var command = String(action.lookup("command_line"));
-    if (/^\/usr\/libexec\/ultima\/ultima-settings-helper (sounds (on|off)|ai-download (small|standard)|ai-cancel|ai-remove)$/.test(command)) {
+    if (/^\/usr\/libexec\/ultima\/ultima-settings-helper (sounds|ai) (on|off)$/.test(command)) {
         return polkit.Result.YES;
     }
     return polkit.Result.NOT_HANDLED;

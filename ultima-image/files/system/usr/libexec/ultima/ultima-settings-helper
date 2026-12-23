@@ -38,16 +38,21 @@ case "${1:-}" in
     [[ "${2:-}" =~ ^[0-9A-Fa-f]{4}$ ]] || fail "Unknown start entry."
     efibootmgr --bootnext "$2" > /dev/null
     ;;
-  ai-download)
-    case "${2:-}" in small|standard) ;; *) fail "Unknown model." ;; esac
-    systemctl start --no-block "ultima-ai-download@$2.service"
-    ;;
-  ai-cancel)
-    systemctl stop 'ultima-ai-download@*.service'
-    ;;
-  ai-remove)
-    systemctl stop 'ultima-ai-download@*.service' ultima-ai.socket ultima-ai-proxy.service ultima-llama-server.service || true
-    rm -rf /var/lib/ultima-ai/models /run/ultima-ai/download.json
+  ai)
+    mkdir -p /var/lib/ultima
+    case "${2:-}" in
+      on)
+        rm -f /var/lib/ultima/ai-off
+        touch /var/lib/ultima/ai-on
+        systemctl start ultima-ai.socket
+        ;;
+      off)
+        rm -f /var/lib/ultima/ai-on
+        touch /var/lib/ultima/ai-off
+        systemctl stop ultima-ai.socket ultima-ai-proxy.service ultima-llama-server.service
+        ;;
+      *) fail "Unknown choice." ;;
+    esac
     ;;
   *) fail "Unknown request." ;;
 esac

@@ -52,9 +52,8 @@ pub async fn load() -> Values {
     }
     let phone = ultima_devices::phone::devices().await.unwrap_or_default();
     v.insert("phone", phone.into_iter().find(|d| d.through.is_none()).map_or("Not connected".into(), |d| d.name));
-    v.insert("assistant", on_off(shared::flag("ai_master_enabled", true)));
+    v.insert("assistant", on_off(super::pages::ai::is_on()));
     v.insert("ai-internet", on_off(shared::flag("assistant_internet_enabled", false)));
-    v.insert("ai-download", super::pages::ai::installed_model().map_or("Not downloaded".into(), |m| m.name.to_string()));
     v.insert("file-search", if shared::flag("tier2_multimodal_search", false) { "Names, texts and pictures" } else { "Names and texts" }.into());
     v
 }

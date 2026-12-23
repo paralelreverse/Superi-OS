@@ -59,8 +59,7 @@ static PAGES: &[Def] = &[
     page!("parental", "system-users-symbolic", "Parental controls", "Limits for children's accounts", "family kids child limits", false, apps::parental, apps::parental_act),
     page!("cloud", "folder-remote-symbolic", "Cloud storage", "Google Drive, OneDrive and Dropbox in Files", "sync online google microsoft", false, system::cloud, system::cloud_act),
     // AI and search
-    page!("ai-download", "folder-download-symbolic", "Download AI", "The assistant's brain, stored on this PC", "model language llm install", true, ai::download, ai::download_act),
-    page!("assistant", "user-available-symbolic", "Assistant", "What it may do, and what it remembers", "memory chat confirm", false, ai::assistant, ai::assistant_act),
+    page!("assistant", "user-available-symbolic", "Assistant", "Switch the AI on or off, and what it may do", "ai artificial intelligence memory chat confirm model", false, ai::assistant, ai::assistant_act),
     page!("ai-internet", "network-workgroup-symbolic", "Internet use", "Whether the assistant may look things up", "web search key provider", false, ai::internet, ai::internet_act),
     page!("file-search", "system-search-symbolic", "File search", "How well files can be found", "index pictures content", false, ai::file_search, ai::file_search_act),
     // System

@@ -1,19 +1,17 @@
 [Unit]
 Description=ProtOS: the AI on this PC, without internet
-ConditionPathExists=/var/lib/ultima-ai/models/active
 # Its memory is given back when the door closes it (ultima-ai-proxy.service).
 StopWhenUnneeded=yes
 
 [Service]
 Type=exec
-User=ultima-ai
+DynamicUser=yes
 Environment=ULTIMA_AI_PORT=11436
 ExecStart=/usr/bin/ultima-ai-dispatch
 # Loading a model from a hard disk can take minutes.
 ExecStartPost=/usr/bin/bash -c 'for i in {1..300}; do curl -sf -o /dev/null http://127.0.0.1:11436/health && exit 0; sleep 1; done; exit 1'
 TimeoutStartSec=330
 Restart=no
-StateDirectory=ultima-ai
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes

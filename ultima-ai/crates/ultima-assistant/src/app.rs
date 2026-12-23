@@ -828,16 +828,17 @@ impl cosmic::Application for UltimaAssistantApp {
                     }
                     Err(err) => {
                         self.pending_destructive = None;
-                        let downloaded = std::path::Path::new("/var/lib/ultima-ai/models/active").exists();
-                        if !downloaded {
-                            let _ = std::process::Command::new("ultima-settings-app").args(["open", "ai-download"]).spawn();
+                        // Nobody listens: switched off, by a person or because this PC has too little memory.
+                        let on = std::net::TcpStream::connect(("127.0.0.1", 11435)).is_ok();
+                        if !on {
+                            let _ = std::process::Command::new("ultima-settings-app").args(["open", "assistant"]).spawn();
                         }
                         thread.messages.push(ConversationMessage {
                             is_user: false,
-                            text: if downloaded {
+                            text: if on {
                                 format!("I could not answer: {err}")
                             } else {
-                                "AI is not downloaded yet, so I cannot answer. Settings has just opened at \"Download AI\". It shows how big the download is before it starts.".to_string()
+                                "AI is switched off on this PC, so I cannot answer. On PCs with less than 8 GB of memory it is off from the start, because it would be very slow. Settings has just opened, where you can switch it on.".to_string()
                             },
                             trace: None,
                             actions: Vec::new(),

@@ -8,7 +8,7 @@ pub const CSS_END_MARKER: &str = "/* END ULTIMA-THEMER */";
 
 /// Complete list of per-user `~/.config/cosmic/...` keys managed by
 /// `ultima-themer`. System defaults in `/usr/share/cosmic` are never modified;
-/// removing these files reverts cleanly to the immutable Ultima OS theme.
+/// removing these files reverts cleanly to the immutable ProtOS theme.
 pub const MANAGED_COSMIC_KEYS: &[&str] = &[
     // Panel & Dock structure
     "com.system76.CosmicPanel/v1/entries",
@@ -137,18 +137,6 @@ pub fn get_pack_spec(id: ThemePackId) -> ThemePackSpec {
             cosmic_overrides: vec![
                 ov("com.system76.CosmicTheme.Mode/v1/is_dark", "true"),
                 ov("com.system76.CosmicComp/v1/active_hint", "false"),
-                ov(
-                                    "Some((red: 0.310, green: 0.620, blue: 0.890))",
-                ),
-                ov(
-                                    "Some((red: 0.095, green: 0.145, blue: 0.215, alpha: 0.78))",
-                ),
-                ov(
-                                    "Some((red: 0.160, green: 0.230, blue: 0.320))",
-                ),
-                ov(
-                                    "(\n    radius_0: (0.0, 0.0, 0.0, 0.0),\n    radius_xs: (4.0, 4.0, 4.0, 4.0),\n    radius_s: (6.0, 6.0, 6.0, 6.0),\n    radius_m: (8.0, 8.0, 8.0, 8.0),\n    radius_l: (12.0, 12.0, 12.0, 12.0),\n    radius_xl: (999.0, 999.0, 999.0, 999.0),\n)",
-                ),
                 ov("com.system76.CosmicPanel/v1/entries", "[\n    \"Panel\",\n]"),
                 ov("com.system76.CosmicPanel.Panel/v1/anchor", "Bottom"),
                 ov("com.system76.CosmicPanel.Panel/v1/anchor_gap", "false"),
@@ -195,18 +183,6 @@ button.suggested-action {
             cosmic_overrides: vec![
                 ov("com.system76.CosmicTheme.Mode/v1/is_dark", "false"),
                 ov("com.system76.CosmicComp/v1/active_hint", "false"),
-                ov(
-                                    "Some((red: 0.145, green: 0.365, blue: 0.855))",
-                ),
-                ov(
-                                    "Some((red: 0.925, green: 0.914, blue: 0.847, alpha: 1.0))",
-                ),
-                ov(
-                                    "Some((red: 0.850, green: 0.835, blue: 0.775))",
-                ),
-                ov(
-                                    "(\n    radius_0: (0.0, 0.0, 0.0, 0.0),\n    radius_xs: (2.0, 2.0, 2.0, 2.0),\n    radius_s: (3.0, 3.0, 3.0, 3.0),\n    radius_m: (4.0, 4.0, 4.0, 4.0),\n    radius_l: (6.0, 6.0, 6.0, 6.0),\n    radius_xl: (8.0, 8.0, 8.0, 8.0),\n)",
-                ),
                 ov("com.system76.CosmicPanel/v1/entries", "[\n    \"Panel\",\n]"),
                 ov("com.system76.CosmicPanel.Panel/v1/anchor", "Bottom"),
                 ov("com.system76.CosmicPanel.Panel/v1/anchor_gap", "false"),
@@ -249,18 +225,6 @@ button.suggested-action {
             cosmic_overrides: vec![
                 ov("com.system76.CosmicTheme.Mode/v1/is_dark", "true"),
                 ov("com.system76.CosmicComp/v1/active_hint", "false"),
-                ov(
-                                    "Some((red: 0.000, green: 0.478, blue: 1.000))",
-                ),
-                ov(
-                                    "Some((red: 0.118, green: 0.122, blue: 0.133, alpha: 0.82))",
-                ),
-                ov(
-                                    "Some((red: 0.180, green: 0.184, blue: 0.200))",
-                ),
-                ov(
-                                    "(\n    radius_0: (0.0, 0.0, 0.0, 0.0),\n    radius_xs: (6.0, 6.0, 6.0, 6.0),\n    radius_s: (10.0, 10.0, 10.0, 10.0),\n    radius_m: (14.0, 14.0, 14.0, 14.0),\n    radius_l: (20.0, 20.0, 20.0, 20.0),\n    radius_xl: (999.0, 999.0, 999.0, 999.0),\n)",
-                ),
                 ov(
                     "com.system76.CosmicPanel/v1/entries",
                     "[\n    \"Panel\",\n    \"Dock\",\n]",

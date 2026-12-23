@@ -1,4 +1,4 @@
-//! `ultima-ai-dispatch` starts `llama-server` with the downloaded model, in the way that suits this
+//! `ultima-ai-dispatch` starts `llama-server` with the model of the system, in the way that suits this
 //! PC's graphics card and processor. Runs as `ultima-llama-server.service`, only while it is needed.
 
 use std::os::unix::process::CommandExt;
@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let Some(model) = model else {
-        return Err("no model is downloaded (Settings > AI and search > Download AI)".into());
+        return Err(format!("no model in {folder}").into());
     };
     let server = std::env::var("ULTIMA_LLAMA_SERVER_BIN").unwrap_or_else(|_| "/usr/bin/llama-server".into());
     let said = Command::new(&server).arg("--version").output()?;
