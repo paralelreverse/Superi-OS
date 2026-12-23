@@ -298,7 +298,11 @@ impl Page {
                                 .on_input(move |t| Message::Draft(e, typed.clone(), t))
                                 .on_submit(move |_| save.clone()),
                         )
-                        .push(button::standard("Save").on_press_maybe(self.drafts.contains_key(&i.id).then_some(pressed))),
+                        .push(if i.id == "try" {
+                            button::standard("Listen").on_press(pressed)
+                        } else {
+                            button::standard("Save").on_press_maybe(self.drafts.contains_key(&i.id).then_some(pressed))
+                        }),
                 )
             }
             Control::Enter(value) => {

@@ -118,6 +118,14 @@ struct ClockApplet {
     view_year: i32,
     view_month: u32,
     events: Vec<EdsEventSummary>,
+    twelve_hours: bool,
+}
+
+/// Settings, Time: the switch "24-hour time".
+fn twelve_hours() -> bool {
+    dirs::config_dir()
+        .and_then(|d| fs::read_to_string(d.join("cosmic/com.system76.CosmicAppletTime/v1/military_time")).ok())
+        .is_some_and(|s| s.trim() == "false")
 }
 
 impl cosmic::Application for ClockApplet {
@@ -143,6 +151,7 @@ impl cosmic::Application for ClockApplet {
                 view_year: now.year(),
                 view_month: now.month(),
                 events: load_eds_events(),
+                twelve_hours: twelve_hours(),
             },
             Task::none(),
         )
@@ -167,7 +176,8 @@ impl cosmic::Application for ClockApplet {
 
     fn view(&self) -> Element<'_, Self::Message> {
         let applet = &self.core.applet;
-        let now = applet.text(Local::now().format("%H:%M").to_string());
+        let format = if self.twelve_hours { "%-I:%M %p" } else { "%H:%M" };
+        let now = applet.text(Local::now().format(format).to_string());
         applet.autosize_window(applet.text_button(now, Message::TogglePopup)).into()
     }
 
@@ -249,7 +259,10 @@ impl cosmic::Application for ClockApplet {
 
     fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
         match message {
-            Message::Tick => Task::none(),
+            Message::Tick => {
+                self.twelve_hours = twelve_hours();
+                Task::none()
+            }
             Message::Escape if self.popup.is_some() => self.update(Message::TogglePopup),
             Message::Escape => Task::none(),
             Message::TogglePopup => {

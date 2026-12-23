@@ -1,12 +1,13 @@
 [Desktop Entry]
 Name=Calendar
 GenericName=Calendar
-Comment=Plan events in the calendars ProtOS shares through Evolution Data Server
+Comment=Your events, also shown in The Hub
 Type=Application
 Icon=org.ultima.Calendar
 Exec=ultima-calendar %F
 Terminal=false
+MimeType=text/calendar;
 StartupNotify=true
 StartupWMClass=org.ultima.Calendar
 Categories=Office;Calendar;
-Keywords=Calendar;Events;Schedule;Agenda;EDS;ProtOS;
+Keywords=Calendar;Events;Schedule;Agenda;

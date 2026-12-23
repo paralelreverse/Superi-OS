@@ -123,10 +123,8 @@ pub fn read_rollback_points() -> Result<BootcStatus, String> {
     if fallback.success() {
         bootc::parse_rpm_ostree_status(&fallback.stdout)
     } else {
-        Err(format!(
-            "Could not read rollback points: {}",
-            out.error_summary(1)
-        ))
+        tracing::warn!("no rollback points: {}", out.error_summary(1));
+        Err("Earlier versions are kept on an installed ProtOS, not on the live USB.".into())
     }
 }
 

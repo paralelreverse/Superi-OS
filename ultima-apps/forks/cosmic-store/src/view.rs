@@ -163,6 +163,23 @@ impl Package {
 }
 
 impl App {
+    pub(crate) fn is_loading_the_list(&self) -> bool {
+        self.fetching_backends
+            || self.update_apps_scheduled
+            || self.update_apps_in_progress
+            || self.explore_results_handle.is_some()
+            || !self.pending_backend_updates.is_empty()
+    }
+
+    /// The front page before the list of apps is there: the first time it has to be downloaded.
+    fn no_list_yet(&self) -> Element<'_, Message> {
+        if self.is_loading_the_list() {
+            self.loading_indicator(&fl!("loading-list"))
+        } else {
+            widget::container(widget::text(fl!("no-list"))).center(Length::Fill).into()
+        }
+    }
+
     fn loading_indicator(&self, text: &str) -> Element<'_, Message> {
         widget::column::with_capacity(2)
             .push(widget::indeterminate_circular())
@@ -892,8 +909,8 @@ impl App {
                             }
                             None => {
                                 // Show loading indicator if no results yet
-                                if self.explore_results.is_empty() {
-                                    widget::container(self.loading_indicator(&fl!("loading")))
+                                if self.explore_results.get(&ExplorePage::PopularApps).is_none_or(Vec::is_empty) {
+                                    widget::container(self.no_list_yet())
                                         .height(Length::Fixed(size.height))
                                         .into()
                                 } else {

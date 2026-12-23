@@ -50,10 +50,10 @@ static PAGES: &[Def] = &[
     // Apps
     page!("all-apps", "view-app-grid-symbolic", "All apps", "Permissions, and uninstalling", "remove delete uninstall programs", false, apps::all, apps::act),
     page!("background", "media-playback-pause-symbolic", "Run in the background", "Which apps go on working when you don't look at them", "freeze pause battery", false, apps::background, apps::background_act),
-    page!("windows-apps", "application-x-ms-dos-executable", "Windows apps", "Programs made for Windows", "exe msi bottles wine", false, apps::windows, apps::windows_act),
+    page!("windows-apps", "application-x-executable-symbolic", "Windows apps", "Programs made for Windows", "exe msi bottles wine", false, apps::windows, apps::windows_act),
     // Security
     page!("app-permissions", "security-high-symbolic", "App permissions", "Who may use the camera, microphone, internet and your files", "privacy camera microphone internet files", false, apps::permissions, apps::permissions_act),
-    page!("firewall", "network-firewall-symbolic", "Firewall", "Who can reach this PC over the network", "ports public home", false, security::firewall, security::firewall_act),
+    page!("firewall", "network-server-symbolic", "Firewall", "Who can reach this PC over the network", "ports public home", false, security::firewall, security::firewall_act),
     page!("protection", "security-medium-symbolic", "Protection check", "Secure Boot, encryption and updates at a glance", "tpm luks encrypted", false, security::protection, devices::nothing),
     // Accounts
     page!("parental", "system-users-symbolic", "Parental controls", "Limits for children's accounts", "family kids child limits", false, apps::parental, apps::parental_act),
@@ -64,11 +64,11 @@ static PAGES: &[Def] = &[
     page!("reading-aloud", "audio-speakers-symbolic", "Reading aloud", "Texts and answers read to you, in 31 languages", "speech voice tts speak listen", false, ai::reading, ai::reading_act),
     page!("file-search", "system-search-symbolic", "File search", "How well files can be found", "index pictures faces people content", false, ai::file_search, ai::file_search_act),
     // System
-    page!("storage", "drive-harddisk-symbolic", "Storage", "What takes up space", "disk full free clean trash", true, system::storage, system::storage_act),
+    page!("storage", "drive-harddisk-system-symbolic", "Storage", "What takes up space", "disk full free clean trash", true, system::storage, system::storage_act),
     page!("update", "software-update-available-symbolic", "Software update", "New versions of ProtOS", "upgrade version", false, system::update, system::update_act),
     page!("backup", "document-save-symbolic", "Backup", "Copies of your files", "restore recovery copy", false, system::backup, system::backup_act),
     page!("earlier", "edit-undo-symbolic", "Go back to an earlier version", "If an update caused trouble", "rollback undo previous", false, system::earlier, system::earlier_act),
-    page!("windows-on-pc", "drive-harddisk-symbolic", "Windows on this PC", "Restart into Windows, or copy files from it", "dual boot migrate", false, system::windows, system::windows_act),
+    page!("windows-on-pc", "drive-harddisk-system-symbolic", "Windows on this PC", "Restart into Windows, or copy files from it", "dual boot migrate", false, system::windows, system::windows_act),
     page!("remote-help", "preferences-desktop-remote-desktop-symbolic", "Remote help", "Let someone in your network see and control this PC", "support vnc share screen", false, system::remote_help, system::remote_help_act),
     page!("reset", "view-refresh-symbolic", "Reset", "Back to how ProtOS looked at first", "default factory restore", false, system::reset, system::reset_act),
 ];

@@ -37,7 +37,7 @@ impl FactoryResetState {
     pub fn description(self) -> &'static str {
         match self {
             FactoryResetState::Unsupported => {
-                "This PC can't be reset this way. It needs UEFI firmware and a disk layout prepared for factory reset."
+                "This PC can't be reset with one click. To start from zero, install ProtOS again from the USB stick."
             }
             FactoryResetState::Unspecified => "Ready. No reset is scheduled.",
             FactoryResetState::Off => "Factory reset is turned off on this PC.",
@@ -45,7 +45,7 @@ impl FactoryResetState {
             FactoryResetState::Complete => "This PC was reset to its factory state on this start-up.",
             FactoryResetState::Pending => "A factory reset will run the next time this PC starts.",
             FactoryResetState::Unavailable => {
-                "Reset This PC needs systemd-factory-reset (systemd 258 or newer), which is missing."
+                "This PC can't be reset with one click. To start from zero, install ProtOS again from the USB stick."
             }
         }
     }

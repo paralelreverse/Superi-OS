@@ -783,7 +783,7 @@ impl App {
             }
             ExplorePage::PopularApps => {
                 Self::generic_search(apps, backends, |_id, info, _installed| {
-                    if !matches!(info.kind, AppKind::DesktopApplication) {
+                    if !matches!(info.kind, AppKind::DesktopApplication) || backend::is_windows_app(info) {
                         return None;
                     }
                     Some(-(info.monthly_downloads as i64))
@@ -810,7 +810,7 @@ impl App {
             }
             ExplorePage::RecentlyUpdated => {
                 Self::generic_search(apps, backends, |id, info, _installed| {
-                    if !matches!(info.kind, AppKind::DesktopApplication) {
+                    if !matches!(info.kind, AppKind::DesktopApplication) || backend::is_windows_app(info) {
                         return None;
                     }
                     // Finds the newest release and sorts from newest to oldest
@@ -2670,11 +2670,7 @@ impl Application for App {
 
                 let mut widgets = Vec::new();
 
-                if self.fetching_backends
-                    || self.update_apps_scheduled
-                    || self.update_apps_in_progress
-                    || self.explore_results_handle.is_some()
-                    || !self.pending_backend_updates.is_empty()
+                if self.is_loading_the_list()
                     || !self.pending_operations.is_empty()
                     || !self.waiting_installed.is_empty()
                     || !self.waiting_updates.is_empty()

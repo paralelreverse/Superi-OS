@@ -1,6 +1,7 @@
 //! Entry point for `org.ultima.Shell.StartMenu` — Ultima OS bottom-left corner Start Menu.
 
 mod app;
+mod key;
 mod search_view;
 
 use app::StartMenuApplet;

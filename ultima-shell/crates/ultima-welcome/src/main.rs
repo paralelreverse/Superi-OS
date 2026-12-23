@@ -60,7 +60,6 @@ pub enum Message {
     PickLayout(DesktopLayout),
     HardwareDetected(HardwareReport),
     TogglePrepareWindows(bool),
-    ToggleProvider(&'static str),
     OpenOnlineAccounts,
     ToggleAutoUpdates(bool),
     Status(String),
@@ -138,9 +137,9 @@ impl UltimaWelcome {
         for layout in [DesktopLayout::Ultima, DesktopLayout::ClearWall, DesktopLayout::FruitLike] {
             let selected = self.settings.desktop_layout == layout;
             let select_label = if selected {
-                format!("✓ Select {}", wizard::layout_short_name(layout))
+                "✓ Chosen".to_string()
             } else {
-                format!("Select {}", wizard::layout_short_name(layout))
+                "Choose".to_string()
             };
             let select: Element<'_, Message> = if selected {
                 button::suggested(select_label).width(Length::Fill).on_press(Message::PickLayout(layout)).into()
@@ -165,7 +164,7 @@ impl UltimaWelcome {
                 .spacing(12)
                 .align_y(Alignment::Center)
                 .push(toggler(self.prepare_windows).on_toggle(Message::TogglePrepareWindows))
-                .push(text("Pre-configure Windows app compatibility (Bottles & Proton)").size(13)),
+                .push(text("Get this PC ready for Windows apps and games").size(13)),
         )
         .into()
     }
@@ -187,9 +186,9 @@ impl UltimaWelcome {
             }
         }
         let windows_note = if self.prepare_windows {
-            "A sandboxed \"Windows Apps\" space in Bottles and a Games folder for Steam/Proton games will be set up when you finish."
+            "Will be set up when you finish. Then you can open .exe and .msi files. Every Windows app runs in a closed box of its own."
         } else {
-            "Windows app compatibility is off. You can turn it on later in Bottles & Gaming."
+            "Not set up now. It happens by itself when you open the first .exe or .msi file."
         };
         col.push(divider::horizontal::default())
             .push(text("Windows apps & games").size(15))
@@ -199,19 +198,8 @@ impl UltimaWelcome {
 
     fn cloud_page(&self) -> Element<'_, Message> {
         let mut col = Column::new().spacing(10);
-        for &(id, label) in wizard::CLOUD_PROVIDERS {
-            let on = self.settings.cloud_providers.iter().any(|p| p == id);
-            col = col.push(
-                Row::new()
-                    .spacing(12)
-                    .align_y(Alignment::Center)
-                    .push(text(label).width(Length::Fill))
-                    .push(toggler(on).on_toggle(move |_| Message::ToggleProvider(id))),
-            );
-        }
-        col.push(text("Nothing is uploaded until you sign in. You can skip this and add accounts later in Settings → Users & Accounts.").size(12))
-            .push(button::standard("Sign in to accounts now").on_press(Message::OpenOnlineAccounts))
-        .into()
+        col = col.push(text("Your browser asks you to log in. ProtOS never sees your password. You can also do this later in Settings, Accounts.").size(13));
+        col.push(button::standard("Connect cloud storage").on_press(Message::OpenOnlineAccounts)).into()
     }
 
     fn safety_page(&self) -> Element<'_, Message> {
@@ -231,12 +219,12 @@ impl UltimaWelcome {
             )
             .push(
                 Column::new()
-                    .push(text("Automatic rollback").size(14))
+                    .push(text("Bad updates are undone").size(14))
                     .push(text("If an update ever stops your PC from starting properly, it goes back to the previous version by itself. Always on.").size(12)),
             )
             .push(
                 Column::new()
-                    .push(text("Battery-safe sleep").size(14))
+                    .push(text("Sleep").size(14))
                     .push(text(&self.hibernate_text).size(12)),
             )
             .push(
@@ -313,7 +301,7 @@ impl cosmic::Application for UltimaWelcome {
             );
 
         let mut footer = Row::new().spacing(10).align_y(Alignment::Center);
-        footer = footer.push(button::standard("Skip Setup").on_press(Message::Skip));
+        footer = footer.push(button::standard("Skip").on_press(Message::Skip));
         if self.step.prev().is_some() {
             footer = footer.push(button::text("Back").on_press(Message::Back));
         }
@@ -372,16 +360,10 @@ impl cosmic::Application for UltimaWelcome {
             }
             Message::HardwareDetected(report) => self.hardware = Some(report),
             Message::TogglePrepareWindows(on) => self.prepare_windows = on,
-            Message::ToggleProvider(id) => {
-                wizard::toggle_provider(&mut self.settings.cloud_providers, id);
-                if self.settings.save().is_err() {
-                    self.status = "Could not save your cloud choices.".into();
-                }
-            }
             Message::OpenOnlineAccounts => {
-                self.status = match Command::new("gnome-control-center").arg("online-accounts").spawn() {
-                    Ok(_) => "Opened account sign-in.".into(),
-                    Err(_) => "Account sign-in isn't available yet; add accounts later in Settings → Users & Accounts.".into(),
+                self.status = match Command::new("cosmic-settings").args(["open", "cloud"]).spawn() {
+                    Ok(_) => String::new(),
+                    Err(_) => "Settings could not be opened.".into(),
                 };
             }
             Message::ToggleAutoUpdates(on) => {
@@ -403,7 +385,7 @@ impl cosmic::Application for UltimaWelcome {
                 self.status = if state {
                     "Automatic updates are on.".into()
                 } else {
-                    "Automatic updates are off. You can update from Settings → System & Updates.".into()
+                    "Automatic updates are off. You can update in Settings, System.".into()
                 };
             }
             Message::Status(s) => self.status = s,

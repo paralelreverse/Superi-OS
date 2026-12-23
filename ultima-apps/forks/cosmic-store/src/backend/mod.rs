@@ -10,6 +10,11 @@ use std::{
 
 use crate::{AppId, AppInfo, AppstreamCache, GStreamerCodec, Operation};
 
+/// Windows programs from our own short list. Nobody counts their downloads.
+pub fn is_windows_app(info: &AppInfo) -> bool {
+    info.source_name == bottle::SOURCE_NAME
+}
+
 /// Enum representing the available backend types
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum BackendName {

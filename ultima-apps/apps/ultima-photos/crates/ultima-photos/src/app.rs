@@ -409,7 +409,7 @@ impl PhotosApp {
 
         items = items
             .push(
-                search_input("Search what is in them", &self.query)
+                search_input("Search photos", &self.query)
                     .on_input(Message::Search)
                     .on_clear(Message::ClearSearch),
             )

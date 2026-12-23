@@ -78,6 +78,7 @@ impl AppPermissionPolicy {
             AppRuntimeKind::UmuGame => StoragePreset::CustomFolder("~/Games".into()),
             AppRuntimeKind::Flatpak | AppRuntimeKind::BottlesWine => StoragePreset::NoFiles,
         };
+        let background_access = app_id == "io.github.homebound.Homebound";
         Self {
             app_id,
             runtime,
@@ -86,7 +87,8 @@ impl AppPermissionPolicy {
             persist_compat_reset: false,
             mic_policy: MicCamState::FocusedOnly,
             camera_policy: MicCamState::Deny,
-            background_access: false,
+            // Proto-link has to notice the phone while nobody looks at it.
+            background_access,
             cgroup_scope_hint: None,
             usb_devices_enabled: false,
             network_never: false,

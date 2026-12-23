@@ -370,13 +370,16 @@ impl cosmic::Application for StartMenuApplet {
     }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
-        cosmic::iced::event::listen_with(|event, _, _| match event {
-            cosmic::iced::Event::Keyboard(cosmic::iced::keyboard::Event::KeyPressed {
-                key: cosmic::iced::keyboard::Key::Named(cosmic::iced::keyboard::key::Named::Escape),
-                ..
-            }) => Some(Message::Escape),
-            _ => None,
-        })
+        cosmic::iced::Subscription::batch([
+            crate::key::subscription(),
+            cosmic::iced::event::listen_with(|event, _, _| match event {
+                cosmic::iced::Event::Keyboard(cosmic::iced::keyboard::Event::KeyPressed {
+                    key: cosmic::iced::keyboard::Key::Named(cosmic::iced::keyboard::key::Named::Escape),
+                    ..
+                }) => Some(Message::Escape),
+                _ => None,
+            }),
+        ])
     }
 
     fn view(&self) -> Element<'_, Self::Message> {

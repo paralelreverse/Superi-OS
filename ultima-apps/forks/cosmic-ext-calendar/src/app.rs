@@ -342,6 +342,13 @@ impl cosmic::Application for AppModel {
         app.refresh_display_timezone();
         app.calendar.set_today();
 
+        // A calendar file opened in Files.
+        if let Some(path) = std::env::args_os().nth(1).map(std::path::PathBuf::from).filter(|p| p.is_file()) {
+            tasks.push(cosmic::task::message(Message::Ics(
+                crate::features::ics::IcsMessage::IcsFileChosen(Some(path)),
+            )));
+        }
+
         (app, Task::batch(tasks))
     }
 

@@ -23,11 +23,11 @@ pub enum GreenbootStatus {
 impl GreenbootStatus {
     pub fn label(self) -> &'static str {
         match self {
-            GreenbootStatus::Healthy => "✓ Greenboot Health Check enabled",
-            GreenbootStatus::Running => "Greenboot Health Check running…",
-            GreenbootStatus::Failed => "⚠ Greenboot Health Check failed on this boot",
-            GreenbootStatus::Disabled => "Greenboot Health Check is turned off",
-            GreenbootStatus::Unknown => "Greenboot Health Check status unknown",
+            GreenbootStatus::Healthy => "✓ Starts are checked",
+            GreenbootStatus::Running => "Checking this start…",
+            GreenbootStatus::Failed => "⚠ This start had a problem",
+            GreenbootStatus::Disabled => "Starts are not checked",
+            GreenbootStatus::Unknown => "Starts: not known",
         }
     }
 

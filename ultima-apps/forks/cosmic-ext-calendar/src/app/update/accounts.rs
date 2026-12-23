@@ -45,7 +45,8 @@ impl AppModel {
                         let unreadable = matches!(error, accounts_feature::Error::StoreUnreadable);
                         self.accounts_store_dialog |= unreadable && !self.accounts_store_unreadable;
                         self.accounts_store_unreadable = unreadable;
-                        Some(error.text())
+                        // Without a password store there are no accounts; Manage accounts says so when it is opened.
+                        (error != accounts_feature::Error::StorageUnavailable).then(|| error.text())
                     }
                 };
                 self.refresh_active_accounts();

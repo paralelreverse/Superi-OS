@@ -240,6 +240,21 @@ pub const MODE_SHIFT_USER: u32 = 6;
 pub const MODE_SHIFT_GROUP: u32 = 3;
 pub const MODE_SHIFT_OTHER: u32 = 0;
 
+/// "PDF document" for `application/pdf`, as the desktop's own list of file kinds has it.
+fn kind_of_file(mime: &str) -> String {
+    let path = Path::new("/usr/share/mime").join(format!("{mime}.xml"));
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|xml| {
+            let (_, rest) = xml.split_once("<comment>")?;
+            let (text, _) = rest.split_once("</comment>")?;
+            let mut letters = text.trim().chars();
+            let first = letters.next()?;
+            Some(first.to_uppercase().chain(letters).collect())
+        })
+        .unwrap_or_else(|| mime.to_string())
+}
+
 pub const fn get_mode_part(mode: u32, shift: u32) -> u32 {
     (mode >> shift) & 0o7
 }
@@ -4438,7 +4453,10 @@ impl Tab {
 
         let mut mime_type_strings: Vec<String> = mime_types[..limit]
             .iter()
-            .map(|(mime, count)| format!("{} ({})", mime, count))
+            .map(|(mime, count)| {
+                let kind = kind_of_file(mime);
+                if *count == 1 { kind } else { format!("{kind} ({count})") }
+            })
             .collect();
 
         if mime_types.len() > limit {

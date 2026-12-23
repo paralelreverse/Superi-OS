@@ -85,11 +85,11 @@ impl Page {
 
     fn label(self) -> &'static str {
         match self {
-            Page::Dashboard => "Dashboard",
-            Page::Backups => "Automated Backups",
-            Page::Rollbacks => "System Rollbacks (Snapshots)",
-            Page::Reset => "Factory Reset & Recovery",
-            Page::Destinations => "Storage Destinations",
+            Page::Dashboard => "Overview",
+            Page::Backups => "Your files",
+            Page::Rollbacks => "Earlier versions",
+            Page::Reset => "Reset this PC",
+            Page::Destinations => "Backup drives",
         }
     }
 
@@ -312,10 +312,10 @@ impl BackupApp {
             return "Checking system…".to_string();
         };
         match (sys.greenboot, &sys.rollback) {
-            (GreenbootStatus::Failed, _) => "⚠ Health check failed".to_string(),
-            (_, Ok(_)) if sys.greenboot.is_ok() => "System Protected · No errors".to_string(),
-            (_, Ok(_)) => "Rollback ready · health check off".to_string(),
-            (_, Err(_)) => "Rollback points unavailable".to_string(),
+            (GreenbootStatus::Failed, _) => "⚠ This start had a problem".to_string(),
+            (_, Ok(_)) if sys.greenboot.is_ok() => "The system is fine".to_string(),
+            (_, Ok(_)) => "An earlier version can be started".to_string(),
+            (_, Err(_)) => "No earlier versions here".to_string(),
         }
     }
 
@@ -390,9 +390,9 @@ impl BackupApp {
             }
         };
         let scope = if self.config.sources.is_empty() {
-            "Scope: your home folder · caches and Trash skipped".to_string()
+            "What: your home folder, without temporary files and the trash".to_string()
         } else {
-            format!("Scope: {}", self.config.sources.join(", "))
+            format!("What: {}", self.config.sources.join(", "))
         };
 
         let mut back_up = button::suggested("Back Up Now");
@@ -408,7 +408,7 @@ impl BackupApp {
                 Row::new()
                     .spacing(10)
                     .align_y(Alignment::Center)
-                    .push(text("Plug-and-Play File Backup").size(16).width(Length::Fill))
+                    .push(text("Backup of your files").size(16).width(Length::Fill))
                     .push(chip(status, good)),
             )
             .push(text(last).size(13))
@@ -447,9 +447,6 @@ impl BackupApp {
         let mut sub = Vec::new();
         if let Some(t) = &d.timestamp {
             sub.push(timestamp_to_display(t, &Local));
-        }
-        if let Some(dg) = d.short_digest() {
-            sub.push(dg);
         }
         if d.pinned {
             sub.push("pinned".into());
@@ -497,26 +494,26 @@ impl BackupApp {
             Row::new()
                 .spacing(10)
                 .align_y(Alignment::Center)
-                .push(text("Atomic System Rollback Points").size(16).width(Length::Fill))
+                .push(text("Earlier versions of ProtOS").size(16).width(Length::Fill))
                 .push(chip(greenboot.label(), greenboot.is_ok())),
         );
         match self.system.as_ref().map(|s| &s.rollback) {
-            None => col = col.push(text("Reading rollback points…").size(13)),
+            None => col = col.push(text("Looking for earlier versions…").size(13)),
             Some(Err(e)) => col = col.push(text(e.clone()).size(13)),
             Some(Ok(status)) => {
                 if status.rollback_queued {
-                    col = col.push(text("A rollback is queued: the previous system starts after the next restart.").size(13)).push(
+                    col = col.push(text("The previous version starts after the next restart.").size(13)).push(
                         Row::new()
                             .spacing(8)
                             .push(button::suggested("Restart Now").on_press(Message::RestartNow))
-                            .push(button::text("Undo Rollback").on_press(Message::RequestRollback)),
+                            .push(button::text("Stay with this version").on_press(Message::RequestRollback)),
                     );
                 }
                 for d in &status.deployments {
                     col = col.push(self.deployment_row(d));
                 }
                 if status.rollback_target().is_none() && !status.rollback_queued {
-                    col = col.push(text("No previous system yet. One appears after the first update.").size(12));
+                    col = col.push(text("None yet. One appears after the first update.").size(12));
                 }
             }
         }
@@ -543,10 +540,9 @@ impl BackupApp {
     fn recovery_card(&self) -> Element<'_, Message> {
         card(
             Column::new()
-                .push(text("System Recovery").size(16))
-                .push(text("Reset This PC to Factory State").size(14))
+                .push(text("Reset this PC").size(16))
                 .push(text("Erases your files, apps and settings, and starts ProtOS fresh. Back up first.").size(12))
-                .push(button::destructive("Reset System…").on_press(Message::Navigate(Page::Reset))),
+                .push(button::standard("More…").on_press(Message::Navigate(Page::Reset))),
         )
     }
 
@@ -563,7 +559,7 @@ impl BackupApp {
 
     fn dashboard(&self) -> Element<'_, Message> {
         self.page_shell(
-            self.header("Dashboard", "Your files, your system, and a way back."),
+            self.header("Overview", "Your files, your system, and a way back."),
             vec![self.file_backup_card(), self.rollback_card(), self.recovery_card()],
         )
     }
@@ -623,7 +619,7 @@ impl BackupApp {
                     }
                     setup = setup.push(go);
                 } else {
-                    setup = setup.push(text("✓ Encrypted backup repository ready (repokey-blake2).").size(12));
+                    setup = setup.push(text("✓ This drive is ready. The backups on it are encrypted.").size(12));
                 }
             }
         }
@@ -681,7 +677,7 @@ impl BackupApp {
         }
         cards.push(card(list));
         self.page_shell(
-            self.header("Automated Backups", "Encrypted copies of your files on a USB drive, made when you plug it in."),
+            self.header("Your files", "Encrypted copies of your files on a USB drive, made when you plug it in."),
             cards,
         )
     }
@@ -689,16 +685,16 @@ impl BackupApp {
     fn rollbacks_page(&self) -> Element<'_, Message> {
         self.page_shell(
             self.header(
-                "System Rollbacks (Snapshots)",
+                "Earlier versions",
                 "Each update keeps the previous system. If something breaks, switch back in one click.",
             ),
             vec![
                 self.rollback_card(),
                 card(
                     Column::new()
-                        .push(text("Automatic Protection").size(16))
-                        .push(text("After an update, greenboot checks that the system starts correctly. If it fails three times, ProtOS goes back to the previous system on its own.").size(12))
-                        .push(text("Rolling back only changes the system. Your files and Flatpak apps are not touched.").size(12)),
+                        .push(text("It also happens by itself").size(16))
+                        .push(text("After an update ProtOS checks that the PC starts correctly. If that fails three times, it goes back to the previous version on its own.").size(12))
+                        .push(text("Only the system changes. Your files and apps are not touched.").size(12)),
                 ),
             ],
         )
@@ -707,7 +703,7 @@ impl BackupApp {
     fn reset_page(&self) -> Element<'_, Message> {
         let state = self.system.as_ref().map(|s| s.reset);
         let mut main = Column::new()
-            .push(text("Reset This PC to Factory State").size(16))
+            .push(text("Start from zero").size(16))
             .push(text("Erases all accounts, files, apps and settings on this PC, then starts ProtOS as new. Your USB backups are not touched.").size(12));
         match state {
             None => main = main.push(text("Checking…").size(13)),
@@ -747,7 +743,7 @@ impl BackupApp {
         }
 
         let mut before = Column::new()
-            .push(text("Before You Reset").size(16))
+            .push(text("First, save your files").size(16))
             .push(text(self.backup_status_chip().0).size(13));
         let mut b = button::suggested("Back Up Now");
         if self.repo_present() && self.busy.is_none() {
@@ -756,7 +752,7 @@ impl BackupApp {
         before = before.push(b);
 
         let other = Column::new()
-            .push(text("Other Ways Back").size(16))
+            .push(text("Other ways back").size(16))
             .push(
                 Row::new()
                     .spacing(8)
@@ -765,7 +761,7 @@ impl BackupApp {
             );
 
         self.page_shell(
-            self.header("Factory Reset & Recovery", "Start over, or go back without losing anything."),
+            self.header("Reset this PC", "Start over, or go back without losing anything."),
             vec![card(before), card(main), card(other)],
         )
     }
@@ -797,14 +793,14 @@ impl BackupApp {
                 row = row.push(button::standard("Open Drive").on_press(Message::MountDrive(d.device.clone())));
             }
             if chosen {
-                row = row.push(chip("Backup destination ✓", true));
+                row = row.push(chip("Used for backups ✓", true));
             } else if let Some(uuid) = &d.uuid {
                 row = row.push(button::suggested("Use for Backups").on_press(Message::ChooseDrive(uuid.clone())));
             }
             cards.push(card(Column::new().push(row)));
         }
         self.page_shell(
-            self.header("Storage Destinations", "USB drives that can hold your encrypted backups."),
+            self.header("Backup drives", "USB drives that can hold your encrypted backups."),
             cards,
         )
     }

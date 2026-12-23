@@ -23,7 +23,7 @@ xdg-entry-appearance-comment = Accent colors and theming
 xdg-entry-appearance-keywords = COSMIC;Accent;Color;Icon;Font;Theme
 
 xdg-entry-applications = Applications
-xdg-entry-applications-comment = Default applications, startup applications, and X11 application compatibility settings
+xdg-entry-applications-comment = Default applications, startup applications, and older apps
 xdg-entry-applications-keywords = COSMIC;Default;Application;Startup;X11;Compatibility
 
 xdg-entry-bluetooth-comment = Manage Bluetooth devices
@@ -132,8 +132,8 @@ xdg-entry-workspaces = Workspaces
 xdg-entry-workspaces-comment = Workspace orientation, overview, and multi-monitor behavior
 xdg-entry-workspaces-keywords = COSMIC;Workspace;Orientation;Overview;Monitor;
 
-xdg-entry-x11-applications = X11 Applications Compatibility
-xdg-entry-x11-applications-comment = X11 window system application scaling, primary display, and global shortcuts
+xdg-entry-x11-applications = Older apps
+xdg-entry-x11-applications-comment = Size, screen and keys of older apps and games
 xdg-entry-x11-applications-keywords = COSMIC;X11;Application;Game;Compatibility;
 
 ## Network & Wireless
@@ -531,8 +531,8 @@ dock = Dock
 
 window-management = Window management
 
-super-key = Super key action
-    .launcher = Open Launcher
+super-key = Windows key
+    .launcher = Open Start menu
     .workspaces = Open Workspaces
     .applications = Open Applications
     .none = None
@@ -1066,22 +1066,22 @@ startup-apps = Startup applications
 
 legacy-applications = X11 applications compatibility
 
-legacy-app-global-shortcuts = Global shortcuts in X11 applications
-    .desc = Global shortcuts allows keystrokes and mouse button events performed in applications to be recognized by other applications for features like push-to-talk or push-to-mute. By default, Global shortcuts is disabled in X11 applications to ensure other applications can’t monitor for keyboard and mouse events containing sensitive information.
+legacy-app-global-shortcuts = Keys that work while another app is in front
+    .desc = Some older apps, for example for voice chat, want to notice a key even when you are using something else. This is off, because such an app could also read what you type.
     .none = No keys
-    .modifiers = Modifiers (Super, Shift, Control, Alt)
-    .combination = All keys while modifiers Super, Control or Alt are being pressed
+    .modifiers = Only the Windows, Shift, Ctrl and Alt keys
+    .combination = All keys while Windows, Ctrl or Alt is held
     .all = All keys
-    .mouse = Mouse button events in X11 applications
+    .mouse = Mouse buttons too
 
-legacy-app-scaling = X11 window system application scaling
-    .scaled-gaming = Optimize for gaming and full-screen apps
-    .gaming-description = X11 applications may appear slightly larger/smaller compared to Wayland apps
-    .scaled-applications = Optimize for applications
-    .applications-description = Games and full-screen X11 apps may not match your display resolution
-    .scaled-compatibility = Maximum compatibility mode
-    .compatibility-description = X11 applications may appear blurry on HiDPI screens
-    .preferred-display = Preferred display for games and full screen X11 applications
+legacy-app-scaling = Size of older apps
+    .scaled-gaming = Best for games
+    .gaming-description = Other older apps can look a little too big or too small
+    .scaled-applications = Best for other apps
+    .applications-description = Games can run in the wrong resolution
+    .scaled-compatibility = If something looks wrong
+    .compatibility-description = Older apps can look blurry on very sharp screens
+    .preferred-display = Screen for games
     .no-display = None
 
 ## System

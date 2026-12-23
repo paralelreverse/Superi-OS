@@ -331,6 +331,9 @@ RUN dnf5 install -y \
     rm -rf /var/cache/libdnf5 /var/cache/dnf /var/log/dnf* && \
     python3 /tmp/build/names.py && python3 /tmp/build/themes.py && python3 /tmp/build/greeter.py && \
     ln -sf ultima-store /usr/bin/cosmic-store && \
+    keys=/usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions && \
+    sed -i 's#Launcher: "cosmic-launcher"#Launcher: "busctl --user call org.ultima.Shell.StartMenu /org/ultima/Shell/StartMenu org.ultima.Shell.StartMenu Toggle || cosmic-launcher"#' $keys && \
+    grep -q 'Launcher: "busctl' $keys && \
     tar -C /usr/lib/protos/flatpak/exports/share -ch --exclude='*.cache' --exclude=index.theme . | tar -C /usr/share -x --no-overwrite-dir --no-same-owner && \
     { gtk-update-icon-cache -qf /usr/share/icons/hicolor || true; } && update-desktop-database /usr/share/applications && \
     mkdir -p /etc/flatpak/remotes.d && \

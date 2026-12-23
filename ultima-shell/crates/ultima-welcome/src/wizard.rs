@@ -28,28 +28,28 @@ impl WelcomeStep {
 
     pub fn title(self) -> &'static str {
         match self {
-            WelcomeStep::DesktopLayout => "Desktop Layout",
-            WelcomeStep::DriversHardware => "Drivers & Hardware",
-            WelcomeStep::CloudAccounts => "Cloud Accounts",
-            WelcomeStep::SafetyNets => "Automatic Safety Nets",
+            WelcomeStep::DesktopLayout => "Desktop",
+            WelcomeStep::DriversHardware => "This PC",
+            WelcomeStep::CloudAccounts => "Cloud storage",
+            WelcomeStep::SafetyNets => "Safety",
         }
     }
 
     /// Page heading shown above the step content (matches the Welcome mockup).
     pub fn heading(self) -> &'static str {
         match self {
-            WelcomeStep::DesktopLayout => "Choose Your Desktop Experience",
-            WelcomeStep::DriversHardware => "Drivers & Hardware",
-            WelcomeStep::CloudAccounts => "Connect Your Cloud Accounts",
-            WelcomeStep::SafetyNets => "Automatic Safety Nets",
+            WelcomeStep::DesktopLayout => "How should your desktop look?",
+            WelcomeStep::DriversHardware => "This PC",
+            WelcomeStep::CloudAccounts => "Do you use cloud storage?",
+            WelcomeStep::SafetyNets => "Your PC looks after itself",
         }
     }
 
     pub fn subtitle(self) -> &'static str {
         match self {
-            WelcomeStep::DesktopLayout => "You can change this at any time in Settings, with one click.",
-            WelcomeStep::DriversHardware => "We checked your graphics hardware. Nothing here needs a terminal.",
-            WelcomeStep::CloudAccounts => "Choose the cloud storage you use. Your files sync to a normal folder on this PC.",
+            WelcomeStep::DesktopLayout => "You can change this at any time in Settings.",
+            WelcomeStep::DriversHardware => "What ProtOS found in this PC.",
+            WelcomeStep::CloudAccounts => "Google Drive, OneDrive and Dropbox can appear as a folder in Files.",
             WelcomeStep::SafetyNets => "Updates install in the background and can always be undone.",
         }
     }
@@ -57,8 +57,7 @@ impl WelcomeStep {
     /// Label for the footer's next button, e.g. "Next: Hardware & Drivers".
     pub fn next_button_label(self) -> String {
         match self.next() {
-            Some(WelcomeStep::DriversHardware) => "Next: Hardware & Drivers →".into(),
-            Some(next) => format!("Next: {} →", next.title()),
+            Some(_) => "Next".into(),
             None => "Start using ProtOS".into(),
         }
     }
@@ -74,15 +73,6 @@ impl WelcomeStep {
 
 pub fn layout_label(layout: DesktopLayout) -> &'static str {
     match layout {
-        DesktopLayout::Ultima => "ProtOS (Default)",
-        DesktopLayout::ClearWall => "Clear Wall (Windows-like)",
-        DesktopLayout::FruitLike => "FruitOS-like",
-    }
-}
-
-/// Short name used on the card's select button ("Select Ultima").
-pub fn layout_short_name(layout: DesktopLayout) -> &'static str {
-    match layout {
         DesktopLayout::Ultima => "ProtOS",
         DesktopLayout::ClearWall => "Clear Wall",
         DesktopLayout::FruitLike => "FruitOS",
@@ -91,9 +81,9 @@ pub fn layout_short_name(layout: DesktopLayout) -> &'static str {
 
 pub fn layout_description(layout: DesktopLayout) -> &'static str {
     match layout {
-        DesktopLayout::Ultima => "Sleek, ergonomic 48px taskbar with dedicated Hub notifications, Control Dashboard, and semantic AI search.",
-        DesktopLayout::ClearWall => "Familiar Windows-like taskbar and launcher. Clean, straightforward apps-only launcher with Power in footer.",
-        DesktopLayout::FruitLike => "Familiar top menu bar and bottom application dock with floating rounded glass containers.",
+        DesktopLayout::Ultima => "A bar at the bottom. The Start menu also searches your files and photos.",
+        DesktopLayout::ClearWall => "Like Windows: a bar at the bottom and a simple Start menu that only shows your apps.",
+        DesktopLayout::FruitLike => "Like a Mac: a bar at the top and your apps in a dock at the bottom.",
     }
 }
 
@@ -254,25 +244,6 @@ pub fn apply_panel_layout(layout: DesktopLayout, cosmic_dir: &Path) -> io::Resul
 }
 
 // ---------------------------------------------------------------------------
-// Cloud accounts
-// ---------------------------------------------------------------------------
-
-pub const CLOUD_PROVIDERS: &[(&str, &str)] = &[
-    ("google-drive", "Google Drive"),
-    ("onedrive", "Microsoft OneDrive"),
-    ("dropbox", "Dropbox"),
-    ("nextcloud", "Nextcloud"),
-];
-
-pub fn toggle_provider(selected: &mut Vec<String>, id: &str) {
-    if let Some(pos) = selected.iter().position(|p| p == id) {
-        selected.remove(pos);
-    } else {
-        selected.push(id.to_string());
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Safety nets
 // ---------------------------------------------------------------------------
 
@@ -283,7 +254,7 @@ pub const HIBERNATE_STATUS_FILE: &str = "/var/lib/ultima/hibernate-status";
 pub fn hibernate_status_text(raw: Option<&str>) -> String {
     match raw.and_then(|r| r.lines().nth(1)) {
         Some(line) if !line.trim().is_empty() => line.trim().to_string(),
-        _ => "Hibernation is still being set up; this finishes after the first restart.".into(),
+        _ => "This is still being set up. It is ready after the first restart.".into(),
     }
 }
 
@@ -315,8 +286,7 @@ mod tests {
         assert_eq!(WelcomeStep::SafetyNets.next(), None);
         assert_eq!(WelcomeStep::SafetyNets.prev(), Some(WelcomeStep::CloudAccounts));
         assert_eq!(WelcomeStep::ALL.len(), 4);
-        assert_eq!(WelcomeStep::DesktopLayout.next_button_label(), "Next: Hardware & Drivers →");
-        assert_eq!(WelcomeStep::DriversHardware.next_button_label(), "Next: Cloud Accounts →");
+        assert_eq!(WelcomeStep::DesktopLayout.next_button_label(), "Next");
         assert_eq!(WelcomeStep::SafetyNets.next_button_label(), "Start using ProtOS");
     }
 
@@ -369,13 +339,7 @@ mod tests {
     }
 
     #[test]
-    fn provider_toggle_and_hibernate_text() {
-        let mut sel = Vec::new();
-        toggle_provider(&mut sel, "onedrive");
-        assert_eq!(sel, vec!["onedrive".to_string()]);
-        toggle_provider(&mut sel, "onedrive");
-        assert!(sel.is_empty());
-
+    fn hibernate_text() {
         assert!(hibernate_status_text(Some("enabled\nSuspend-then-Hibernate is on.\n")).starts_with("Suspend-then"));
         assert!(hibernate_status_text(None).contains("first restart"));
     }

@@ -286,10 +286,10 @@ accounts-open-browser = Open browser again
 
 # Ultima Calendar
 agenda = Agenda
-ultima-schedule = Schedule · Today & Tomorrow
+ultima-schedule = Today & Tomorrow
 ultima-new-event = New Event
-ultima-eds-connected = ✓ Connected to Evolution Data Server (EDS)
-ultima-eds-offline = Evolution Data Server unavailable · events are saved on this device only
+ultima-eds-connected = Also shown in The Hub and the clock
+ultima-eds-offline = Events are only shown in this app at the moment
 ultima-today = Today
 ultima-tomorrow = Tomorrow
 ultima-upcoming = Upcoming

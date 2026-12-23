@@ -79,7 +79,7 @@ pub async fn storage(_: String) -> Vec<Group> {
             .into_iter()
             .map(|(name, all, free)| {
                 let part = 1.0 - free as f32 / all.max(1) as f32;
-                item("", name, "", Control::Progress { part, text: format!("{} free of {}", size(free), size(all)) }).icon("drive-harddisk-symbolic")
+                item("", name, "", Control::Progress { part, text: format!("{} free of {}", size(free), size(all)) }).icon("drive-harddisk-system-symbolic")
             })
             .collect(),
     )];
@@ -259,9 +259,13 @@ fn windows_entry(list: &str) -> Option<String> {
 const HELP: (&str, &str) = ("org.ultima.SettingsExtension.TierA", "/org/ultima/SettingsExtension/RemoteHelp");
 
 pub async fn remote_help(_: String) -> Vec<Group> {
+    let running = out("pgrep", &["-x", "wayvnc"]).await.is_some_and(|p| !p.trim().is_empty());
     vec![group("", vec![
-        item("start", "Start", "Shows an address and a password that work for 15 minutes. Only tell them to somebody you trust.", Control::Button("Start".into())),
-        item("stop", "Stop", "", Control::Button("Stop".into())),
+        if running {
+            item("stop", "Somebody can see and control this PC", "It ends by itself after 15 minutes", Control::Button("Stop".into()))
+        } else {
+            item("start", "Let somebody help you", "Shows an address and a password that work for 15 minutes. Only tell them to somebody you trust.", Control::Button("Start".into()))
+        },
         note("Only in your own network", "The other person needs a VNC program, for example TigerVNC. ProtOS never opens this to the whole internet."),
     ])]
 }
