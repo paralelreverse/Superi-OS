@@ -8,7 +8,8 @@ mkdir -p "$(realpath /root)" /var/tmp /var/lib/rpm-state
 dnf5 install -y anaconda-live livesys-scripts dracut-live firefox zenity \
   libblockdev-btrfs libblockdev-lvm libblockdev-dm udisks2-btrfs grub2-efi-x64-cdboot
 cp -a /tmp/live/files/. /
-chmod 0755 /usr/libexec/ultima/ultima-live-welcome /usr/libexec/ultima/ultima-live-install-space
+chmod 0755 /usr/libexec/ultima/ultima-live-{welcome,zone,install-space}
+/usr/libexec/ultima/ultima-live-zone --list
 
 # --- The live user and desktop -------------------------------------------------
 ls /usr/libexec/livesys/sessions.d/

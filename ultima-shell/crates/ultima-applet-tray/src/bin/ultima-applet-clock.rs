@@ -20,6 +20,17 @@ pub struct EdsEventSummary {
     pub title: String,
 }
 
+/// The gold mark behind today's date.
+fn today_mark(theme: &cosmic::Theme) -> container::Style {
+    let cosmic = theme.cosmic();
+    container::Style {
+        text_color: Some(cosmic.on_accent_color().into()),
+        background: Some(cosmic::iced::Background::Color(cosmic.accent_color().into())),
+        border: cosmic::iced::Border { radius: cosmic.corner_radii.radius_s.into(), ..Default::default() },
+        ..Default::default()
+    }
+}
+
 pub fn build_month_matrix(year: i32, month: u32) -> Vec<Vec<Option<u32>>> {
     let Some(first) = NaiveDate::from_ymd_opt(year, month, 1) else {
         return Vec::new();
@@ -165,7 +176,7 @@ impl cosmic::Application for ClockApplet {
 
         let mut weekday_hdr = Row::new().spacing(4).width(Length::Fill);
         for d in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] {
-            weekday_hdr = weekday_hdr.push(text(d).size(11).width(Length::Fill));
+            weekday_hdr = weekday_hdr.push(container(text(d).size(11)).center_x(Length::Fill));
         }
 
         let mut grid = Column::new().spacing(4).width(Length::Fill).push(weekday_hdr);
@@ -177,14 +188,12 @@ impl cosmic::Application for ClockApplet {
                         let is_today = self.view_year == now.year()
                             && self.view_month == now.month()
                             && day == now.day();
-                        if is_today {
-                            r = r.push(button::suggested(format!("{day}")).width(Length::Fill));
-                        } else {
-                            r = r.push(text(format!("{day}")).size(12).width(Length::Fill));
-                        }
+                        // All days take the same space, so that the numbers stay in line.
+                        let cell = container(text(format!("{day}")).size(12)).center_x(Length::Fill).center_y(Length::Fixed(26.0));
+                        r = r.push(if is_today { cell.class(cosmic::theme::Container::custom(today_mark)) } else { cell });
                     }
                     None => {
-                        r = r.push(text("").width(Length::Fill));
+                        r = r.push(container(text("")).width(Length::Fill).height(Length::Fixed(26.0)));
                     }
                 }
             }

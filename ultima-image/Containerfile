@@ -224,7 +224,8 @@ FROM ultima-platform AS ultima-base
 # First, because it never changes: updates then do not load it again.
 COPY --from=models /out/usr/ /usr/
 COPY --from=llama /voice/usr/ /usr/
-COPY --from=flatpaks /var/lib/flatpak/ /var/lib/flatpak/
+# In /usr: what an image has under /var does not reach the disk (etc/flatpak/installations.d/protos.conf).
+COPY --from=flatpaks /var/lib/flatpak/ /usr/lib/protos/flatpak/
 # Install our compiled programs and the Phase 2 apps' files under /usr
 COPY --from=rust-builder /out/usr/ /usr/
 COPY --from=llama /out/usr/ /usr/
@@ -310,7 +311,13 @@ RUN dnf5 install -y \
       done; } > /etc/xdg/mimeapps.list && \
     dnf5 clean all && \
     rm -rf /var/cache/libdnf5 /var/cache/dnf /var/log/dnf* && \
-    python3 /tmp/build/names.py && python3 /tmp/build/themes.py && \
+    python3 /tmp/build/names.py && python3 /tmp/build/themes.py && python3 /tmp/build/greeter.py && \
+    tar -C /usr/lib/protos/flatpak/exports/share -ch --exclude='*.cache' --exclude=index.theme . | tar -C /usr/share -x --no-overwrite-dir --no-same-owner && \
+    { gtk-update-icon-cache -qf /usr/share/icons/hicolor || true; } && update-desktop-database /usr/share/applications && \
+    mkdir -p /etc/flatpak/remotes.d && \
+    curl -sSfL --retry 5 -o /etc/flatpak/remotes.d/flathub.flatpakrepo https://dl.flathub.org/repo/flathub.flatpakrepo && \
+    semanage boolean -N -m --on systemd_socket_proxyd_bind_any && \
+    semanage boolean -N -m --on systemd_socket_proxyd_connect_any && \
     for entry in qt6ct cosmic-initial-setup nvidia-settings org.freedesktop.MalcontentControl system-config-printer; do \
         f="/usr/share/applications/${entry}.desktop"; \
         if [ -f "$f" ] && ! grep -q '^NoDisplay=true' "$f"; then sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; fi; \

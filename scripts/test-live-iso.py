@@ -57,6 +57,7 @@ user --name=tester --password={PASSWORD} --plaintext --groups=wheel
 poweroff
 K
 export LANG=en_US.UTF-8 TERM=linux
+(while sleep 10; do echo "@@ copied $(tail -n1 /tmp/copying.log 2>/dev/null)"; done) &
 timeout 5400 anaconda --text --noninteractive --kickstart=/tmp/test.ks
 echo "@@ INSTALL-EXIT $?"
 tail -n 60 /tmp/anaconda.log; grep -iE 'error|traceback' -A12 /tmp/program.log /tmp/storage.log | tail -60
@@ -90,8 +91,8 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8000), Quiet).serve_forever, daemon=True).start()
 
-SHIFTED = {"|": "backslash", ">": "dot", "&": "7", "_": "minus", ":": "semicolon"}
-PLAIN = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", "\n": "ret"}
+SHIFTED = {"|": "backslash", ">": "dot", "&": "7", "_": "minus", ":": "semicolon", **{c: c.lower() for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}}
+PLAIN = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ";": "semicolon", "=": "equal", "\n": "ret"}
 
 
 class PC:
@@ -247,13 +248,13 @@ if os.environ.get("LIVE_PATCH"):
     need(pc.run("liveuser", "", "patch.sh", "@@ PATCH-DONE", 90), "change applied to the live system")
     time.sleep(5)
     pc.shot("-patched")
-if INSTALL != "clicks":
+def check_live():
     need(pc.run("liveuser", "", "live.sh", "@@ LIVE-DONE", 90), "live system answers")
     need('PRETTY_NAME="ProtOS 0.1' in read(pc), "live system is called ProtOS 0.1")
     need("cosmic-comp" in read(pc), "live desktop is running")
+if INSTALL not in ("clicks", "look"):
+    check_live()
 if INSTALL == "look":
-    pc.key("ctrl", "alt", "f1")
-    time.sleep(3)
     pc.key("esc")                       # the welcome question
     time.sleep(4)
     pc.shot("-look0-desktop")
@@ -266,6 +267,8 @@ if INSTALL == "look":
         if close:
             pc.key("esc")
             time.sleep(2)
+            if name.startswith("panel"):
+                pc.shot(f"-look-{name}-closed")
 
     BOTTOM = 776
     look("start-menu", (24, BOTTOM), close=False)
@@ -278,7 +281,7 @@ if INSTALL == "look":
     pc.key("alt", "f4")
     time.sleep(3)
     # The right end of the panel: downloads, trash, corner, clock, Hub.
-    for x in range(1040, 1280, 34):
+    for x in 917, 951, 985, 1070, 1168, 1247:
         look(f"panel-{x}", (x, BOTTOM))
     for page in "sound", "about", "open assistant", "open file-search", "open storage", "open update", "open hotspot", "open firewall", "open all-apps", "open ext-earbuds", "appearance", "wired":
         pc.run_quiet(f"cosmic-settings {page}")
@@ -291,6 +294,7 @@ if INSTALL == "look":
         pc.run_quiet(app)
         time.sleep(14 * SLOW)
         pc.shot("-look-app-" + app.split()[-1].replace("--", ""))
+    check_live()
     need(pc.run("liveuser", "", "after.sh", "@@ AFTER-DONE", 60), "desktop is still alive after clicking around")
     need("@@ CRASHED" not in read(pc), "nothing crashed")
 if INSTALL == "clicks":
@@ -298,8 +302,7 @@ if INSTALL == "clicks":
     pc.click(764, 343)                  # "Install ProtOS" in the welcome question
     time.sleep(5)
     pc.shot("-zone")
-    pc.click(560, 330)                  # a row of the list of cities
-    pc.type("vienna")
+    pc.type("vienna")                   # the search has the keyboard
     time.sleep(2)
     pc.shot("-zone-typed")
     pc.key("ret")
@@ -341,8 +344,9 @@ elif INSTALL == "text" and not failures:
     pc.type("sudo bash /tmp/i\n")
     # The installer switches the PC off itself when it is done.
     pc.wait_serial("@@ INSTALL-DONE", 2400)
-    need("Installation complete" in read(pc) and not re.search(r"@@ INSTALL-EXIT [1-9]", read(pc)), "installer finishes")
-if INSTALL and not failures:
+    # It switches the PC off right after "Complete!", sometimes before anything else is written.
+    need(re.search("Installation complete|Complete!", read(pc)) and not re.search(r"@@ INSTALL-EXIT [1-9]", read(pc)), "installer finishes")
+if INSTALL in ("clicks", "text") and not failures:
     try:
         pc.vm.wait(60)
     except subprocess.TimeoutExpired:

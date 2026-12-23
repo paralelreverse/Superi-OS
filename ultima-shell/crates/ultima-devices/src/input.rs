@@ -17,7 +17,18 @@ pub fn plugged_in() -> Vec<ConnectedDevice> {
 }
 
 fn device(id: String, name: &str, kind: DeviceKind) -> ConnectedDevice {
-    ConnectedDevice { id, name: name.trim().to_string(), kind, battery: None, through: None, noise: None }
+    ConnectedDevice { id, name: once(name), kind, battery: None, through: None, noise: None }
+}
+
+/// Maker and model often both start with the maker: "SanDisk SanDisk Ultra".
+fn once(name: &str) -> String {
+    let mut words: Vec<&str> = Vec::new();
+    for w in name.split_whitespace() {
+        if words.last().is_none_or(|last| !last.eq_ignore_ascii_case(w)) {
+            words.push(w);
+        }
+    }
+    words.join(" ")
 }
 
 /// "Logitech G Pro Mouse" and "Logitech G Pro Consumer Control" are parts of one device.
@@ -123,6 +134,12 @@ fn drives(block: &Path) -> Vec<ConnectedDevice> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn maker_only_once() {
+        assert_eq!(once("SanDisk SanDisk Ultra "), "SanDisk Ultra");
+        assert_eq!(once("Logitech G Pro"), "Logitech G Pro");
+    }
 
     const LIST: &str = r#"I: Bus=0011 Vendor=0001 Product=0001 Version=ab41
 N: Name="AT Translated Set 2 keyboard"

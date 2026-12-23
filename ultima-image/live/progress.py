@@ -1,6 +1,9 @@
 #!/usr/bin/python3
 """Runs in the live image build: makes the installer show how much has been copied.
 
+Copying is only the first half: then the installer puts the files in their places, which takes about
+as long and does not make the disk fuller, so that half is counted by time.
+
 bootc prints "layers needed: 266 (9.4 GB)" and then nothing until it is done, which on an old PC is most
 of an hour. The installer now looks at the disk every few seconds and says how full it is.
 """
@@ -34,14 +37,26 @@ WATCH = '''
         start = time.monotonic()
 
         def watch():
+            most, grew, copied_at, shown = 0, start, None, 0
             while not done.wait(4):
-                part = min(int((used() - before) / expected * 100), 99)
-                minutes = int((time.monotonic() - start) / 60)
-                text = "Copying ProtOS to the disk: {} %".format(max(part, 0))
+                now = time.monotonic()
+                size = used() - before
+                if size > most + expected * 0.003:
+                    most, grew = size, now
+                # Copied: nearly everything is there, or it has stopped growing after most of it.
+                if copied_at is None and (size >= expected * 0.99 or (size > expected * 0.6 and now - grew > 60)):
+                    copied_at = now
+                if copied_at is None:
+                    part = size / expected * 54
+                else:
+                    part = 54 + min((now - copied_at) / (copied_at - start), 1) * 45
+                shown = max(shown, int(part))
+                minutes = int((now - start) / 60)
+                with open("/tmp/copying.log", "a") as f:
+                    f.write("{} s, {} of {} MB, {} %\\n".format(int(now - start), size >> 20, int(expected) >> 20, shown))
+                text = "{}: {} %".format("Copying ProtOS to the disk" if copied_at is None else "Setting up ProtOS on the disk", shown)
                 if minutes:
                     text += ", {} min so far".format(minutes)
-                if part >= 99:
-                    text = "Copying is almost done, finishing the last files ({} min so far)".format(minutes)
                 self.report_progress(text + ". On an old PC this can take an hour.")
 
         threading.Thread(target=watch, daemon=True).start()

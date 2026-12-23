@@ -47,7 +47,7 @@ impl WelcomeStep {
 
     pub fn subtitle(self) -> &'static str {
         match self {
-            WelcomeStep::DesktopLayout => "You can change this anytime in Unified Settings with one click.",
+            WelcomeStep::DesktopLayout => "You can change this at any time in Settings, with one click.",
             WelcomeStep::DriversHardware => "We checked your graphics hardware. Nothing here needs a terminal.",
             WelcomeStep::CloudAccounts => "Choose the cloud storage you use. Your files sync to a normal folder on this PC.",
             WelcomeStep::SafetyNets => "Updates install in the background and can always be undone.",

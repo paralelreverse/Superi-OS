@@ -284,7 +284,10 @@ pub fn flatpak_app_installed(desktop_entry: &str) -> bool {
         return false;
     }
     let file = format!("{desktop_entry}.desktop");
-    let mut roots = vec![std::path::PathBuf::from("/var/lib/flatpak/exports/share/applications")];
+    let mut roots = vec![
+        std::path::PathBuf::from("/var/lib/flatpak/exports/share/applications"),
+        std::path::PathBuf::from("/usr/lib/protos/flatpak/exports/share/applications"),
+    ];
     if let Some(data) = dirs::data_dir() {
         roots.push(data.join("flatpak/exports/share/applications"));
     }

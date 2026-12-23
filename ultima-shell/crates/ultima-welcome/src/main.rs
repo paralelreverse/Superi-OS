@@ -119,7 +119,8 @@ impl UltimaWelcome {
             let marker = if active { "●" } else if done { "✓" } else { "○" };
             let label = format!("{marker}  {}. {}", i + 1, step.title());
             let row: Element<'_, Message> = if active {
-                button::suggested(label).width(Length::Fill).into()
+                // Without an action it would look switched off.
+                button::suggested(label).width(Length::Fill).on_press(Message::Status(String::new())).into()
             } else {
                 button::text(label).width(Length::Fill).into()
             };
@@ -440,5 +441,6 @@ fn main() -> cosmic::iced::Result {
         return Ok(());
     }
 
-    cosmic::app::run::<UltimaWelcome>(cosmic::app::Settings::default(), ())
+    let settings = cosmic::app::Settings::default().size(cosmic::iced::Size::new(980.0, 660.0));
+    cosmic::app::run::<UltimaWelcome>(settings, ())
 }

@@ -4,6 +4,8 @@ After=sound.target
 
 [Service]
 Type=exec
+# Once per start, not again when something else asks for it.
+RemainAfterExit=yes
 ExecStart=/usr/libexec/ultima/ultima-startup-sound greeter
 SuccessExitStatus=0 1 124
 

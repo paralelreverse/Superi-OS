@@ -31,11 +31,21 @@ case ${1:-} in
     ;;
   greeter)
     mkdir -p /run/ultima
-    for _ in {1..100}; do pgrep -x cosmic-greeter > /dev/null && break; sleep 0.2; done
-    pgrep -x cosmic-greeter > /dev/null || exit 0
+    # The login screen belongs to a system user; the same program also runs in every session, for locking.
+    shown() { for p in $(pgrep -x cosmic-greeter); do [ "$(stat -c %u "/proc/$p" 2> /dev/null || echo 1000)" -lt 1000 ] && return; done; return 1; }
+    logged_in() { compgen -G '/run/user/[1-9][0-9][0-9][0-9]*' > /dev/null; }
+    for _ in {1..300}; do shown && break; logged_in && exit 0; sleep 0.2; done
+    shown || exit 0
     sleep 1
     touch /run/ultima/greeter-shown
-    c=$(card) && direct "$c" greeter
+    c=$(card) || exit 0
+    direct "$c" greeter &
+    # Who logs in quickly needs the sound card for the desktop: stop then.
+    while kill -0 $! 2> /dev/null; do
+      logged_in && { pkill -x aplay; break; }
+      sleep 0.1
+    done
+    wait
     ;;
   login)
     for _ in {1..40}; do wpctl get-volume @DEFAULT_AUDIO_SINK@ > /dev/null 2>&1 && break; sleep 0.25; done
