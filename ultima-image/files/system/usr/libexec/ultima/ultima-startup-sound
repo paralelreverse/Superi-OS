@@ -48,13 +48,15 @@ case ${1:-} in
     wait
     ;;
   login)
-    for _ in {1..40}; do wpctl get-volume @DEFAULT_AUDIO_SINK@ > /dev/null 2>&1 && break; sleep 0.25; done
+    # The sound server says "ready" a little before it has found the speakers: try again then.
+    play() { for _ in {1..40}; do timeout 20 pw-play "$1" 2> /dev/null && return; sleep 0.25; done; }
+    for _ in {1..40}; do pw-cli ls Node 2> /dev/null | grep -q '"Audio/Sink"' && break; sleep 0.25; done
     # Without a password there was no login screen: chord and notes become one sound.
     if [ ! -e /run/ultima/greeter-shown ] && [ "$(cut -d. -f1 /proc/uptime)" -lt 400 ]; then
-      pw-play "$sounds/greeter.wav" &
+      play "$sounds/greeter.wav" &
       sleep 2
     fi
-    pw-play "$sounds/login.wav"
+    play "$sounds/login.wav"
     wait
     ;;
 esac

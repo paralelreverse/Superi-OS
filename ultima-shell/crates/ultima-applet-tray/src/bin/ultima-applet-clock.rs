@@ -227,7 +227,9 @@ impl cosmic::Application for ClockApplet {
                 .push(scrollable(ev_list).height(Length::Fill))
                 .push(button::standard("Open Calendar").on_press(Message::OpenCalendarApp)),
         );
-        self.core.applet.popup_container(body).into()
+        // The window is as wide as its content, or a second frame shows around it.
+        let size = Limits::NONE.min_width(320.0).max_width(320.0).min_height(1.0).max_height(400.0);
+        self.core.applet.popup_container(body).limits(size).into()
     }
 
     fn style(&self) -> Option<cosmic::iced::theme::Style> {

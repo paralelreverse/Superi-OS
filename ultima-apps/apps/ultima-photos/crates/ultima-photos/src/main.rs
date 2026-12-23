@@ -14,6 +14,6 @@ fn main() -> cosmic::iced::Result {
         )
         .init();
     let settings = cosmic::app::Settings::default()
-        .size(cosmic::iced::Size::new(1200.0, 800.0));
+        .size(cosmic::iced::Size::new(1080.0, 680.0));
     cosmic::app::run::<app::PhotosApp>(settings, ())
 }

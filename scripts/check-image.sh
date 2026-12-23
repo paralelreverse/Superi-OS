@@ -50,6 +50,9 @@ ok "flatpak does not find Proto-link" bash -c "flatpak list --app --columns=appl
 none "something is only under /var, where the installer loses it" bash -c "find /var/lib/flatpak -name '*.desktop' 2>/dev/null | grep ."
 ok "the AI may not open its door (SELinux)" bash -c "semanage boolean -l -C | grep -c 'systemd_socket_proxyd.*on' | grep -qx 2"
 
+ok "cosmic-store is not our Store" test "$(readlink /usr/bin/cosmic-store)" = ultima-store
+ok "the panel does not start" bash -c "ldd /usr/bin/cosmic-panel | grep -c 'not found' | grep -qx 0"
+
 ok "hibernation" test -x /usr/libexec/ultima/ultima-hibernate-setup
 ok "check after updates" test -x /etc/greenboot/check/required.d/50-ultima-core.sh
 none "greenboot restarts PCs without internet" test -e /usr/lib/greenboot/check/required.d/01_repository_dns_check.sh

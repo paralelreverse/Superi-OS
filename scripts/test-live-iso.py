@@ -33,6 +33,7 @@ echo "@@ sessions"; loginctl --no-legend; pgrep -a cosmic | head -30
 echo "@@ ai"; systemctl is-active ultima-ai.socket ultima-ai-search.socket; ls -l /usr/share/ultima/ai/*; ultima-ai-allowed && echo "AI is on" || echo "AI is off"
 echo "@@ names"; grep -rlE "^Name=.*(COSMIC|Ultima|Fedora)" /usr/share/applications /var/lib/flatpak/exports/share/applications; bootctl list 2>/dev/null | grep title; grep -h ^title /boot/loader/entries/*; efibootmgr
 echo "@@ sound services"; systemctl --no-pager status ultima-sound-start ultima-sound-greeter | grep -E "Active|ultima-startup"
+journalctl -b --no-pager | grep -iE "startup-sound|no target node|Device or resource busy" | tail
 echo "@@ zone"; timedatectl | head -4; firewall-cmd --get-default-zone; flatpak list
 echo "@@ errors"; journalctl -b -p 3 --no-pager | tail -60
 """

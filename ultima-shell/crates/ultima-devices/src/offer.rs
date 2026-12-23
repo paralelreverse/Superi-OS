@@ -62,7 +62,7 @@ pub async fn offer_extensions() {
             .args(["--app-name=Settings", "--action=show=Show in Store", "--expire-time=15000", "--icon", icon, &name, &text])
             .output();
         if said.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "show") {
-            crate::run::start("cosmic-store", &["settings-extensions"]);
+            crate::run::start("ultima-store", &["settings-extensions"]);
         }
     });
 }

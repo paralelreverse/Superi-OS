@@ -125,5 +125,8 @@ fn main() -> cosmic::iced::Result {
 
     spawn_dbus_listener();
     let initial_prompt = std::env::args().nth(1);
-    cosmic::app::run::<UltimaAssistantApp>(cosmic::app::Settings::default(), initial_prompt)
+    cosmic::app::run::<UltimaAssistantApp>(
+        cosmic::app::Settings::default().size(cosmic::iced::Size::new(1000.0, 660.0)),
+        initial_prompt,
+    )
 }

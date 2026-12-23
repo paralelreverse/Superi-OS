@@ -88,15 +88,15 @@ impl ToolDomain {
 
     pub fn display_name(self) -> &'static str {
         match self {
-            Self::FileSystem => "File System",
-            Self::Applications => "Apps & Automation",
-            Self::MediaAndAudio => "Audio & Media",
-            Self::SystemControls => "System Controls",
-            Self::CalendarAndAlarms => "Calendar & Alarms",
-            Self::UtilitiesAndMemory => "Math, Memory & Context",
-            Self::WebAndOnline => "Web & Online",
-            Self::CodeSandbox => "Code Sandbox (bwrap)",
-            Self::McpExtensions => "MCP Extensions",
+            Self::FileSystem => "Files",
+            Self::Applications => "Apps",
+            Self::MediaAndAudio => "Music and videos",
+            Self::SystemControls => "Volume, brightness, power",
+            Self::CalendarAndAlarms => "Calendar and alarms",
+            Self::UtilitiesAndMemory => "Calculator and memory",
+            Self::WebAndOnline => "Internet",
+            Self::CodeSandbox => "Small programs",
+            Self::McpExtensions => "Added tools",
         }
     }
 }

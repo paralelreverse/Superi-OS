@@ -247,6 +247,8 @@ pub fn main() -> color_eyre::Result<()> {
     }
 
     let settings = cosmic::app::Settings::default()
+        // Fits a small screen (1280x720) with the panel.
+        .size(cosmic::iced::Size::new(1000.0, 660.0))
         .size_limits(Limits::NONE.min_width(360.0).min_height(300.0));
 
     #[cfg(feature = "single-instance")]

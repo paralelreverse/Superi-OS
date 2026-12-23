@@ -12,8 +12,8 @@ flatpak remote-add --system --if-not-exists flathub \
 flatpak install --system --noninteractive --or-update flathub \
   org.gtk.Gtk3theme.adw-gtk3 org.gtk.Gtk3theme.adw-gtk3-dark
 
-# Keep the global override (GTK config read-only + dark theme name) in place.
+# Not GTK_THEME: with it, newer apps (libadwaita, such as Proto-link) lose their own look.
 flatpak override --system --filesystem=xdg-config/gtk-3.0:ro \
-  --filesystem=xdg-config/gtk-4.0:ro --env=GTK_THEME=adw-gtk3-dark
+  --filesystem=xdg-config/gtk-4.0:ro
 
 touch "$STAMP"

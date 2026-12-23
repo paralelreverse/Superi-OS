@@ -209,6 +209,18 @@ RUN set -euxo pipefail && \
     modinfo -k "${KV}" nvidia | grep -E '^(version|license)' && \
     cp /var/cache/akmods/nvidia/kmod-nvidia-*.rpm /rpms/
 
+# COSMIC's panel, the version that belongs to the base image, with one fault repaired (build/panel-focus.py).
+FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS panel
+COPY ultima-image/build/panel-focus.py /tmp/
+RUN set -euxo pipefail && mkdir -p "$(realpath /root)" /var/tmp && \
+    dnf5 install -y git-core rustup gcc clang pkgconf-pkg-config libxkbcommon-devel wayland-devel mesa-libEGL-devel \
+        mesa-libgbm-devel libinput-devel systemd-devel dbus-devel openssl-devel && \
+    git -c advice.detachedHead=false clone -q --depth 1 --branch "epoch-$(rpm -q cosmic-panel --qf '%{version}')" https://github.com/pop-os/cosmic-panel /src && \
+    python3 /tmp/panel-focus.py /src && cd /src && \
+    rustup-init -y --profile minimal --no-modify-path --default-toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" > /dev/null && \
+    CARGO_PROFILE_RELEASE_STRIP=symbols "$HOME/.cargo/bin/cargo" build --release --locked && \
+    install -D target/release/cosmic-panel /out/usr/bin/cosmic-panel && ls -l /out/usr/bin
+
 # Stage 3: the platform. Fedora COSMIC Atomic with every graphics driver (AMD, Intel and
 # NVIDIA in one image), our name and our boot screen. The live USB test builds
 # only this far, without the Rust stages.
@@ -228,6 +240,7 @@ COPY --from=llama /voice/usr/ /usr/
 COPY --from=flatpaks /var/lib/flatpak/ /usr/lib/protos/flatpak/
 # Install our compiled programs and the Phase 2 apps' files under /usr
 COPY --from=rust-builder /out/usr/ /usr/
+COPY --from=panel /out/usr/ /usr/
 COPY --from=llama /out/usr/ /usr/
 
 # The Hub replaces COSMIC's notification daemon: cosmic-session keeps starting
@@ -312,6 +325,7 @@ RUN dnf5 install -y \
     dnf5 clean all && \
     rm -rf /var/cache/libdnf5 /var/cache/dnf /var/log/dnf* && \
     python3 /tmp/build/names.py && python3 /tmp/build/themes.py && python3 /tmp/build/greeter.py && \
+    ln -sf ultima-store /usr/bin/cosmic-store && \
     tar -C /usr/lib/protos/flatpak/exports/share -ch --exclude='*.cache' --exclude=index.theme . | tar -C /usr/share -x --no-overwrite-dir --no-same-owner && \
     { gtk-update-icon-cache -qf /usr/share/icons/hicolor || true; } && update-desktop-database /usr/share/applications && \
     mkdir -p /etc/flatpak/remotes.d && \

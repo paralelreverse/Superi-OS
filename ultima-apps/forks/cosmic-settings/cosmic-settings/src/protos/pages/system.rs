@@ -58,7 +58,7 @@ fn disks(df: &str) -> Vec<(String, u64, u64)> {
             continue;
         };
         let target = w[3..].join(" ");
-        if !source.starts_with("/dev/") || target.starts_with("/boot") || found.iter().any(|(_, s, f)| (*s, *f) == (size, free)) {
+        if !source.starts_with("/dev/") || target.starts_with("/boot") || target.starts_with("/run/initramfs") || found.iter().any(|(_, s, f)| (*s, *f) == (size, free)) {
             continue;
         }
         let name = match target.as_str() {

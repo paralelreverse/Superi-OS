@@ -1,6 +1,6 @@
 //! Ultima Assistant `libcosmic` GUI:
-//! - Header: `Ultima Assistant`, `Local · LFM3-VL 2B`, `System Ready · 0% CPU`
-//! - Left sidebar: `+ New Chat`, persisted `RECENT CHATS`, honest `Tools & MCP Extensions`
+//! - Header: `Assistant`, `Runs on this PC`
+//! - Left sidebar: `+ New Chat`, persisted `RECENT CHATS`, honest `What it may use`
 //!   grouped by `ToolDomain` with live per-group on/off toggles and stdio MCP approval
 //! - Main pane: collapsible `Running local tools...` trace (`✓` / `✗` steps), model-driven
 //!   OpenAI `tool_calls` execution (never pre-executing tools before the model asks),
@@ -41,7 +41,7 @@ use ultima_ai_harness::mcp_tools::{
     default_settings_path, is_assistant_online_enabled, is_code_execution_enabled,
     load_enabled_tool_domains, read_code_confirm_each_run_from,
     read_confirm_state_changes_setting_from, save_enabled_tool_domains, search_tools_for_turn,
-    to_openai_tool_schema, tools_in_domain, ToolDomain,
+    to_openai_tool_schema, ToolDomain,
 };
 use ultima_ai_harness::memory::default_memory_path;
 use ultima_ai_harness::thinking::{
@@ -321,7 +321,7 @@ impl UltimaAssistantApp {
         let mut mcp_list = Column::new()
             .spacing(6)
             .width(Length::Fill)
-            .push(text("Tools & MCP Extensions").size(11));
+            .push(text("What it may use").size(11));
 
         for &domain in ToolDomain::ALL {
             let enabled = self.enabled_domains.contains(&domain);
@@ -333,7 +333,7 @@ impl UltimaAssistantApp {
             };
             let tool_summary = if domain == ToolDomain::McpExtensions {
                 if self.mcp_config.servers.is_empty() {
-                    "0 local stdio servers".to_string()
+                    "None added".to_string()
                 } else {
                     self.mcp_config
                         .servers
@@ -349,11 +349,7 @@ impl UltimaAssistantApp {
                         .join(", ")
                 }
             } else {
-                tools_in_domain(domain)
-                    .into_iter()
-                    .map(|t| t.name)
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                String::new()
             };
 
             let row = Row::new()
@@ -363,9 +359,10 @@ impl UltimaAssistantApp {
                 .push(text(domain.display_name()).size(12).width(Length::Fill))
                 .push(button::text(badge).on_press(Message::ToggleToolDomain(domain)));
 
-            mcp_list = mcp_list
-                .push(row)
-                .push(text(tool_summary).size(10));
+            mcp_list = mcp_list.push(row);
+            if !tool_summary.is_empty() {
+                mcp_list = mcp_list.push(text(tool_summary).size(10));
+            }
         }
 
         for srv in &self.mcp_config.servers {
@@ -645,8 +642,7 @@ impl cosmic::Application for UltimaAssistantApp {
             .align_y(Alignment::Center)
             .width(Length::Fill)
             .push(text("Assistant").size(15))
-            .push(text("Local · LFM3-VL 2B").size(12))
-            .push(text("System Ready · 0% CPU").size(12));
+            .push(text("Runs on this PC").size(12));
 
         let split = Row::new()
             .width(Length::Fill)

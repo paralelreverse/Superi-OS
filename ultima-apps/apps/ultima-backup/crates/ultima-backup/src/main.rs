@@ -23,7 +23,7 @@ fn main() {
     automation::spawn_service(shared.clone());
 
     let settings = cosmic::app::Settings::default()
-        .size(cosmic::iced::Size::new(1100.0, 760.0));
+        .size(cosmic::iced::Size::new(1000.0, 680.0));
     if let Err(e) = cosmic::app::run::<app::BackupApp>(settings, shared) {
         eprintln!("ultima-backup: {e}");
         std::process::exit(1);
