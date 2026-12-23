@@ -165,6 +165,22 @@ RUN set -euo pipefail && mkdir -p /out/usr/share/ultima/ai && cd /out/usr/share/
     grep -q 'LFM Open License v1.0' model/LICENSE && test -s speech/LICENSE && \
     chmod -R a+rX /out && du -sh . ./*
 
+# Proto-link, the phone app, with the GNOME parts it needs, so that it is there without internet.
+# The file is Proto-link 1.2.0 from github.com/paralelreverse/homebound (built there by run 51221190632).
+FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS flatpaks
+COPY ultima-image/files/flatpak/proto-link.flatpak /tmp/
+RUN set -euxo pipefail && mkdir -p "$(realpath /root)" /var/tmp && \
+    echo "d77ed3833868fe4f0aa71208f7310dba633b748346967e18984c2a4762f09559  /tmp/proto-link.flatpak" | sha256sum -c && \
+    flatpak config --system --set languages en && \
+    flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo && \
+    flatpak install --system --noninteractive --no-related flathub org.gnome.Platform//50 && \
+    gl=$(flatpak info --show-metadata org.gnome.Platform//50 | sed -n '/^\[Extension org.freedesktop.Platform.GL\]/,/^\[/s/^versions*=//p' | tr ';' '\n' | grep -v extra | sort -V | tail -1) && \
+    flatpak install --system --noninteractive --no-related flathub "org.freedesktop.Platform.GL.default//${gl}" && \
+    flatpak install --system --noninteractive --no-related --bundle /tmp/proto-link.flatpak && \
+    flatpak list --columns=application,branch,size && \
+    test -f /var/lib/flatpak/exports/share/applications/io.github.homebound.Homebound.desktop && \
+    rm -rf /var/lib/flatpak/repo/tmp/* && du -sh /var/lib/flatpak
+
 # Stage 2: NVIDIA's open kernel modules, compiled for exactly the kernel in the base
 # image. An installed system is read-only and cannot build them itself.
 FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS nvidia-kmod
@@ -194,6 +210,7 @@ FROM ultima-platform AS ultima-base
 
 # First, because it never changes: updates then do not load it again.
 COPY --from=models /out/usr/ /usr/
+COPY --from=flatpaks /var/lib/flatpak/ /var/lib/flatpak/
 # Install our compiled programs and the Phase 2 apps' files under /usr
 COPY --from=rust-builder /out/usr/ /usr/
 COPY --from=llama /out/usr/ /usr/

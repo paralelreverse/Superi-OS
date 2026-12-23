@@ -33,3 +33,4 @@ Containerfile text eol=lf
 ultima-image/files/system/usr/libexec/ultima/* text eol=lf
 ultima-image/files/system/usr/bin/* text eol=lf
 ultima-image/build/* text eol=lf
+*.flatpak binary
