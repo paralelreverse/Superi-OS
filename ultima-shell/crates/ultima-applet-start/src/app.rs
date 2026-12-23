@@ -75,7 +75,6 @@ pub struct StartMenuApplet {
     desktop_apps: Vec<DesktopAppEntry>,
     search_id: cosmic::widget::Id,
     search_query: String,
-    active_search_category: SearchCategory,
     search_response: SearchResponse,
     steam_games: Vec<SteamGame>,
     power_menu_open: bool,
@@ -257,7 +256,7 @@ impl StartMenuApplet {
         }
         content
             .push(
-                container(render_inline_search(&self.search_response, self.active_search_category).map(Message::SearchView))
+                container(render_inline_search(&self.search_response).map(Message::SearchView))
                     .height(Length::Fill),
             )
             .into()
@@ -343,7 +342,6 @@ impl cosmic::Application for StartMenuApplet {
                 desktop_apps,
                 search_id: cosmic::widget::Id::unique(),
                 search_query: String::new(),
-                active_search_category: SearchCategory::All,
                 search_response: SearchResponse::default(),
                 steam_games,
                 power_menu_open: false,
@@ -461,7 +459,7 @@ impl cosmic::Application for StartMenuApplet {
                     self.search_response = SearchResponse::default();
                     return Task::none();
                 }
-                let cat = self.active_search_category;
+                let cat = SearchCategory::All;
                 Task::perform(
                     crate::search_view::fetch_search_results(q, cat),
                     |resp| cosmic::Action::App(Message::SearchResultReady(resp)),
@@ -498,17 +496,6 @@ impl cosmic::Application for StartMenuApplet {
             Message::SearchResultReady(resp) => {
                 self.search_response = resp;
                 Task::none()
-            }
-            Message::SearchView(SearchViewMessage::SelectCategory(cat)) => {
-                self.active_search_category = cat;
-                let q = self.search_query.clone();
-                if q.trim().is_empty() {
-                    return Task::none();
-                }
-                Task::perform(
-                    crate::search_view::fetch_search_results(q, cat),
-                    |resp| cosmic::Action::App(Message::SearchResultReady(resp)),
-                )
             }
             Message::SearchView(SearchViewMessage::TriggerAction { path, action_id, start_sec }) => {
                 match action_id.as_str() {

@@ -2163,6 +2163,10 @@ impl App {
                         children.push(item.preview_view(Some(&self.mime_app_cache), military_time));
                     }
                 }
+                // Ultima: places like the trash have no details of their own.
+                if children.is_empty() {
+                    children.push(widget::text("Click a file to see its details.").into());
+                }
             }
         }
         widget::column::with_children(children)

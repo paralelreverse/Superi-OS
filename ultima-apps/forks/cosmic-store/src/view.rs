@@ -1226,10 +1226,10 @@ impl App {
                             column = column.push(widget::space::vertical().height(space_m));
                             let sources = self.sources();
                             if !sources.is_empty()
-                                && sources.iter().any(|source| {
+                                && !sources.iter().any(|source| {
                                     matches!(
                                         source.kind,
-                                        SourceKind::Recommended { enabled: false, .. }
+                                        SourceKind::Recommended { enabled: true, .. }
                                     )
                                 })
                             {

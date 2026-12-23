@@ -30,7 +30,6 @@ pub async fn fetch_search_results(query: String, category: SearchCategory) -> Se
 
 #[derive(Debug, Clone)]
 pub enum SearchViewMessage {
-    SelectCategory(SearchCategory),
     TriggerAction {
         path: String,
         action_id: String,
@@ -38,58 +37,19 @@ pub enum SearchViewMessage {
     },
 }
 
-pub fn render_inline_search<'a>(
-    response: &'a SearchResponse,
-    active_category: SearchCategory,
-) -> Element<'a, SearchViewMessage> {
-    let counts = &response.counts;
-    let pills = Row::new()
-        .spacing(6)
-        .align_y(Alignment::Center)
-        .push(category_pill(
-            SearchCategory::All,
-            format!("All ({})", counts.all),
-            active_category == SearchCategory::All,
-        ))
-        .push(category_pill(
-            SearchCategory::Docs,
-            format!("Docs ({})", counts.docs),
-            active_category == SearchCategory::Docs,
-        ))
-        .push(category_pill(
-            SearchCategory::Photos,
-            format!("Photos ({})", counts.photos),
-            active_category == SearchCategory::Photos,
-        ))
-        .push(category_pill(
-            SearchCategory::Audio,
-            format!("Audio / Songs ({})", counts.audio),
-            active_category == SearchCategory::Audio,
-        ))
-        .push(category_pill(
-            SearchCategory::Videos,
-            format!("Videos ({})", counts.videos),
-            active_category == SearchCategory::Videos,
-        ));
-
+pub fn render_inline_search(response: &SearchResponse) -> Element<'_, SearchViewMessage> {
     let mut cards = Column::new().spacing(8).width(Length::Fill);
-    let filtered: Vec<&SearchHit> = response
-        .hits
-        .iter()
-        .filter(|h| active_category == SearchCategory::All || h.category == active_category)
-        .collect();
-
-    if filtered.is_empty() {
+    if response.hits.is_empty() {
         cards = cards.push(
             container(
-                text("No local files matched. Press Enter to ask Assistant.").size(13),
+                text("No files found.").size(13),
             )
             .padding(16)
             .width(Length::Fill)
             .class(cosmic::theme::Container::Card),
         );
     } else {
-        for hit in filtered {
+        for hit in &response.hits {
             cards = cards.push(render_hit_card(hit));
         }
     }
@@ -98,25 +58,8 @@ pub fn render_inline_search<'a>(
         .spacing(10)
         .width(Length::Fill)
         .height(Length::Fill)
-        .push(pills)
         .push(scrollable(cards).height(Length::Fill))
         .into()
-}
-
-fn category_pill<'a>(
-    cat: SearchCategory,
-    label: String,
-    selected: bool,
-) -> Element<'a, SearchViewMessage> {
-    if selected {
-        button::suggested(format!("{label} ✓"))
-            .on_press(SearchViewMessage::SelectCategory(cat))
-            .into()
-    } else {
-        button::standard(label)
-            .on_press(SearchViewMessage::SelectCategory(cat))
-            .into()
-    }
 }
 
 fn render_hit_card<'a>(hit: &'a SearchHit) -> Element<'a, SearchViewMessage> {
@@ -154,19 +97,19 @@ fn render_hit_card<'a>(hit: &'a SearchHit) -> Element<'a, SearchViewMessage> {
     if let Some(ref summary) = hit.summary {
         let clean = summary.trim();
         if !clean.is_empty() {
-            meta_lines = meta_lines.push(text(format!("user.ultima.summary: {clean}")).size(11));
+            meta_lines = meta_lines.push(text(clean.to_string()).size(11));
         }
     }
 
     let mut xattr_badges = Vec::new();
     if !hit.people.is_empty() {
-        xattr_badges.push(format!("user.ultima.people: {}", hit.people.join(", ")));
+        xattr_badges.push(format!("People: {}", hit.people.join(", ")));
     }
     if let Some(loc) = &hit.location {
-        xattr_badges.push(format!("user.ultima.location: {loc}"));
+        xattr_badges.push(format!("Place: {loc}"));
     }
     if !hit.tags.is_empty() {
-        xattr_badges.push(format!("user.ultima.tags: {}", hit.tags.join(", ")));
+        xattr_badges.push(format!("Tags: {}", hit.tags.join(", ")));
     }
     if !xattr_badges.is_empty() {
         meta_lines = meta_lines.push(text(xattr_badges.join(" · ")).size(11));

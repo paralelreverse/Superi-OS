@@ -557,9 +557,9 @@ impl UltimaAssistantApp {
             .push(button::text("Send").on_press(Message::SubmitPrompt));
 
         let footer = if self.online_enabled {
-            "LFM3-VL · Local model · Online tools enabled"
+            "Runs on this PC and may look things up on the internet"
         } else {
-            "LFM3-VL · 100% offline & private · Model running locally"
+            "Runs on this PC. Nothing you write leaves it."
         };
 
         main_col = main_col.push(input_row).push(text(footer).size(11));
