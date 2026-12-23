@@ -334,65 +334,43 @@ Suggested, not yet decided by the owner:
 - [ ] Show "NVIDIA X Server Settings" only on PCs with an NVIDIA card.
 - [ ] "Print Settings" and "Parental Controls" leave the menu, once Settings has these pages.
 
-## 10. One phone app instead of KDE Connect
+## 10. Mobile Link: one phone app instead of KDE Connect
 
-The owner on 2026-12-22: KDE Connect is one app with three icons, does not fit in and lacks
-features. Wanted: one proper app, built on the open-source one, "just like on a Mac". Working name:
-**Phone**. It is what Connections > Phone link in Settings opens.
+The owner already had a phone app: **Homebound** (repository `paralelreverse/homebound`, public since
+2026-12-23), an Android app and a Flatpak that back a phone up to the PC. Decided on 2026-12-23: it gets the
+KDE Connect features, is now called **Mobile Link**, and is part of the system. The ids stay
+`io.github.homebound.Homebound` (Flatpak) and `io.github.homebound` (Android).
 
-### Base
+Version 1.2.0 (pull request 3 there) has: text messages, notifications with replies, calls, files both ways,
+clipboard, links, music, battery, find my phone, automatic backup and restore. One pairing, one icon. It works
+while the phone is locked and needs no debugging mode.
 
-- `cosmic-ext-orbit/kdeconnect` (GPL-3.0, Rust, made for this desktop, version 0.11.1 of November
-  2026). It speaks the KDE Connect language, so the normal KDE Connect app on the phone keeps
-  working. It already has pairing, notifications with reply, SMS, calls, contacts, clipboard, sending
-  files, browsing the phone's files, battery, media control and find my phone.
-- It replaces Fedora's `kde-connect`, its three icons and its KDE background program (about 70 MB of
-  memory in the 4 GB test).
-- No `scrcpy`: it needs Android's debugging mode, which the owner does not want (2026-12-23). Take it
-  out of the image, and the "Wireless scrcpy" switch out of `ultima-ext-tier-a`.
+### To do for the image, when the app is finished
 
-### Wanted
+- [ ] Take the Flatpak from Homebound's Releases page, with a fixed version and its SHA256. Install it into the
+      image, so it is there without internet and the first start does not wait for it.
+- [ ] Its base (`org.gnome.Platform` 50) is large. Measure what it adds to the ISO and to the installed system.
+      Bottles is installed as a normal package today; if it moves to a Flatpak too, both share that base.
+- [ ] Remove `kde-connect` (three icons, about 70 MB of memory) and `scrcpy` from the Containerfile, and the
+      phone parts of `ultima-ext-tier-a`.
+- [ ] Open TCP 47800 and UDP 47801 in the firewall for home networks only. The app must not tell people to type
+      `sudo ufw` commands; hide that hint on ProtOS.
+- [ ] Settings > Connections > Phone link opens the app. A small QR code in the first-start wizard leads to the
+      phone app.
+- [ ] It starts at login only after a phone is paired. Measure its memory on the 4 GB PC.
+- [ ] Check on COSMIC: pop-ups through The Hub (with buttons), the clipboard, the glass look.
+- [ ] Later: the phone as a drive in Files; the phone as touchpad and remote.
 
-- [ ] One app, one icon, one window with: Overview, Messages, Calls, Notifications, Photos, Files,
-      Backup. Plus the battery and quick actions in the corner panel.
-- [ ] Setup with a QR code and plain steps. No terminal, no developer settings on the phone.
-- [ ] Everything works while the phone is locked and in a pocket: see and answer notifications (also
-      from chat apps), text messages, silence a call, photos and files, media control, battery, find
-      my phone, send text and files to the phone.
-- [ ] **Chats**: at setup, offer the PC versions of the chat apps the person uses (WhatsApp,
-      Telegram, Signal) from the Store. They work with the phone locked.
-- [ ] **Files**: the phone appears under Devices in Files, also over Wi-Fi.
-- [ ] **Backup** to this PC or a USB drive, by itself when the phone is at home and charging. New
-      files only. See the table.
-- [ ] From outside the home: only through the user's own VPN. No server of ours.
-- [ ] The firewall must let the phone in on the home network, and only there.
-- [ ] Light: the background part under 30 MB, and not running until a phone is paired.
+### Limits, told in the app
 
-### Not possible: the screens of phone apps while the phone is locked
+- The screens of phone apps cannot be used while the phone is locked. Android gives that only to apps built into
+  the phone (`COMPANION_DEVICE_APP_STREAMING` is `systemOnly`).
+- A backup holds files, photos, messages, contacts, calls, calendar and app files. Not the data inside apps,
+  logins or bank apps.
+- Encrypted chat messages (RCS) and one-time codes can be missing: Android hides them.
+- No iPhone app.
 
-Without debugging mode, Android gives this only to apps built into the phone. The permission
-(`COMPANION_DEVICE_APP_STREAMING`) is marked `systemOnly` in Android's code. Normal screen sharing
-asks on the phone every time and, since Android 15 QPR1, stops when the phone locks. So the app does
-not promise it.
+### Later idea: watches and bands
 
-### What a backup can hold
-
-| | Backup | Putting it back |
-| --- | --- | --- |
-| Photos, videos, music, documents, downloads | Yes | Yes |
-| WhatsApp photos and its own encrypted chat backup file | Yes, to be tested | Through WhatsApp itself |
-| Contacts | Yes | Yes |
-| Text messages (SMS, MMS) | Yes | Needs our own phone app |
-| Encrypted chat messages in Google Messages (RCS) | Partly; Android 17 hides many | No |
-| Call list, calendar, list of installed apps | Needs our own phone app | Needs our own phone app |
-| Data inside apps, game progress, logins, bank apps, codes for signing in | No | No |
-
-For the last row, the app says so plainly and points to the phone's own Google backup.
-
-The first version works with the normal KDE Connect app on the phone. An own phone app comes later,
-if at all: from 2027 Google wants every developer of Android apps to register.
-
-iPhones: files, clipboard and links only. Apple does not allow the rest.
-
-This is a project of its own, not a small fix. Order: (1) one app and one icon with what the base can
-do, (2) Files, (3) Backup of files, contacts and text messages, (4) the rest of the table.
+The owner's idea: bring smart watches and equipment to the PC through Gadgetbridge. It is AGPL-3.0 and very
+large, so start by reading its exported data next to it instead of merging the code.
