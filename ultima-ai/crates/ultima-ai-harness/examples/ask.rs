@@ -18,7 +18,7 @@ impl ToolRunner for Fake {
                 "files_search" if has(&["rent", "contract", "lease", "landlord", "flat", "zmluv"]) => "Found files, the best first:\n1. /var/home/tester/Documents/scan-0077.txt (Document, Today, 16:43)\n\nText of the first file:\nLease agreement. The tenant pays 520 EUR a month. Notice period: three months. Landlord: Peter Novak, phone 0900 555 010.\n".into(),
                 "files_search" => "No files found.".into(),
                 "app_open" if !a["app"].as_str().unwrap_or("").to_lowercase().contains("firefox") => return Ok(ToolExecutionResult::err(n, "not installed", format!("`{}` is not installed on this PC. The user can look for it in the Store.", a["app"].as_str().unwrap_or("")))),
-                "calculator" | "unit_convert" => match ultima_ai_harness::executor::execute_tool_call(n, &a, &Default::default(), false).await { Ok(r) => return Ok(r), Err(e) => e.to_string() },
+                "calculator" | "unit_convert" => match ultima_ai_harness::executor::execute_tool_call(n, &a, &ultima_ai_harness::executor::ToolExecutionContext::load_default().unwrap(), false).await { Ok(r) => return Ok(r), Err(e) => e.to_string() },
                 _ => json!({"ok": true}).to_string(),
             };
             Ok(ToolExecutionResult::ok(n, format!("{n} {a}"), said, vec![]))
