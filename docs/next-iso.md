@@ -103,7 +103,7 @@ and the system, "and just not enabled if someone's pc can't handle it".
 | --- | --- | --- | --- |
 | LFM3-VL 2B (Q4_K_M, with pictures) | Assistant | 1.30 GB | LFM Open License 1.0 |
 | EmbeddingGemma 2 (Q8_0, text) | Search by meaning, the assistant's memory | 0.31 GB | Apache-2.0 |
-| Whisper large-v3 turbo (q5_0) | Voice typing, words in videos and recordings | 0.57 GB | MIT |
+| Whisper medium (q4_0, made in our build) | Voice typing, words in videos and recordings | 0.44 GB | MIT |
 | Supertonic 3 | Reading aloud, 31 languages | 0.40 GB | OpenRAIL-M |
 | YuNet and SFace | People in photos | 0.04 GB | MIT, Apache-2.0 |
 

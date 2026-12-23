@@ -135,8 +135,10 @@ RUN set -euxo pipefail && \
     /out/usr/lib/ultima-llama/llama-server --version && \
     du -sh /out/usr/lib/ultima-llama && ls /out/usr/lib/ultima-llama
 # The same for speech to text.
+COPY ultima-image/build/whisper-once.sh /tmp/
 RUN set -euxo pipefail && \
     git clone -q --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp /srcw && \
+    bash -e /tmp/whisper-once.sh /srcw && \
     cmake -S /srcw -B /bw -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_RPATH='$ORIGIN' -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
         -DBUILD_SHARED_LIBS=ON -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_VULKAN=ON \
         -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF && \
@@ -146,12 +148,20 @@ RUN set -euxo pipefail && \
     strip --strip-unneeded /out/usr/lib/ultima-whisper/* && \
     ln -s ../lib/ultima-whisper/whisper-cli /out/usr/bin/whisper-cli && \
     /out/usr/lib/ultima-whisper/whisper-cli --help > /dev/null && du -sh /out/usr/lib/ultima-whisper
+# Its model, in the number format that ordinary processors calculate fastest (nobody offers it ready made).
+# Measured on 4 threads with sentences of 4 seconds: medium q4_0 6 s without a mistake, medium q5_0 13 s,
+# large-v3 turbo q5_0 more than 25 s, small 1 to 3 s but with spelling mistakes in Slovak and Czech.
+RUN set -euxo pipefail && mkdir -p /voice/usr/share/ultima/ai/voice && \
+    curl -sSfL --retry 5 --retry-all-errors -o /tmp/medium.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium.bin && \
+    echo "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208  /tmp/medium.bin" | sha256sum -c && \
+    LD_LIBRARY_PATH=/out/usr/lib/ultima-whisper /bw/bin/whisper-quantize /tmp/medium.bin /voice/usr/share/ultima/ai/voice/whisper.bin q4_0 > /dev/null && \
+    rm /tmp/medium.bin && chmod -R a+rX /voice && ls -l /voice/usr/share/ultima/ai/voice
 
 # The AI models, always part of the system (the owner's decision). Whether they are used depends on the
 # PC, see ultima-ai.socket. All of them may be passed on: the licence texts are next to them.
 #   model   LFM3-VL 2B              assistant, understands pictures   LFM Open License 1.0
 #   search  EmbeddingGemma 2        finds files by meaning            Apache-2.0
-#   voice   Whisper large-v3 turbo  speech to text, ~100 languages    MIT
+#   voice   Whisper medium          speech to text, ~100 languages    MIT (made in the stage llama)
 #   speech  Supertonic 3            reads aloud in 31 languages       OpenRAIL-M
 #   faces   YuNet and SFace         people in photos                  MIT, Apache-2.0
 FROM registry.fedoraproject.org/fedora:${FEDORA_VERSION} AS models
@@ -208,6 +218,7 @@ FROM ultima-platform AS ultima-base
 
 # First, because it never changes: updates then do not load it again.
 COPY --from=models /out/usr/ /usr/
+COPY --from=llama /voice/usr/ /usr/
 COPY --from=flatpaks /var/lib/flatpak/ /var/lib/flatpak/
 # Install our compiled programs and the Phase 2 apps' files under /usr
 COPY --from=rust-builder /out/usr/ /usr/

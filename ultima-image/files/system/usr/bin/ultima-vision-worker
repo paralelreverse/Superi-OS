@@ -12,6 +12,7 @@ import json, os, sqlite3, sys
 
 import numpy as np
 import onnxruntime as ort
+ort.set_default_logger_severity(3)
 from PIL import Image, ImageOps
 
 MODEL = "/usr/share/ultima/ai/faces"

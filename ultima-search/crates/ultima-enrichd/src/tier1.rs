@@ -1,6 +1,6 @@
 //! Looks into pictures, recordings and scanned pages, one file after the other:
 //! - Faces: `ultima-vision-worker` (YuNet and SFace), compared with the names given in Photos
-//! - Speech: `ultima-transcribe` (Whisper large-v3 turbo, any language) or a subtitle file next to it
+//! - Speech: `ultima-transcribe` (Whisper medium, any language) or a subtitle file next to it
 //! - Text in pictures and scanned PDFs: Tesseract
 
 use serde::{Deserialize, Serialize};
