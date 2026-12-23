@@ -87,6 +87,11 @@ vt = root(f"loginctl show-session {session} -p VTNr --value") if session else "1
 root(f"chvt {vt or 1}")
 time.sleep(2)
 
+root("systemctl mask --runtime sleep.target suspend.target")     # nobody touches the keyboard for a long time
+user("mkdir", "-p", HOME + "/.config/cosmic/com.system76.CosmicIdle/v1")
+for what in "screen_off_time", "suspend_on_ac_time":
+    user("tee", f"{HOME}/.config/cosmic/com.system76.CosmicIdle/v1/{what}", input="None")
+
 photos = dict(l.split() for l in urllib.request.urlopen(WEB + "photos.txt").read().decode().splitlines())   # name in the PC -> what it shows
 for folder in "Pictures", "Documents", "Music":
     user("mkdir", "-p", f"{HOME}/{folder}")
@@ -168,6 +173,7 @@ for q in "spaceship", "asdfgh qwerty", "birthday party":
 memory("after searching")
 
 # ---------------------------------------------------------------- the model of the assistant
+say("doors:", root("ps -eZo label,args | grep [s]ocket-proxyd; journalctl -b --no-pager -o cat | grep -E 'avc:.*denied|connect to remote host' | sort | uniq -c | tail -8"))
 try:
     d, took = ask(11435, "/v1/chat/completions", {"model": "lfm3-vl", "max_tokens": 40, "messages": [{"role": "user", "content": "What is the capital of Slovakia? One sentence."}]})
     say("first answer after", round(took), "s:", d["choices"][0]["message"]["content"], {k: round(v, 1) for k, v in d.get("timings", {}).items() if k.endswith("per_second")})

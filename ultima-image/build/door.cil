@@ -1,0 +1,4 @@
+; The door to the AI (ultima-ai-proxy.service) runs as a user that only exists while it runs, without
+; the right to gain more rights. SELinux keeps such a service in the role of systemd itself unless this
+; is allowed, and in that role it may not pass anything on to the model.
+(allow init_t systemd_socket_proxyd_t (process2 (nnp_transition nosuid_transition)))

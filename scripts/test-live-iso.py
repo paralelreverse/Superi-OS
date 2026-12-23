@@ -7,7 +7,8 @@ does; text installs with an answer file; look clicks through the live desktop (S
 corner panel, Settings, Store) and leaves a picture of each; ai installs like text, then asks
 the installed system's AI (test-ai.py). Without any of these it only starts the live desktop.
 LIVE_PATCH=<script> runs that script as root in the live system first, to try a change
-without building a new ISO. Needs QEMU, KVM and (for uefi) OVMF. Leaves screenshots in shots/ and logs in *.log,
+without building a new ISO; INSTALLED_PATCH=<script> does the same in the installed system before the
+AI is asked. SCREEN is QEMU's graphics card. Needs QEMU, KVM and (for uefi) OVMF. Leaves screenshots in shots/ and logs in *.log,
 and exits with an error if a step does not get where it should.
 """
 import http.server, json, os, re, socket, subprocess, sys, threading, time
@@ -103,7 +104,7 @@ class PC:
         self.name, self.t0 = name, time.time()
         self.serial = f"serial-{name}.log"
         cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "4", "-m", os.environ.get("MEMORY", "8192"),
-               "-device", "qemu-xhci,id=xhci", "-device", "usb-tablet", "-device", "virtio-vga", "-display", "none", "-no-reboot",
+               "-device", "qemu-xhci,id=xhci", "-device", "usb-tablet", "-device", os.environ.get("SCREEN", "virtio-vga"), "-display", "none", "-no-reboot",
                "-nic", "user,model=virtio-net-pci", "-audiodev", "none,id=a0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=a0",
                "-serial", f"file:{self.serial}", "-qmp", f"unix:{name}.sock,server,nowait",
                "-drive", "if=none,id=d0,format=raw,discard=unmap,file=disk.img" + os.environ.get("DISK_OPTS", ""), "-device", "ide-hd,bus=ide.0,drive=d0,bootindex=1" if not with_iso else "ide-hd,bus=ide.0,drive=d0"]
@@ -169,6 +170,12 @@ class PC:
         magic, size, _, data = open("now.ppm", "rb").read().split(b"\n", 3)
         at = (y * int(size.split()[0]) + x) * 3
         return tuple(data[at:at + 3])
+
+    def lit(self):
+        """Is there a picture on the screen, or is it black?"""
+        self.call("screendump", filename=os.path.abspath("now.ppm"))
+        data = open("now.ppm", "rb").read().split(b"\n", 3)[3][::97]
+        return sum(data) / len(data) > 8
 
     def watch(self, seconds, every=10):
         end = time.time() + seconds * SLOW
@@ -238,6 +245,7 @@ def need(ok, what):
     print(("ok    " if ok else "FAIL  ") + what, flush=True)
     if not ok:
         failures.append(what)
+    return ok
 
 
 def prepare_ai():
@@ -251,9 +259,59 @@ def prepare_ai():
             names.write(f"IMG_{n}.jpg {what}\n")
     here = os.path.dirname(os.path.abspath(__file__))
     subprocess.run(["cp", here + "/test-ai.py", "www/ai/"], check=True)
-    open("www/ai.sh", "w").write("""curl -s 10.0.2.2:8000/ai/test-ai.py > /tmp/ai.py
+    patch = os.environ.get("INSTALLED_PATCH")
+    open("www/patch.sh", "w").write(open(patch).read() if patch else "")
+    open("www/ai.sh", "w").write("""curl -s 10.0.2.2:8000/patch.sh > /tmp/patch.sh; bash /tmp/patch.sh > /dev/ttyS0 2>&1
+curl -s 10.0.2.2:8000/ai/test-ai.py > /tmp/ai.py
 python3 -I /tmp/ai.py > /dev/ttyS0 2>&1; echo "@@ AI-DONE" > /dev/ttyS0
 """)
+
+
+def sleep_and_wake(pc):
+    """The screen goes off, the PC goes to sleep, and both come back."""
+    open("www/idle.sh", "w").write("""sudo systemctl unmask --runtime sleep.target suspend.target
+cd ~/.config/cosmic/com.system76.CosmicIdle/v1; echo 'Some(60000)' > screen_off_time; echo 'Some(300000)' > suspend_on_ac_time
+""")
+    open("www/woke.sh", "w").write("(journalctl -b --no-pager | sed -n '/PM: suspend entry/,$p' | grep -v audit | head -150; echo '@@ WOKE') > /dev/ttyS0\n")
+    pc.key("ctrl", "alt", "f3")
+    time.sleep(3)
+    pc.type("curl -s 10.0.2.2:8000/idle.sh > i; bash i\n")
+    time.sleep(3)
+    pc.type(PASSWORD + "\n")
+    time.sleep(3)
+    pc.key("ctrl", "alt", "f1")
+    time.sleep(3)
+    pc.key("shift")
+    time.sleep(90)
+    pc.shot("-screen-off")
+    need(not pc.lit(), "the screen goes off when nobody is there")
+    pc.key("shift")
+    time.sleep(8)
+    pc.shot("-screen-on")
+    need(pc.lit(), "the screen comes back with a key")
+    pc.type(PASSWORD + "\n")
+    time.sleep(8)
+    pc.shot("-unlocked")
+    end = time.time() + 480
+    while time.time() < end and pc.call("query-status").get("return", {}).get("status") != "suspended":
+        time.sleep(5)
+    if not need(pc.call("query-status").get("return", {}).get("status") == "suspended", "the PC goes to sleep"):
+        return
+    time.sleep(10)
+    pc.call("system_wakeup")
+    time.sleep(15)
+    pc.shot("-woken")
+    pc.key("shift")
+    time.sleep(10)
+    pc.shot("-woken-key")
+    need(pc.lit(), "the screen comes back after sleeping")
+    pc.type(PASSWORD + "\n")
+    time.sleep(10)
+    pc.shot("-woken-unlocked")
+    need(pc.run("tester", PASSWORD, "woke.sh", "@@ WOKE", 90), "the PC works after sleeping")
+    pc.key("ctrl", "alt", "f1")
+    time.sleep(5)
+    pc.shot("-woken-desktop")
 
 
 def read(pc):
@@ -415,6 +473,7 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
             time.sleep(1)
             pc.key("esc")
             time.sleep(2)
+        sleep_and_wake(pc)
         pc.off()
         sys.exit(1 if failures else 0)
     # The everyday start: the first one after installing does extra work.

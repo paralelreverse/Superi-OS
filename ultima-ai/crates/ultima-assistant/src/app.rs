@@ -842,7 +842,8 @@ impl cosmic::Application for UltimaAssistantApp {
                         thread.messages.push(ConversationMessage {
                             is_user: false,
                             text: if on {
-                                format!("I could not answer: {err}")
+                                eprintln!("no answer: {err}");
+                                "Something went wrong and I could not answer. Please ask again in a moment.".to_string()
                             } else {
                                 "AI is switched off on this PC, so I cannot answer. On PCs with less than 8 GB of memory it is off from the start, because it would be very slow. Settings has just opened, where you can switch it on.".to_string()
                             },
