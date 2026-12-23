@@ -31,6 +31,7 @@ rm -f /etc/xdg/autostart/org.ultima.Welcome.desktop
 # --- "Install ProtOS" on the panel ---------------------------------------------
 desktop=/usr/share/applications/liveinst.desktop
 sed -i -E -e 's|^Name=.*|Name=Install ProtOS|' -e '/^Name\[/d' -e 's|^Icon=.*|Icon=ultima-start-symbolic|' "$desktop"
+sed -i -E 's|^Exec=.*|Exec=/usr/libexec/ultima/ultima-live-welcome install|' "$desktop"
 grep -vE "^(Generic|Comment)" "$desktop"
 favorites=/usr/share/cosmic/com.system76.CosmicAppList/v1/favorites
 if [ -f "$favorites" ]; then sed -i "0,/\[/s//[\n    \"$(basename "$desktop" .desktop)\",/" "$favorites"; cat "$favorites"; fi
@@ -48,6 +49,11 @@ blivet=$(python3 -c 'import blivet, os; print(os.path.dirname(blivet.__file__))'
 sed -i 's/--timeout=300/--timeout=20/' "$blivet/udev.py"
 grep -n -e '--timeout=20"' "$blivet/udev.py"
 if rpm -q anaconda-webui; then echo "web installer"; else echo "classic installer"; fi
+
+# While the system is copied, the installer showed one line that never changed. Say how far it is.
+python3 /tmp/live/progress.py
+du -sxB1 --exclude=/proc --exclude=/sys --exclude=/tmp / | cut -f1 > /usr/share/ultima/size-all
+du -sxB1 /usr/share/ultima/ai | cut -f1 > /usr/share/ultima/size-ai
 
 cat >> /usr/share/anaconda/interactive-defaults.ks <<KS
 

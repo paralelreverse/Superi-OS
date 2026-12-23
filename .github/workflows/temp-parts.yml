@@ -1,43 +1,17 @@
-name: Temporary - speech to text speed
+name: Temporary - speech to text as in the image
 on:
   push:
     branches: [ci/image-parts]
 permissions:
   contents: read
 jobs:
-  sounds:
+  ai:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with: {path: out, key: "ai-out-${{ hashFiles('ultima-image/build/models.sha256') }}-1", fail-on-cache-miss: true}
       - run: |
-          (sudo apt-get update -qq; sudo apt-get install -yqq ffmpeg) > /dev/null 2>&1 &
-          pip install --break-system-packages -q numpy onnxruntime
-          sudo ln -s "$PWD/out/share/ultima" /usr/share/ultima; mkdir w
-          wait
-          printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/ultima-ai-allowed > /dev/null; sudo chmod +x /usr/local/bin/ultima-ai-allowed
-      - run: |
-          eval "$(grep '^ref()' t/measure.sh)"; mkdir -p w
-          for f in de sk sk2 cs short en; do
-            l=${f:0:2}; [ $f = short ] && l=en
-            python3 ultima-image/files/system/usr/bin/ultima-speak --lang $l --out t.wav "$(ref $f)"
-            ffmpeg -v error -y -i t.wav -ar 16000 -ac 1 w/$f.wav || { sudo apt-get install -yq ffmpeg > /dev/null; ffmpeg -v error -y -i t.wav -ar 16000 -ac 1 w/$f.wav; }
-          done; ls -l w
-      - uses: actions/upload-artifact@v4
-        with: {name: w, path: w}
-  speed:
-    needs: sounds
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include: [{m: large-v3-turbo, q: large-v3-turbo-q5_0}, {m: medium, q: medium-q5_0}, {m: small, q: small-q5_1}]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: w, path: w}
-      - run: |
-          git clone -q --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp s; bash t/patch.sh s
-          cmake -S s -B b -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF > c.txt && cmake --build b -j4 > c.txt 2>&1 || tail -30 c.txt
-          bash t/measure.sh ${{ matrix.m }} ${{ matrix.q }}
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          podman build --target models -t models -f ultima-image/Containerfile . > m.txt 2>&1 &
+          podman build --target llama -t llama -f ultima-image/Containerfile . > l.txt 2>&1 || { tail -80 l.txt; exit 1; }
+          wait; mkdir -p out; for i in models llama; do c=$(podman create $i true); podman cp $c:/out/usr/. out/; [ $i = llama ] && podman cp $c:/voice/usr/. out/; podman rm $c > /dev/null; done
+      - run: podman run --rm --security-opt label=disable -v "$PWD:/w:ro" -v "$PWD/out/share/ultima:/usr/share/ultima:ro" -v "$PWD/out/lib/ultima-whisper:/usr/lib/ultima-whisper:ro" registry.fedoraproject.org/fedora:45 bash -c 'ln -s ../lib/ultima-whisper/whisper-cli /usr/bin/; bash /w/voice-test.sh'

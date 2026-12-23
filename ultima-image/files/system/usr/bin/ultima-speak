@@ -80,6 +80,7 @@ class Voice:
     def __init__(self, voice, steps=8):
         import numpy as np
         import onnxruntime as ort
+        ort.set_default_logger_severity(3)
         self.np, self.steps = np, steps
         options = ort.SessionOptions()
         options.intra_op_num_threads = max(1, (os.cpu_count() or 2) // 2)

@@ -1,8 +1,26 @@
 #!/usr/bin/env bash
-# First thing on the live desktop: install now, or look around first.
-sleep 3
-if zenity --question --title="Welcome to ProtOS" --icon=ultima-start-symbolic --width=420 \
-     --text="You are running ProtOS from the USB stick. Nothing on this PC has been changed.\n\nYou can install it now, or try it first and use <b>Install ProtOS</b> on the panel whenever you are ready." \
-     --ok-label="Install ProtOS" --cancel-label="Try it first"; then
-  exec liveinst
+# First thing on the live desktop: install now, or look around first. "Install ProtOS" on the panel
+# starts it with "install".
+if [ "${1:-}" != install ]; then
+  sleep 3
+  zenity --question --title="Welcome to ProtOS" --icon=ultima-start-symbolic --width=420 \
+    --text="You are running ProtOS from the USB stick. Nothing on this PC has been changed.\n\nYou can install it now, or try it first and use <b>Install ProtOS</b> on the panel whenever you are ready." \
+    --ok-label="Install ProtOS" --cancel-label="Try it first" || exit 0
 fi
+
+# The installer guesses the place from the internet address, and that guess can be on another
+# continent: the clock was 8 hours wrong. So ask, and switch the guessing off.
+zones() {
+  local z
+  timedatectl list-timezones | grep -E '^(Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific)/' | while read -r z; do
+    printf '%s\n%s\n%s\n' "${z##*/}" "${z%%/*}" "$z"
+  done | sed 's/_/ /g; 3~3s/ /_/g'
+}
+zone=$(zones | zenity --list --title="Where are you?" --icon=ultima-start-symbolic --width=520 --height=560 \
+  --text="Choose a city in your time zone, so that the clock is right. Click the list and type to search." \
+  --column=City --column=Region --column=Zone --hide-column=3 --print-column=3 --ok-label="Continue") || exit 0
+zone=${zone:-Etc/UTC}
+answers=/usr/share/anaconda/interactive-defaults.ks
+sudo sed -i '/^timezone /d' "$answers"
+echo "timezone $zone --utc" | sudo tee -a "$answers" > /dev/null
+exec liveinst --geoloc=0

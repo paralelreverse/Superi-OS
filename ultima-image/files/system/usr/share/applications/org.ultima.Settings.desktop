@@ -1,9 +1,10 @@
 [Desktop Entry]
 Name=Settings
-Comment=Unified 15-category system settings and hardware extensions
+Comment=Everything about this PC in one place
 Type=Application
 Exec=ultima-settings-app
 Icon=preferences-system
 Terminal=false
+Keywords=preferences;control panel;options;wifi;bluetooth;screen;sound;
 Categories=Settings;System;
 StartupWMClass=org.ultima.Settings
