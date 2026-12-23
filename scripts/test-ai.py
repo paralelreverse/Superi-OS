@@ -196,7 +196,6 @@ threads = DATA + "/assistant/threads.json"
 
 
 def answer(prompt, fits, name):
-    before = len(messages())
     if name == "1":
         start("ultima-assistant", prompt)
     else:
@@ -204,7 +203,7 @@ def answer(prompt, fits, name):
     t = time.time()
     while time.time() - t < 240:
         m = messages()
-        if len(m) >= before + 2 and not m[-1]["is_user"]:
+        if len(m) >= 2 and m[0]["text"] == prompt and not m[-1]["is_user"]:
             break
         time.sleep(1)
     else:
@@ -214,13 +213,14 @@ def answer(prompt, fits, name):
     time.sleep(1)
     shot("assistant-" + name)
     m = messages()[-1]
-    check(re.search(fits, m["text"], re.I), f"assistant {prompt!r} ({time.time() - t - 4:.0f} s): {m['text'][:400]!r} steps {(m.get('trace') or {}).get('steps')} buttons {[a['label'] for a in m['actions']]}")
+    check(re.search(fits, m["text"], re.I), f"assistant {prompt!r} ({time.time() - t - 4:.0f} s): {m['text'][:900]!r} steps {(m.get('trace') or {}).get('steps')} buttons {[a['label'] for a in m['actions']]}")
 
 
 def messages():
+    """The newest chat."""
     try:
-        return [m for th in json.load(open(threads)) for m in th["messages"]]
-    except (OSError, ValueError):
+        return json.load(open(threads))[0]["messages"]
+    except (OSError, ValueError, IndexError):
         return []
 
 
@@ -232,7 +232,8 @@ answer("How much is my electricity bill and until when must I pay it?", "84", "5
 answer("Aké je hlavné mesto Francúzska?", "Par[ií]ž", "6")
 answer("Write me two sentences about old computers.", "comput", "7")
 answer("Open the calculator", ".", "8")
-say(user("wpctl", "status")[1][:300])
+say("cut off from the internet:", root("nft list ruleset | grep -A9 ultima_netguard"))
+check(not root("pgrep -af 'pkexec|polkit-agent-helper'"), "nobody is asked for a password")
 check(user("pgrep", "-x", "ultima-assistan")[0] == 0, "the assistant's window is still open")
 
 # ---------------------------------------------------------------- speech to text, faces

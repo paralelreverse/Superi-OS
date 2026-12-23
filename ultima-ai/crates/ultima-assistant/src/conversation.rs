@@ -66,6 +66,9 @@ pub struct ChatThread {
     pub id: String,
     pub title: String,
     pub date_label: String,
+    /// When the chat was started, in seconds since 1970. Older chats do not have it.
+    #[serde(default)]
+    pub started: i64,
     pub messages: Vec<ConversationMessage>,
 }
 
@@ -74,10 +77,69 @@ impl ChatThread {
         Self {
             id: id.into(),
             title: "New Chat".into(),
-            date_label: "Today".into(),
+            date_label: String::new(),
+            started: chrono::Local::now().timestamp(),
             messages: Vec::new(),
         }
     }
+
+    /// Today, Yesterday, or the date.
+    pub fn when(&self) -> String {
+        use chrono::TimeZone;
+        let Some(day) = chrono::Local.timestamp_opt(self.started, 0).single().filter(|_| self.started > 0) else {
+            return self.date_label.clone();
+        };
+        match (chrono::Local::now().date_naive() - day.date_naive()).num_days() {
+            0 => "Today".into(),
+            1 => "Yesterday".into(),
+            _ => day.format("%-d %B %Y").to_string(),
+        }
+    }
+}
+
+/// The first words of the question as the name of the chat.
+pub fn title_for(question: &str) -> String {
+    const LONGEST: usize = 40;
+    let line = question.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= LONGEST {
+        return line;
+    }
+    let start: String = line.chars().take(LONGEST).collect();
+    let whole_words = start.rsplit_once(' ').map_or(start.as_str(), |(words, _)| words);
+    format!("{}…", whole_words.trim_end_matches([',', '.', ';', ':']))
+}
+
+/// The model writes Markdown, the window shows plain text. Without web pages there is nothing that
+/// numbers such as [1] could point to.
+pub fn plain_text(answer: &str, has_sources: bool) -> String {
+    let mut out = Vec::new();
+    let mut in_code = false;
+    for line in answer.trim().lines() {
+        if line.trim_start().starts_with("```") {
+            in_code = !in_code;
+            continue;
+        }
+        if in_code {
+            out.push(line.to_string());
+            continue;
+        }
+        let indent = &line[..line.len() - line.trim_start().len()];
+        let body = line.trim_start();
+        let heading = body.trim_start_matches('#');
+        let body = if heading.len() < body.len() && heading.starts_with(' ') { heading.trim_start() } else { body };
+        let mut body = match body.strip_prefix("- ").or_else(|| body.strip_prefix("* ")) {
+            Some(point) => format!("• {point}"),
+            None => body.to_string(),
+        };
+        body = body.replace("**", "").replace('`', "");
+        if !has_sources {
+            for n in 1..=9 {
+                body = body.replace(&format!(" [{n}]"), "").replace(&format!("[{n}]"), "");
+            }
+        }
+        out.push(format!("{indent}{body}"));
+    }
+    out.join("\n")
 }
 
 /// Paused model-requested state-changing tool call awaiting explicit user approval in the UI.
@@ -162,6 +224,19 @@ mod tests {
         assert_eq!(loaded[0].messages[0].sources.len(), 1);
         assert_eq!(loaded[0].messages[0].images.len(), 1);
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn names_a_chat_after_whole_words() {
+        assert_eq!(title_for("Find my electricity bill"), "Find my electricity bill");
+        assert_eq!(title_for("How much is my electricity bill and until when must I pay it?"), "How much is my electricity bill and…");
+    }
+
+    #[test]
+    fn shows_markdown_as_plain_text() {
+        let answer = "## Bill\n- **Total:** 84.20 EUR [1]\n  - `scan.txt`\n```\na = 2 ** 3  # x[1]\n```\nDone [2].";
+        assert_eq!(plain_text(answer, false), "Bill\n• Total: 84.20 EUR\n  • scan.txt\na = 2 ** 3  # x[1]\nDone.");
+        assert!(plain_text("Rain [1].", true).contains("[1]"));
     }
 
     #[test]

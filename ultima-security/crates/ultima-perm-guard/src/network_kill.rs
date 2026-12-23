@@ -5,6 +5,7 @@
 //! own systemd scope (`org.ultima.Assistant` / `app-ultima-assistant.scope`), which gets a
 //! strictly scoped accept rule on `oifname "lo"` to the local `llama-server` TCP port only.
 
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 use ultima_security_core::validate::{is_safe_cgroup_rel_path, is_valid_policy_app_id};
@@ -15,7 +16,14 @@ pub const DEFAULT_LLAMA_PORT: u16 = 11435;
 /// The model behind the assistant's memory (ultima-ai-search.socket).
 pub const SEARCH_MODEL_PORT: u16 = 11437;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What the guard tells `ultima-netguard-helper`: everything that is blocked now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetguardRequest {
+    pub ai_port: u16,
+    pub blocked: Vec<BlockedCgroupScope>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockedCgroupScope {
     pub app_id: String,
     /// Relative cgroup v2 path under `/sys/fs/cgroup`, e.g.
@@ -98,11 +106,23 @@ pub fn render_nft_kill_script_with_llama_port(
     blocked: &[BlockedCgroupScope],
     llama_port: u16,
 ) -> String {
+    render_table("ultima_netguard", blocked, llama_port)
+}
+
+/// The rules of one person: a table of their own, and only for apps they started themselves.
+pub fn render_for_user(uid: u32, request: &NetguardRequest) -> String {
+    let own = format!("user.slice/user-{uid}.slice/");
+    let blocked: Vec<BlockedCgroupScope> =
+        request.blocked.iter().filter(|b| b.cgroup_rel_path.starts_with(&own)).cloned().collect();
+    render_table(&format!("ultima_netguard_{uid}"), &blocked, request.ai_port)
+}
+
+fn render_table(table: &str, blocked: &[BlockedCgroupScope], llama_port: u16) -> String {
     let mut script = String::new();
     script.push_str("# Managed atomically by ultima-perm-guard (live cgroup v2 network kill switch)\n");
-    script.push_str("table inet ultima_netguard\n");
-    script.push_str("delete table inet ultima_netguard\n");
-    script.push_str("table inet ultima_netguard {\n");
+    script.push_str(&format!("table inet {table}\n"));
+    script.push_str(&format!("delete table inet {table}\n"));
+    script.push_str(&format!("table inet {table} {{\n"));
     script.push_str("    chain output {\n");
     script.push_str("        type filter hook output priority 0; policy accept;\n");
     for entry in blocked {
@@ -198,6 +218,20 @@ mod tests {
         // Other blocked app gets ONLY a plain drop rule and zero loopback accept
         assert!(nft.contains("app-flatpak-org.example.UntrustedApp.scope\" drop"));
         assert!(!nft.contains("app-flatpak-org.example.UntrustedApp.scope\" oifname \"lo\""));
+    }
+
+    #[test]
+    fn a_person_can_only_block_their_own_apps() {
+        let app = |uid: u32| BlockedCgroupScope {
+            app_id: "org.example.App".into(),
+            cgroup_rel_path: format!("user.slice/user-{uid}.slice/user@{uid}.service/app.slice/x.scope"),
+        };
+        let system = BlockedCgroupScope { app_id: "org.example.App".into(), cgroup_rel_path: "system.slice/sshd.service".into() };
+        let nft = render_for_user(1000, &NetguardRequest { ai_port: 11435, blocked: vec![app(1000), app(1001), system] });
+        assert!(nft.contains("table inet ultima_netguard_1000 {"));
+        assert!(nft.contains("user@1000.service/app.slice/x.scope\" drop"));
+        assert!(!nft.contains("user-1001"));
+        assert!(!nft.contains("system.slice"));
     }
 
     #[test]

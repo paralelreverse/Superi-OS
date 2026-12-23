@@ -3,13 +3,17 @@
 //! - `org.freedesktop.impl.portal.PermissionStore` live updates
 //! - Per-app PipeWire / `pipewire-pulse` capture stream muting (matched by `application.id`
 //!   or `/proc/<pid>/cgroup` scope — NEVER muting `@DEFAULT_AUDIO_SOURCE@` globally!)
-//! - Atomic `nft -f` cgroup v2 network kill switch + `flatpak override --unshare=network`
+//! - Cutting apps off from the internet through `ultima-netguard-helper` + `flatpak override --unshare=network`
 
 use std::collections::HashSet;
+use crate::network_kill::{resolve_assistant_llama_port, BlockedCgroupScope, NetguardRequest};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use ultima_security_core::focus::resolve_scope_from_pid;
+
+const NETGUARD_HELPER: &str = "/usr/libexec/ultima/ultima-netguard-helper";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CaptureStream {
@@ -214,23 +218,24 @@ pub fn build_flatpak_network_override_args(app_id: &str, enabled: bool) -> Vec<S
     ]
 }
 
-pub fn apply_nft_ruleset_atomic(runtime_dir: &Path, nft_script: &str) -> bool {
-    let _ = fs::create_dir_all(runtime_dir);
-    let path = runtime_dir.join("ultima-netguard.nft");
-    if fs::write(&path, nft_script).is_err() {
+/// Hands the list of blocked apps to the one helper that may change the firewall.
+pub fn apply_network_blocks(blocked: Vec<BlockedCgroupScope>) -> bool {
+    let request = NetguardRequest { ai_port: resolve_assistant_llama_port(), blocked };
+    let Ok(text) = serde_json::to_string(&request) else {
         return false;
+    };
+    let started = Command::new("pkexec").arg(NETGUARD_HELPER).stdin(Stdio::piped()).spawn();
+    let Ok(mut helper) = started else {
+        return false;
+    };
+    if let Some(mut input) = helper.stdin.take() {
+        let _ = input.write_all(text.as_bytes());
     }
-    if let Ok(st) = Command::new("nft").arg("-f").arg(&path).status() {
-        if st.success() {
-            return true;
-        }
+    let done = helper.wait().map(|s| s.success()).unwrap_or(false);
+    if !done {
+        tracing::warn!("the internet could not be switched for an app");
     }
-    Command::new("pkexec")
-        .args(["nft", "-f"])
-        .arg(&path)
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+    done
 }
 
 #[cfg(test)]

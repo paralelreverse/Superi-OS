@@ -65,6 +65,7 @@ RUN set -euo pipefail && \
         find /tmp/cargo-target/release -maxdepth 1 -type f -executable -name 'ultima-*' \
             -exec cp -f {} /out/usr/bin/ \; || exit 1; \
     done && \
+    if [ -e /out/usr/bin/ultima-netguard-helper ]; then install -Dm0755 /out/usr/bin/ultima-netguard-helper /out/usr/libexec/ultima/ultima-netguard-helper && rm /out/usr/bin/ultima-netguard-helper; fi && \
     rm -rf /tmp/cargo-target
 
 # COSMIC cannot show SVG wallpapers, so draw this one as a 4K picture.

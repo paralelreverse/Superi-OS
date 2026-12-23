@@ -10,7 +10,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultima_perm_guard::enforcer::{
-    apply_nft_ruleset_atomic, build_flatpak_network_override_args, enforce_wireplumber_capture,
+    apply_network_blocks, build_flatpak_network_override_args, enforce_wireplumber_capture,
     probe_live_app_scopes, set_portal_device_permission, user_app_slice_dir,
 };
 use ultima_perm_guard::mic_cam::{
@@ -64,7 +64,6 @@ struct PermGuardState {
     toplevels: Vec<ToplevelAppState>,
     last_enforcement: HashMap<String, CaptureEnforcement>,
     blocked_network_scopes: HashMap<String, BlockedCgroupScope>,
-    runtime_dir: PathBuf,
 }
 
 struct PermGuardService {
@@ -150,7 +149,7 @@ impl PermGuardService {
         cgroup_rel_path: &str,
         enabled: bool,
     ) -> zbus::fdo::Result<String> {
-        // Both values are written into an nft script that may be applied as root via pkexec.
+        // Both values end up in firewall rules.
         if !is_valid_policy_app_id(app_id) {
             return Err(zbus::fdo::Error::InvalidArgs(format!("invalid app ID: {app_id:?}")));
         }
@@ -159,7 +158,7 @@ impl PermGuardService {
                 "invalid cgroup path: {cgroup_rel_path:?}"
             )));
         }
-        let (nft_script, runtime_dir) = {
+        let (nft_script, scopes) = {
             let mut guard = self.state.lock().expect("perm guard lock");
             if enabled {
                 guard.blocked_network_scopes.remove(app_id);
@@ -174,11 +173,11 @@ impl PermGuardService {
             }
             let scopes: Vec<BlockedCgroupScope> =
                 guard.blocked_network_scopes.values().cloned().collect();
-            (render_nft_kill_script(&scopes), guard.runtime_dir.clone())
+            (render_nft_kill_script(&scopes), scopes)
         };
 
         // Apply live nftables socket cgroupv2 kill switch + Flatpak override if app_id is a Flatpak
-        let _ = apply_nft_ruleset_atomic(&runtime_dir, &nft_script);
+        let _ = apply_network_blocks(scopes);
         if is_valid_flatpak_app_id(app_id) {
             let args = build_flatpak_network_override_args(app_id, enabled);
             let _ = Command::new("flatpak").args(args).status();
@@ -190,7 +189,7 @@ impl PermGuardService {
         if !is_valid_policy_app_id(app_id) {
             return false;
         }
-        let maybe_nft = {
+        let still_blocked = {
             let mut guard = self.state.lock().expect("perm guard lock");
             guard.mic_policies.remove(app_id);
             guard.cam_policies.remove(app_id);
@@ -198,15 +197,13 @@ impl PermGuardService {
             guard.toplevels.retain(|t| t.app_id != app_id);
             let removed_net = guard.blocked_network_scopes.remove(app_id).is_some();
             if removed_net {
-                let scopes: Vec<BlockedCgroupScope> =
-                    guard.blocked_network_scopes.values().cloned().collect();
-                Some((render_nft_kill_script(&scopes), guard.runtime_dir.clone()))
+                Some(guard.blocked_network_scopes.values().cloned().collect::<Vec<_>>())
             } else {
                 None
             }
         };
-        if let Some((script, rt)) = maybe_nft {
-            let _ = apply_nft_ruleset_atomic(&rt, &script);
+        if let Some(scopes) = still_blocked {
+            let _ = apply_network_blocks(scopes);
         }
         true
     }
@@ -238,9 +235,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::warn!("Could not read UID from /proc/self/status; assuming 1000");
         1000
     });
-    let runtime_dir = std::env::var("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from(format!("/run/user/{uid}")));
     let app_slice = user_app_slice_dir(uid);
 
     let (mic_policies, cam_policies) = load_persisted_policies(&default_policy_store_path());
@@ -257,7 +251,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         toplevels: Vec::new(),
         last_enforcement: HashMap::new(),
         blocked_network_scopes: HashMap::new(),
-        runtime_dir,
     }));
 
     let _conn = ConnectionBuilder::session()?

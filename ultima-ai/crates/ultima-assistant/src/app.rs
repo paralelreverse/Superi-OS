@@ -10,7 +10,7 @@
 //!   and offline privacy footer.
 
 use crate::conversation::{
-    default_threads_path, load_threads, save_threads, ChatThread, ConversationMessage,
+    default_threads_path, load_threads, plain_text, save_threads, title_for, ChatThread, ConversationMessage,
     PendingDestructiveCall, QuickAction, ToolTrace,
 };
 use cosmic::app::{Core, Task};
@@ -129,6 +129,10 @@ pub struct UltimaAssistantApp {
     ai_endpoint: String,
     /// The answer that is being read aloud.
     reading: Option<usize>,
+    /// The chat the last question was asked in: the answer belongs there, whatever is open by then.
+    asked_in: String,
+    thinking: bool,
+    has_answered: bool,
 }
 
 impl UltimaAssistantApp {
@@ -146,6 +150,16 @@ impl UltimaAssistantApp {
         }
     }
 
+    /// Opens an empty chat: the newest one if nothing was written in it, otherwise a new one.
+    fn open_new_chat(&mut self) {
+        if self.threads.first().map_or(true, |t| !t.messages.is_empty()) {
+            let id = format!("thread-{}", chrono::Local::now().timestamp_micros());
+            self.threads.insert(0, ChatThread::new_empty(id));
+        }
+        self.active_thread = 0;
+        self.reading = None;
+    }
+
     fn dispatch_prompt(&mut self, prompt: String) -> Task<Message> {
         let mut prompt = prompt.trim().to_string();
         if prompt.is_empty() {
@@ -159,8 +173,10 @@ impl UltimaAssistantApp {
         self.status_notice = None;
         let thread = &mut self.threads[self.active_thread];
         if thread.messages.is_empty() {
-            thread.title = prompt.chars().take(40).collect();
+            thread.title = title_for(&prompt);
         }
+        self.asked_in = thread.id.clone();
+        self.thinking = true;
         thread.messages.push(ConversationMessage {
             is_user: true,
             text: prompt.clone(),
@@ -309,7 +325,7 @@ impl UltimaAssistantApp {
                 button::custom(
                     Column::new()
                         .spacing(2)
-                        .push(text(t.date_label.clone()).size(11))
+                        .push(text(t.when()).size(11))
                         .push(text(format!("{prefix}{}", t.title)).size(12)),
                 )
                 .width(Length::Fill)
@@ -401,21 +417,17 @@ impl UltimaAssistantApp {
         for (idx, msg) in thread.messages.iter().enumerate() {
             if msg.is_user {
                 feed = feed.push(
-                    container(text(msg.text.clone()).size(13))
+                    container(text(msg.text.clone()).size(14))
                         .padding(10)
-                        .width(Length::Fill),
+                        .width(Length::Fill)
+                        .class(cosmic::theme::Container::Card),
                 );
                 continue;
             }
 
             let mut block = Column::new().spacing(8).width(Length::Fill);
             if let Some(trace) = &msg.trace {
-                let used_online = trace.steps.iter().any(|s| s.starts_with("🌐 "));
-                let header = if used_online {
-                    format!("✦ Running local & online tools... ({})", trace.duration_display)
-                } else {
-                    format!("✦ Running local tools... ({})", trace.duration_display)
-                };
+                let header = format!("{} What I did ({})", if trace.expanded { "▾" } else { "▸" }, trace.duration_display);
                 let mut trace_col = Column::new()
                     .spacing(4)
                     .push(button::text(header).on_press(Message::ToggleTrace(idx)));
@@ -435,7 +447,7 @@ impl UltimaAssistantApp {
                 block = block.push(container(trace_col).padding(8).width(Length::Fill));
             }
 
-            block = block.push(text(msg.text.clone()).size(13));
+            block = block.push(text(msg.text.clone()).size(14));
 
             block = block.push(if self.reading == Some(idx) {
                 button::text("Stop reading").on_press(Message::StopReading)
@@ -483,6 +495,14 @@ impl UltimaAssistantApp {
 
             feed = feed.push(block);
         }
+        let asked_here = thread.id == self.asked_in;
+        if self.thinking && asked_here {
+            feed = feed.push(text(if self.has_answered {
+                "Thinking…"
+            } else {
+                "Thinking… The first answer takes longer, because the AI has to start."
+            }).size(14));
+        }
 
         let mut main_col = Column::new()
             .spacing(10)
@@ -493,28 +513,28 @@ impl UltimaAssistantApp {
                 Column::new()
                     .spacing(2)
                     .push(text(thread.title.clone()).size(15))
-                    .push(text(thread.date_label.clone()).size(11)),
+                    .push(text(thread.when()).size(11)),
             )
             .push(divider::horizontal::default())
-            .push(scrollable(feed).height(Length::Fill));
+            .push(scrollable(feed).anchor_bottom().height(Length::Fill));
 
         if let Some(notice) = &self.status_notice {
             main_col = main_col.push(text(notice.clone()).size(11));
         }
 
-        if let Some(pending) = &self.pending_destructive {
+        if let Some(pending) = self.pending_destructive.as_ref().filter(|_| asked_here) {
             main_col = main_col.push(
                 container(
                     Row::new()
                         .spacing(8)
                         .align_y(Alignment::Center)
                         .push(
-                            text(format!("Confirm action: `{}`?", pending.summary))
+                            text(format!("May I do this? {}", pending.summary))
                                 .size(12)
                                 .width(Length::Fill),
                         )
-                        .push(button::suggested("Approve").on_press(Message::ConfirmDestructive(true)))
-                        .push(button::destructive("Cancel").on_press(Message::ConfirmDestructive(false))),
+                        .push(button::suggested("Yes").on_press(Message::ConfirmDestructive(true)))
+                        .push(button::standard("No").on_press(Message::ConfirmDestructive(false))),
                 )
                 .padding(10)
                 .width(Length::Fill),
@@ -545,7 +565,7 @@ impl UltimaAssistantApp {
             .width(Length::Fill)
             .push(button::icon(icon::from_name(mic_icon)).on_press(Message::ToggleVoice))
             .push(
-                text_input("Ask ProtOS or hold Space to speak...", &self.input_draft)
+                text_input("Ask anything", &self.input_draft)
                     .on_input(Message::InputChanged)
                     .on_submit(|_| Message::SubmitPrompt)
                     .width(Length::Fill),
@@ -614,15 +634,14 @@ impl cosmic::Application for UltimaAssistantApp {
             status_notice: None,
             ai_endpoint,
             reading: None,
+            asked_in: String::new(),
+            thinking: false,
+            has_answered: false,
         };
 
         let task = match initial_prompt {
             Some(prompt) if !prompt.trim().is_empty() => {
-                app.threads.insert(
-                    0,
-                    ChatThread::new_empty(format!("thread-{}", app.threads.len() + 1)),
-                );
-                app.active_thread = 0;
+                app.open_new_chat();
                 app.dispatch_prompt(prompt)
             }
             _ => Task::none(),
@@ -663,10 +682,7 @@ impl cosmic::Application for UltimaAssistantApp {
     fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
         match message {
             Message::NewChat => {
-                let id = format!("thread-{}", self.threads.len() + 1);
-                self.threads.insert(0, ChatThread::new_empty(id));
-                self.active_thread = 0;
-                self.pending_destructive = None;
+                self.open_new_chat();
                 self.attachments.clear();
                 self.refresh_settings_flags();
                 self.persist();
@@ -675,6 +691,7 @@ impl cosmic::Application for UltimaAssistantApp {
             Message::SelectThread(idx) => {
                 if idx < self.threads.len() {
                     self.active_thread = idx;
+                    self.reading = None;
                 }
                 self.refresh_settings_flags();
                 Task::none()
@@ -683,6 +700,8 @@ impl cosmic::Application for UltimaAssistantApp {
                 self.input_draft = v;
                 Task::none()
             }
+            // One question at a time; what is written stays in the box.
+            Message::SubmitPrompt if self.thinking => Task::none(),
             Message::SubmitPrompt => {
                 let prompt = std::mem::take(&mut self.input_draft);
                 self.dispatch_prompt(prompt)
@@ -744,11 +763,10 @@ impl cosmic::Application for UltimaAssistantApp {
                     |res| cosmic::Action::App(Message::QuickActionFinished(res)),
                 )
             }
+            Message::PollExternalPrompt if self.thinking => Task::none(),
             Message::PollExternalPrompt => {
                 if let Some(prompt) = pop_external_prompt() {
-                    let id = format!("thread-{}", self.threads.len() + 1);
-                    self.threads.insert(0, ChatThread::new_empty(id));
-                    self.active_thread = 0;
+                    self.open_new_chat();
                     return self.dispatch_prompt(prompt);
                 }
                 Task::none()
@@ -761,12 +779,12 @@ impl cosmic::Application for UltimaAssistantApp {
                     self.enabled_domains.push(domain);
                     if domain == ToolDomain::WebAndOnline && !self.online_enabled {
                         self.status_notice = Some(
-                            "Enable 'Let Assistant use the internet' in Settings → Local AI & Search to allow online tools."
+                            "Switch on 'Let the assistant use the internet' in Settings, AI and search, first."
                                 .into(),
                         );
                     } else if domain == ToolDomain::CodeSandbox && !self.code_enabled {
                         self.status_notice = Some(
-                            "Enable 'Allow Sandboxed Python (run_code)' in Settings → Local AI & Search to allow code execution."
+                            "Switch on 'Let it write and run small programs' in Settings, AI and search, first."
                                 .into(),
                         );
                     }
@@ -796,7 +814,10 @@ impl cosmic::Application for UltimaAssistantApp {
             }
             Message::TurnCompleted(res) => {
                 self.refresh_settings_flags();
-                let thread = &mut self.threads[self.active_thread];
+                self.thinking = false;
+                let Some(thread) = self.threads.iter_mut().find(|t| t.id == self.asked_in) else {
+                    return Task::none();
+                };
                 match res {
                     Ok(TurnResult::Finished {
                         content,
@@ -807,29 +828,26 @@ impl cosmic::Application for UltimaAssistantApp {
                         images,
                     }) => {
                         self.pending_destructive = None;
+                        self.has_answered = true;
                         let trace = if steps.is_empty() {
                             None
                         } else {
                             Some(ToolTrace {
                                 duration_display: elapsed,
-                                expanded: true,
+                                expanded: false,
                                 steps,
                             })
                         };
                         thread.messages.push(ConversationMessage {
                             is_user: false,
-                            text: content,
+                            text: plain_text(&content, !sources.is_empty()),
                             trace,
                             actions,
                             sources,
                             images,
                         });
                     }
-                    Ok(TurnResult::NeedsConfirmation { pending, elapsed }) => {
-                        self.status_notice = Some(format!(
-                            "Paused ({elapsed}): awaiting your approval for `{}`.",
-                            pending.tool_name
-                        ));
+                    Ok(TurnResult::NeedsConfirmation { pending, .. }) => {
                         self.pending_destructive = Some(pending);
                     }
                     Err(err) => {
@@ -1018,6 +1036,7 @@ impl cosmic::Application for UltimaAssistantApp {
                     return Task::none();
                 };
                 self.status_notice = None;
+                self.thinking = true;
                 let endpoint = self.ai_endpoint.clone();
                 Task::perform(
                     async move {

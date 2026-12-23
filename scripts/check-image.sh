@@ -49,6 +49,7 @@ ok "Proto-link is missing" test -s /usr/share/applications/io.github.homebound.H
 ok "flatpak does not find Proto-link" bash -c "flatpak list --app --columns=application | grep -qx io.github.homebound.Homebound"
 none "something is only under /var, where the installer loses it" bash -c "find /var/lib/flatpak -name '*.desktop' 2>/dev/null | grep ."
 ok "the AI may not open its door (SELinux)" bash -c "semanage boolean -l -C | grep -c 'systemd_socket_proxyd.*on' | grep -qx 2"
+ok "blocking an app's internet would ask for a password" test -x /usr/libexec/ultima/ultima-netguard-helper
 ok "the AI's door stays in the wrong SELinux role" bash -c "semodule -l | grep -qw door"
 
 ok "cosmic-store is not our Store" test "$(readlink /usr/bin/cosmic-store)" = ultima-store
