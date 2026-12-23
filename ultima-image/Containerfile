@@ -173,9 +173,7 @@ RUN set -euxo pipefail && mkdir -p "$(realpath /root)" /var/tmp && \
     echo "d77ed3833868fe4f0aa71208f7310dba633b748346967e18984c2a4762f09559  /tmp/proto-link.flatpak" | sha256sum -c && \
     flatpak config --system --set languages en && \
     flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo && \
-    flatpak install --system --noninteractive --no-related flathub org.gnome.Platform//50 && \
-    gl=$(flatpak info --show-metadata org.gnome.Platform//50 | sed -n '/^\[Extension org.freedesktop.Platform.GL\]/,/^\[/s/^versions*=//p' | tr ';' '\n' | grep -v extra | sort -V | tail -1) && \
-    flatpak install --system --noninteractive --no-related flathub "org.freedesktop.Platform.GL.default//${gl}" && \
+    flatpak install --system --noninteractive flathub org.gnome.Platform//50 && \
     flatpak install --system --noninteractive --no-related --bundle /tmp/proto-link.flatpak && \
     flatpak list --columns=application,branch,size && \
     test -f /var/lib/flatpak/exports/share/applications/io.github.homebound.Homebound.desktop && \
