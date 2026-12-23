@@ -1,4 +1,4 @@
-"""The parts of test-apps.py that use the apps instead of only opening them: apps-use:text, :files, :media, :plan,
+"""The parts of test-apps.py that use the apps instead of only opening them: apps-use:text, :files, :media, :others, :plan,
 :store, :panel, :backup. Runs inside test-apps.py, so everything defined there is known here."""
 
 
@@ -66,6 +66,11 @@ def text():
     check(read(HOME + "/term.txt").strip() == "works", "Terminal: a command runs")
     close(u)
     user("rm", "-rf", HOME + "/Pictures/Screenshots")
+    if "COSMIC" not in user("systemctl", "--user", "show-environment")[1]:
+        check(False, "login services know that this is COSMIC")
+        user("systemctl", "--user", "set-environment", "XDG_CURRENT_DESKTOP=COSMIC")
+        user("systemctl", "--user", "restart", "xdg-desktop-portal")
+        time.sleep(3)
     begin("cosmic-screenshot")
     time.sleep(5)
     shot("screenshot")
@@ -80,6 +85,41 @@ def text():
     code, out, err = user("timeout", "15", "busctl", "--user", "introspect", "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
     has = [n for n in ("Screenshot", "ScreenCast", "RemoteDesktop", "FileChooser", "OpenURI", "Settings") if f"org.freedesktop.portal.{n} " in out]
     check(len(has) == 6, f"apps in boxes may ask for: {has}")
+
+
+def others():
+    """Firefox, Ark, System Monitor, Disks, Proto-link, the assistant and a Windows program."""
+    samples("Downloads", "page.html", "archive.zip", "archive.7z", "archive.tar.gz", "program.exe", "invoice.pdf", "letter.docx", "budget.xlsx")
+    u = window("firefox-page", f"firefox --new-window https://example.org", settle=12)
+    check(memory_of(u) > 0, f"Firefox: opens a page, {memory_of(u)} MB")
+    close(u)
+    for f in "archive.zip", "archive.7z", "archive.tar.gz":
+        out = f"{HOME}/Downloads/out-{f[8:]}"
+        user("mkdir", "-p", out)
+        code, o, e = user("env", "QT_QPA_PLATFORM=wayland", "timeout", "30", "ark", "--batch", "-o", out, f"{HOME}/Downloads/{f}")
+        check(os.path.exists(out + "/todo.txt"), f"Ark: unpacks {f} {os.listdir(out)} {(o + e)[-200:]}")
+    u = window("ark-zip", f"gio open {HOME}/Downloads/archive.zip")
+    close(u)
+    busy = begin("exec -a busy-program sleep 500")
+    u = window("monitor", "gio launch $(ls /usr/share/applications/*onitor*.desktop | head -1)", settle=6)
+    write("sleep", 3)
+    shot("monitor-search")
+    close(u)
+    close(busy)
+    u = window("disks", "gio launch $(ls /usr/share/applications/*isk*tility*.desktop /usr/share/applications/*isks*.desktop 2>/dev/null | head -1)", settle=5)
+    close(u)
+    u = window("proto-link", "gio launch $(ls /usr/share/applications/*omebound*.desktop | head -1)", settle=8)
+    close(u)
+    u = window("assistant", "ultima-assistant", settle=5)
+    write("What is seven times eight\n", 50)
+    shot("assistant-answer")
+    close(u)
+    u = window("windows-program", f"gio open {HOME}/Downloads/program.exe", settle=8)
+    keys("esc", 2)
+    close(u)
+    u = window("bottles", "gio launch $(ls /usr/share/applications/*ottles*.desktop | head -1)", settle=15)
+    shot("bottles-later")
+    close(u)
 
 
 def files():
@@ -285,7 +325,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "plan", "store", "panel", "backup"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
