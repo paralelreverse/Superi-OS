@@ -277,6 +277,7 @@ for f in glob.glob("/var/lib/flatpak/appstream/flathub/*/active/appstream.xml.gz
         m = re.search("<id>" + re.escape(app) + "</id>.*?</component>", text, re.S)
         print(app, re.findall("<icon.*?</icon>", m[0]) if m else "is not in the list", glob.glob(f.rsplit("/", 1)[0] + "/icons/*/*" + app + "*"))
 """], capture_output=True, text=True).stdout)
+    say("  shops:", user("flatpak", "remotes")[1])
     check("eyedropper" in there, f"Store: installs an app {there.split()}")
     close(u)
 
@@ -324,6 +325,27 @@ def panel():
     keys("esc")
     close(b)
     close(a)
+
+    # What people press on Windows
+    do("desktop")
+    for press, program in ("meta_l e", "cosmic-files[ ]+[/f]"), ("meta_l i", "cosmic-setting[s]$"), ("ctrl shift esc", "cosmic-monito[r]"):
+        running = lambda: user("pgrep", "-f", program)[1].split()
+        before = running()
+        keys(press, 5)
+        shot("press-" + press.replace(" ", "-"))
+        new = set(running()) - set(before)
+        check(new, f"{press} starts {program}")
+        if press == "meta_l e":
+            for side in "left", "right", "up", "down":
+                keys("meta_l " + side, 2)
+                shot("window-" + side)
+        for pid in new:
+            user("kill", pid)
+        time.sleep(1)
+    keys("meta_l l", 4)
+    shot("press-meta_l-l")
+    locked = subprocess.run("loginctl show-session $(loginctl list-sessions --no-legend | awk '$3==\"liveuser\"{print $1}') -p LockedHint", shell=True, capture_output=True, text=True).stdout
+    say("  locked:", locked)
 
 
 def backup():

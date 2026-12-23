@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["use:store"]
+        part: ["open", "settings", "files", "use:text", "use:files", "use:media", "use:others", "use:plan", "use:store", "use:panel", "use:backup"]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -20,9 +20,10 @@ jobs:
         run: bash scripts/make-samples.sh
         if: startsWith(matrix.part, 'files') || matrix.part == 'use:media' || matrix.part == 'use:others'
       - uses: actions/download-artifact@v8
-        with: {name: protos-0.1-x86_64.iso, run-id: "51394377877", github-token: "${{ github.token }}"}
+        with: {name: protos-0.1-x86_64.iso, run-id: "RUN", github-token: "${{ github.token }}"}
       - run: mkdir -p www
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "apps-${{ matrix.part }}"
+        env: {MEMORY: "${{ matrix.part == 'use:store' && 13000 || 8192 }}"}   # without a disk, apps are installed into memory
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "apps-${{ env.tag }}", path: "shots\nserial-*.log"}

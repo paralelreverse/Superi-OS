@@ -22,6 +22,7 @@ PARTS = {
     "models": ("models", "", ["ultima-image/build/models.sha256"], ["out"]),
     "flatpaks": ("flatpaks", "", ["ultima-image/files/flatpak"], ["var/lib/flatpak"]),
     "panel": ("panel", "", ["ultima-image/build/panel-focus.py"], ["out"]),
+    "comp": ("comp", "", ["ultima-image/build/comp-blur.py"], ["out"]),
     "nvidia-kmod": ("nvidia-kmod", "", [], ["rpms"]),
 }
 
@@ -48,7 +49,7 @@ def key(part):
     stage, only, files, _ = PARTS[part]
     say = [part, only, FEDORA, stages()[1][stage]]
     say += [run("git", "rev-parse", f"HEAD:{f}") for f in files]
-    if stage in ("nvidia-kmod", "panel"):  # Made for the kernel and the panel in the base image of today.
+    if stage in ("nvidia-kmod", "panel", "comp"):  # Made for the kernel, the panel and the window manager in the base image of today.
         say.append(run("skopeo", "inspect", "--format", "{{.Digest}}", f"docker://quay.io/fedora-ostree-desktops/cosmic-atomic:{FEDORA}"))
     else:  # Fedora and Flathub move on.
         say.append(time.strftime("%Y-%m"))
