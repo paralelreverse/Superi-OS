@@ -94,27 +94,26 @@ The test script with these limits is on the branch `ci/live-4gb`.
 - [ ] Fix what the owner's test finds.
 - [ ] Add a 4 GB virtual PC to `build-ultima-iso.yml`, so this size is tested at every build.
 
-## 4. AI as an optional download
+## 4. AI, built in
 
-Decided by the owner on 2026-12-22. Today the assistant opens but cannot answer: the ISO has no
-model (`models.sha256.json` holds a placeholder), no `llama-server`, and nothing that downloads
-either. The model stays out of the ISO; people who want AI download it.
+Decided by the owner on 2026-12-23, replacing "optional download": the models are always part of the ISO
+and the system, "and just not enabled if someone's pc can't handle it".
 
-- [ ] Put `llama-server` in the image, but only if it is small. Fedora's `whisper-cpp` was removed
-      because it pulled in 5 GB of AMD tools; check `llama-cpp` for the same. `ultima-ai-dispatch`
-      wants version 1.1.0 or newer.
-- [ ] Choose the model, check that its licence allows this, and put its real address, size and
-      SHA256 in `models.sha256.json`. Also choose a smaller one for PCs with 4 GB.
-- [ ] Settings → Local AI & Search: a "Download AI" button that shows the size first, then progress,
-      with cancel, resume and "Remove". It checks free disk space and the SHA256.
-- [ ] With little memory, say so before downloading and suggest the smaller model.
-- [ ] The download runs outside `ultima-llama-server.service`, which is not allowed online. The
-      model goes to `/var/lib/ultima-ai/models`. That service is not enabled today; start it only
-      once a model is there, and stop it when it is not used.
-- [ ] Without a model, the assistant says that AI is not downloaded yet and links to that button,
-      instead of "Local inference service unavailable".
+| Model | For | Size | Licence |
+| --- | --- | --- | --- |
+| LFM3-VL 2B (Q4_K_M, with pictures) | Assistant | 1.30 GB | LFM Open License 1.0 |
+| EmbeddingGemma 2 (Q8_0, text) | Search by meaning, the assistant's memory | 0.31 GB | Apache-2.0 |
+| Whisper large-v3 turbo (q5_0) | Voice typing, words in videos and recordings | 0.57 GB | MIT |
+| Supertonic 3 | Reading aloud, 31 languages | 0.40 GB | OpenRAIL-M |
+| YuNet and SFace | People in photos | 0.04 GB | MIT, Apache-2.0 |
 
-Voice typing and captions need their own engine and model. They are not part of this.
+- List with addresses and SHA256: `ultima-image/build/models.sha256`. Programs: stage `llama` of the Containerfile
+  (llama.cpp, whisper.cpp), `ultima-speak`, `ultima-transcribe`, `ultima-vision-worker`.
+- On or off: `ultima-ai.socket` and `ultima-ai-allowed`. On from 6.5 GB of usable memory, or as chosen in
+  Settings > AI and search > Assistant. Nothing is loaded until it is used, and the assistant's model leaves the
+  memory ten minutes after the last question.
+- LFM's licence does not cover commercial use by companies with 10 million dollars of revenue a year or more.
+  EdgeFace, the face model in the older code, forbids all commercial use and was replaced by SFace.
 
 ## 5. New name: ProtOS v0.1
 
@@ -334,11 +333,11 @@ Suggested, not yet decided by the owner:
 - [ ] Show "NVIDIA X Server Settings" only on PCs with an NVIDIA card.
 - [ ] "Print Settings" and "Parental Controls" leave the menu, once Settings has these pages.
 
-## 10. Mobile Link: one phone app instead of KDE Connect
+## 10. Proto-link: one phone app instead of KDE Connect
 
 The owner already had a phone app: **Homebound** (repository `paralelreverse/homebound`, public since
 2026-12-23), an Android app and a Flatpak that back a phone up to the PC. Decided on 2026-12-23: it gets the
-KDE Connect features, is now called **Mobile Link**, and is part of the system. The ids stay
+KDE Connect features, is now called **Proto-link** ("the app that unites all of your devices"), and is part of the system. The ids stay
 `io.github.homebound.Homebound` (Flatpak) and `io.github.homebound` (Android).
 
 Version 1.2.0 (pull request 3 there) has: text messages, notifications with replies, calls, files both ways,

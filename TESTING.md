@@ -34,7 +34,7 @@ bash scripts/ultima-update.sh --mode bootc --local-build
 Or switch directly to a published signed GHCR image. There is no default image: pass the
 account that publishes your ProtOS images (`--image` is required unless you use `--local-build`):
 ```bash
-bash scripts/ultima-update.sh --mode bootc --image ghcr.io/<github-owner>/ultima-atomic-main:45
+bash scripts/ultima-update.sh --mode bootc --image ghcr.io/<github-owner>/protos:45
 ```
 
 ## 6. Instant Rollback

@@ -1,4 +1,4 @@
-# Ultima OS (`Superi-OS`) — Engineering Progress & Agent Handoff
+# ProtOS (`Superi-OS`) — Engineering Progress & Agent Handoff
 
 > **Last updated:** 2026-12-20  
 > **Repository:** `paralelreverse/Superi-OS` (private)  
@@ -10,7 +10,7 @@
 
 ## 1. Current Goals & Non-Negotiable Guardrails
 
-Ultima OS is an opinionated, privacy-first, modular Linux desktop distribution built on **Fedora COSMIC Atomic 45 (`bootc`)** and engineered for an **8 GB RAM hardware floor** (including older non-Xe Intel `i915` laptops without usable GPU compute).
+ProtOS is an opinionated, privacy-first, modular Linux desktop distribution built on **Fedora COSMIC Atomic 45 (`bootc`)** and engineered for an **8 GB RAM hardware floor** (including older non-Xe Intel `i915` laptops without usable GPU compute).
 
 ### Mandatory UX & Naming Rules
 1. **Always use `"Control Dashboard"`** — never `"Control Center"` anywhere in UI labels, code identifiers, `.desktop` files, or documentation.
@@ -40,7 +40,7 @@ All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented wit
     - Stage 1 (`rust-builder`, `registry.fedoraproject.org/fedora:45`): installs Rust/Cargo/Clang/Wayland/xkbcommon/dbus/sqlite/openssl headers, shares `CARGO_TARGET_DIR=/tmp/cargo-target`, disables dev/test debug symbols (`CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0`), strips release symbols (`CARGO_PROFILE_RELEASE_STRIP=symbols`), runs `cargo test --workspace` + `cargo build --release --workspace` for all 6 workspaces, copies all 20 `ultima-*` executables into `/out/usr/bin/`, and deletes `/tmp/cargo-target /root/.cargo /build/ultima-*` before committing the layer.
     - Stage 2 (`ultima-base`, `quay.io/fedora-ostree-desktops/cosmic-atomic:45`): copies binaries and `ultima-image/files/system/`, installs core Mesa/Vulkan/PipeWire/CUPS/SANE/Bottles/Podman/Bubblewrap/Flatpak/nftables/EDS/Firefox packages via `dnf5`, runs an optional `dnf5 install -y --skip-unavailable playerctl umu-launcher || true`, cleans dnf caches/tmp, compiles GLib schemas, sets executable bit on `90-ultima-freezer-thaw`, enables `cups.socket` & `podman.socket`, and runs `systemctl --global enable` for all 9 user daemons.
     - Stage `nvidia-kmod` prebuilds NVIDIA's open modules for the image's kernel; stage `ultima-platform` adds all graphics drivers, Ultima's name (`os-release`) and the boot screen.
-    - One target, `ultima-atomic-main` (AMD, Intel and NVIDIA), ends with `bootc container lint`.
+    - One target, `protos` (AMD, Intel and NVIDIA), ends with `bootc container lint`.
   - BlueBuild recipes: removed 2026-12-20. The `Containerfile` is the only image definition, built by `build-ultima-image.yml` and `build-ultima-iso.yml`.
   - Live USB: `ultima-image/live/` + `scripts/make-live-iso.sh` (live desktop, offline install with Anaconda).
 - **COSMIC `.ron` defaults (`ultima-image/files/system/usr/share/cosmic/`):**
@@ -107,7 +107,7 @@ All 7 decoupled modules (6 Rust workspaces + `ultima-image`) are implemented wit
 - `.github/workflows/`:
   - `rust-workspace-ci.yml`: Per-workspace `cargo check --workspace && cargo test --workspace` matrix.
   - `build-ultima-image.yml`: builds `ultima-image/Containerfile`. PRs: build only. `main`, daily and manual runs: push to `ghcr.io` and cosign-sign, only when the `SIGNING_SECRET` secret is set.
-  - `build-ultima-iso.yml`: Manual 3-gate ISO builder uploading `ultima-os-45-x86_64.iso` + `.sha256`, then `scripts/test-live-iso.py` starts, installs and restarts it in a virtual PC (0 GB local disk usage).
+  - `build-ultima-iso.yml`: Manual 3-gate ISO builder uploading `protos-0.1-x86_64.iso` + `.sha256`, then `scripts/test-live-iso.py` starts, installs and restarts it in a virtual PC (0 GB local disk usage).
 - `preview/ultima-desktop-preview.html`: Interactive browser preview of the desktop layout.
 
 ### Complete List of 20 Verified Binaries
@@ -175,14 +175,14 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
    - Fix any runtime Wayland layout, popup positioning/anchor rect, icon name, or D-Bus activation issues found live.
 2. **Verify & harden GitHub Actions CI/CD:**
    - Check `rust-workspace-ci.yml` on Ubuntu runners (`libcosmic` system deps + `cargo test` — note: add `libssl-dev` if `openssl-sys` is pulled on Ubuntu).
-   - Trigger `build-ultima-iso.yml` (`workflow_dispatch`) in GitHub Actions to produce `ultima-os-45-x86_64.iso` + `.sha256` with 0 GB local disk overhead.
+   - Trigger `build-ultima-iso.yml` (`workflow_dispatch`) in GitHub Actions to produce `protos-0.1-x86_64.iso` + `.sha256` with 0 GB local disk overhead.
    - Configure `SIGNING_SECRET` (cosign) for signed GHCR images in `build-ultima-image.yml`.
    - Done 2026-12-20: `build-ultima-image.yml` builds via the `Containerfile`, and the BlueBuild recipes were removed.
 3. **Real AI Model Integration & 8 GB RAM Benchmark:**
    - Populate real pinned model URLs and SHA256 hashes in `ultima-image/files/system/usr/share/ultima/ai/models.sha256.json`.
    - Verify `ultima-llama-server.service` (`llama.cpp >= 1.1.0`), `ultima-ai-dispatch` (`-ngl 0` on non-Xe `i915`), `ultima-ai-rankerd`, and `ultima-enrichd` idle queue memory footprint stay comfortably within an 8 GB RAM VM.
 4. **Live `bootc` ISO Verification:**
-   - Boot the GitHub Actions-built `ultima-os-45-x86_64.iso` in QEMU/UEFI (or on bare metal), complete Anaconda install, and verify `bootc status`, read-only `/usr` compatibility (no daemon writes outside `/etc`, `/var`, or `~`), pre-sleep freezer thaw (`systemd#37590`), and `bootc rollback`.
+   - Boot the GitHub Actions-built `protos-0.1-x86_64.iso` in QEMU/UEFI (or on bare metal), complete Anaconda install, and verify `bootc status`, read-only `/usr` compatibility (no daemon writes outside `/etc`, `/var`, or `~`), pre-sleep freezer thaw (`systemd#37590`), and `bootc rollback`.
 5. **Minor Code Hygiene Opportunities:**
    - Add automated end-to-end D-Bus smoke test script covering `org.ultima.{Hub,Secpak,Freezer,Search,AI.RankNotification,HidHelper,SettingsExtension.TierA}`.
    - Verify `ultima-applet-control-dashboard` and `ultima-applet-hub` refresh/poll cleanly when daemon state changes asynchronously while popups remain open.
