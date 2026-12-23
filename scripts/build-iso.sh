@@ -36,7 +36,7 @@ READY=()
 if [[ -n "${PARTS:-}" ]]; then
   (cd "${REPO_ROOT}" && python3 scripts/build-parts.py containerfile) > "${PARTS}/Containerfile"
   CONTAINERFILE="${PARTS}/Containerfile"
-  for stage in rust-builder llama models flatpaks nvidia-kmod; do
+  for stage in rust-builder llama models flatpaks panel nvidia-kmod; do
     test -d "${PARTS}/${stage}" || { echo "MISSING PART: ${stage}"; exit 1; }
     READY+=(--build-context "${stage}=${PARTS}/${stage}")
   done
