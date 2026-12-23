@@ -12,8 +12,10 @@ jobs:
       - uses: actions/cache@v4
         with: {path: out, key: "ai-out-${{ hashFiles('ultima-image/build/models.sha256') }}-1", fail-on-cache-miss: true}
       - run: |
+          (sudo apt-get update -qq; sudo apt-get install -yqq ffmpeg) > /dev/null 2>&1 &
           pip install --break-system-packages -q numpy onnxruntime
           sudo ln -s "$PWD/out/share/ultima" /usr/share/ultima; mkdir w
+          wait
           printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/ultima-ai-allowed > /dev/null; sudo chmod +x /usr/local/bin/ultima-ai-allowed
       - run: |
           eval "$(grep '^ref()' t/measure.sh)"; mkdir -p w
