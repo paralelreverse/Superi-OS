@@ -114,7 +114,7 @@ fn class_tag(n: &HubNotification) -> String {
         NotificationClass::Live => format!("Live · {score}"),
         NotificationClass::Action => format!("Action · {score}"),
         NotificationClass::System => "System".into(),
-        NotificationClass::Passive => format!("Passive · {score}"),
+        NotificationClass::Passive => String::new(),
     }
 }
 
@@ -272,7 +272,7 @@ impl HubApplet {
                 }
         }
         if !n.actioned {
-            for a in n.actions.iter().take(if compact { 1 } else { 2 }) {
+            for a in n.actions.iter().take(2) {
                 actions = actions.push(
                     button::standard(a.label.as_str()).on_press(Message::Call(HubCall::Invoke(n.id, a.key.clone()))),
                 );
