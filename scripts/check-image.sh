@@ -47,7 +47,7 @@ ok "the system is not called ProtOS 0.1" grep -q '^PRETTY_NAME="ProtOS 0.1' /etc
 for old in kde-connect scrcpy gnome-system-monitor rocm-llvm-static; do none "${old} is in the image" rpm -q "${old}"; done
 ok "Proto-link is missing" test -s /usr/share/applications/io.github.homebound.Homebound.desktop
 ok "flatpak does not find Proto-link" bash -c "flatpak list --app --columns=application | grep -qx io.github.homebound.Homebound"
-none "something is only under /var, where the installer loses it" find /var/lib/flatpak -name '*.desktop'
+none "something is only under /var, where the installer loses it" bash -c "find /var/lib/flatpak -name '*.desktop' 2>/dev/null | grep ."
 ok "the AI may not open its door (SELinux)" bash -c "semanage boolean -l -C | grep -c 'systemd_socket_proxyd.*on' | grep -qx 2"
 
 ok "hibernation" test -x /usr/libexec/ultima/ultima-hibernate-setup
