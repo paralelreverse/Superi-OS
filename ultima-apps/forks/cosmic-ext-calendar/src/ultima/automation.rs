@@ -31,6 +31,8 @@ pub enum Command {
     /// `month`, `week`, `day` or `agenda`.
     SetView(String),
     NewEvent,
+    /// Something was changed past the window: read the calendars again.
+    Reload,
 }
 
 #[derive(Serialize)]
@@ -295,6 +297,9 @@ impl Service {
             Ok(params) => self.run(&action_id, &params).await,
             Err(err) => Err(format!("invalid params_json: {err}")),
         };
+        if result.is_ok() && ["create_event", "delete_event", "import_ics"].contains(&action_id.as_str()) {
+            let _ = self.send(Command::Reload);
+        }
         let result = match result {
             Ok((message, data)) => AutomationResult {
                 ok: true,

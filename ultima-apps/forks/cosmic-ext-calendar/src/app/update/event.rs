@@ -49,8 +49,12 @@ impl AppModel {
                         storage
                             .list_calendars()
                             .into_iter()
-                            .min_by(|a, b| {
-                                (!a.visible, &a.name, a.id).cmp(&(!b.visible, &b.name, b.id))
+                            // "Personal" first: the alphabet alone would put new events among the birthdays.
+                            .min_by_key(|meta| {
+                                let personal = crate::ultima::eds::calendar_id(
+                                    ultima_calendar_eds::SYSTEM_CALENDAR_UID,
+                                );
+                                (!meta.visible, meta.id != personal, meta.name.clone(), meta.id)
                             })
                             .map(|meta| CalendarKey::Local(meta.id))
                     };

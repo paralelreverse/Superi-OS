@@ -56,12 +56,17 @@ ok "nobody opens PDFs" test -s /usr/share/applications/org.gnome.Evince.desktop
 ok "the calculator is missing" test -x /usr/bin/gnome-calculator
 ok "login services do not know the desktop, so no screenshots" grep -qx XDG_CURRENT_DESKTOP=COSMIC /usr/lib/environment.d/50-protos.conf
 ok "the Windows key does not open the Start menu" grep -q 'Launcher: "busctl.*StartMenu' /usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions
-for kind in image/jpeg image/png text/calendar video/mp4 audio/mpeg application/pdf; do
+for kind in image/jpeg image/png text/calendar video/mp4 audio/mpeg application/pdf image/svg.xml \
+  application/vnd.openxmlformats-officedocument.wordprocessingml.document application/vnd.ms-excel; do
   ok "no standard app for ${kind}" grep -q "^${kind}=" /etc/xdg/mimeapps.list
 done
 ok "cosmic-store is not our Store" test "$(readlink /usr/bin/cosmic-store)" = ultima-store
 ok "the panel does not start" bash -c "ldd /usr/bin/cosmic-panel | grep -c 'not found' | grep -qx 0"
 
+ok "the window manager does not start" bash -c "ldd /usr/bin/cosmic-comp | grep -c 'not found' | grep -qx 0"
+ok "H.264 videos have no picture" bash -c "gst-inspect-1.0 avdec_h264 && gst-inspect-1.0 avdec_h265"
+ok "old Intel graphics cannot help with videos" test -e /usr/lib64/dri/i965_drv_video.so
+ok "photos of iPhones cannot be read" bash -c "command -v heif-dec && command -v heif-thumbnailer"
 ok "hibernation" test -x /usr/libexec/ultima/ultima-hibernate-setup
 ok "check after updates" test -x /etc/greenboot/check/required.d/50-ultima-core.sh
 none "greenboot restarts PCs without internet" test -e /usr/lib/greenboot/check/required.d/01_repository_dns_check.sh

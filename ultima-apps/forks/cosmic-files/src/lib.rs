@@ -184,7 +184,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         let location = if &arg == "--no-daemon" {
             daemonize = false;
             continue;
-        } else if &arg == "--trash" {
+        } else if &arg == "--trash" || arg.starts_with("trash:") {
             Location::Trash
         } else if &arg == "--recents" {
             if config.show_recents {

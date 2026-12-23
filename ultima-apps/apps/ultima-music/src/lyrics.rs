@@ -65,7 +65,7 @@ impl Lyrics {
             ),
             LyricsSource::EmbeddedSynced => "Synced lyrics embedded in the file".into(),
             LyricsSource::EmbeddedPlain => "Embedded lyrics · not time-synced".into(),
-            LyricsSource::Transcript { xattr } => format!("Processed via local ASR · {xattr}"),
+            LyricsSource::Transcript { .. } => "Written down by this PC from the sound".into(),
         }
     }
 }
@@ -568,7 +568,7 @@ mod tests {
 
         let l = choose_lyrics(None, embedded_plain.clone(), transcript);
         assert!(l.is_transcript());
-        assert_eq!(l.source_label(), "Processed via local ASR · user.ultima.transcript");
+        assert_eq!(l.source_label(), "Written down by this PC from the sound");
         assert_eq!(l.active_index(1_500), Some(0));
 
         let l = choose_lyrics(None, embedded_plain, None);
@@ -609,7 +609,7 @@ mod tests {
         let lyrics = choose_lyrics(None, None, Some(("org.ultima.Search".into(), parsed)));
         assert!(lyrics.is_transcript());
         assert_eq!(lyrics.lines.len(), 60);
-        assert_eq!(lyrics.source_label(), "Processed via local ASR · org.ultima.Search");
+        assert_eq!(lyrics.source_label(), "Written down by this PC from the sound");
     }
 
     #[test]

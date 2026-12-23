@@ -66,6 +66,7 @@ pub enum Message {
     OpenSelected,
     CloseViewer,
     StepViewer(isize),
+    Converted(PathBuf, Option<PathBuf>),
     EscapeViewer,
     ShowInFolder,
     ShowMore,
@@ -164,6 +165,17 @@ fn thumb_task(mut pending: Vec<PathBuf>) -> Task<Message> {
     let rest = pending.split_off(pending.len().min(thumbs::BATCH));
     Task::perform(thumbs::resolve_batch(pending), move |done| {
         cosmic::Action::App(Message::ThumbnailsReady(done, rest.clone()))
+    })
+}
+
+/// Gets a picture ready that cannot be drawn as it is.
+fn convert_task(viewer: Option<&Viewer>) -> Task<Message> {
+    let Some(path) = viewer.and_then(Viewer::to_convert) else {
+        return Task::none();
+    };
+    let of = path.clone();
+    Task::perform(async move { tokio::task::spawn_blocking(move || thumbs::convert(&path)).await }, move |done| {
+        cosmic::Action::App(Message::Converted(of.clone(), done.ok().flatten()))
     })
 }
 
@@ -321,7 +333,7 @@ impl PhotosApp {
             "open_photo" => match target {
                 Some(p) if self.library.find(&p).is_some() => {
                     self.open(&p);
-                    (AutomationResult::ok(format!("Opened {}", p.display()), None), Task::none())
+                    (AutomationResult::ok(format!("Opened {}", p.display()), None), convert_task(self.viewer.as_ref()))
                 }
                 _ => (AutomationResult::err("No photo given or selected"), Task::none()),
             },
@@ -732,7 +744,8 @@ impl cosmic::Application for PhotosApp {
             by_content: HashSet::new(),
             viewer,
         };
-        (app, if alone { Task::none() } else { scan_task() })
+        let task = if alone { convert_task(app.viewer.as_ref()) } else { scan_task() };
+        (app, task)
     }
 
     fn subscription(&self) -> Subscription<Self::Message> {
@@ -863,6 +876,7 @@ impl cosmic::Application for PhotosApp {
             Message::ClickPhoto(path) => {
                 if self.selected.as_ref() == Some(&path) {
                     self.open(&path);
+                    return convert_task(self.viewer.as_ref());
                 } else {
                     self.selected = Some(path);
                 }
@@ -915,12 +929,18 @@ impl cosmic::Application for PhotosApp {
                 if let Some(path) = self.selected.clone() {
                     self.open(&path);
                 }
-                Task::none()
+                convert_task(self.viewer.as_ref())
             }
             Message::StepViewer(by) => {
                 if let Some(viewer) = &mut self.viewer {
                     viewer.step(by);
                     self.selected = Some(viewer.path().to_path_buf());
+                }
+                convert_task(self.viewer.as_ref())
+            }
+            Message::Converted(of, result) => {
+                if let Some(viewer) = &mut self.viewer {
+                    viewer.set_converted(of, result);
                 }
                 Task::none()
             }

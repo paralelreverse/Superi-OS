@@ -91,6 +91,7 @@ impl AppModel {
                         return self.update_calendar(CalendarMessage::TabSelected(entity));
                     }
                 }
+                Command::Reload => return self.update_ultima(UltimaMessage::EdsTick),
                 Command::NewEvent => {
                     let message = self.new_event_message();
                     return <Self as cosmic::Application>::update(self, message);

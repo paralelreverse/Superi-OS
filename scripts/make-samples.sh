@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One small file of every common kind, in www/samples, for test-apps.py. Runs on Ubuntu (GitHub's machines).
 set -euo pipefail
-sudo apt-get install -y -qq ffmpeg pandoc p7zip-full fonts-dejavu-core > /dev/null
+sudo apt-get install -y -qq ffmpeg pandoc p7zip-full fonts-dejavu-core libheif-examples > /dev/null
 pip install -q --break-system-packages reportlab openpyxl python-pptx pillow distlib
 mkdir -p www/samples && cd www/samples
 printf '# Holiday plan\n\nWe leave on **Friday**.\n\n- passports\n- sun cream\n\n| Day | Place |\n|---|---|\n| 1 | Vienna |\n| 2 | Graz |\n' > notes.md
@@ -24,11 +24,13 @@ p = pptx.Presentation(); s = p.slides.add_slide(p.slide_layouts[0]); s.shapes.ti
 from PIL import Image, ImageDraw
 im = Image.new("RGB", (1200, 800), "#4a7ba6"); d = ImageDraw.Draw(im); d.ellipse((400, 200, 800, 600), fill="#f0c040")
 for f in "picture.png", "picture.jpg", "picture.webp", "picture.gif", "picture.bmp", "picture.tiff": im.save(f)
+turned = Image.Exif(); turned[0x0112] = 6; im.save("sideways.jpg", exif=turned)
 open("drawing.svg", "w").write('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#4a7ba6"/><circle cx="200" cy="150" r="90" fill="#f0c040"/></svg>')
 import shutil, distlib, os
 shutil.copy(os.path.join(os.path.dirname(distlib.__file__), "t64.exe"), "program.exe")
 shutil.copy("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "font.ttf")
 P
+heif-enc -q 80 picture.jpg -o iphone.heic
 V="-y -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440 -t 20"
 ffmpeg $V -c:v libx264 -pix_fmt yuv420p -c:a aac video-h264.mp4
 ffmpeg $V -c:v libx265 -pix_fmt yuv420p -preset ultrafast -c:a aac video-h265.mkv

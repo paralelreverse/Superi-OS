@@ -5454,6 +5454,8 @@ dependencies = [
  "dirs 5.0.1",
  "libcosmic",
  "tracing",
+ "ultima-hubd",
+ "zbus 4.4.0",
 ]
 
 [[package]]

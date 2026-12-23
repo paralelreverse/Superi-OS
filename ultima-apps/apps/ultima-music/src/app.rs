@@ -1023,7 +1023,7 @@ impl App {
             col = col
                 .push(text::body("No lyrics or transcript for this track yet."))
                 .push(text::caption(
-                    "Put a .lrc file next to the track, or let ProtOS's local ASR transcribe it (user.ultima.transcript).",
+                    "A file with the lyrics (.lrc) next to the song is shown here.",
                 ));
         } else {
             let len = lyrics.lines.len();

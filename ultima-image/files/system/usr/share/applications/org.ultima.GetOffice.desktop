@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Get LibreOffice
+Comment=Opens the Store at the free office programs for this kind of file
+Exec=ultima-store org.libreoffice.LibreOffice
+Icon=x-office-document
+Terminal=false
+NoDisplay=true
+MimeType=application/msword;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;text/rtf;application/vnd.ms-excel;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;application/vnd.ms-powerpoint;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.presentation;

@@ -1,7 +1,7 @@
 //! `org.ultima.Shell.Clock` — Standalone bottom-right clock pill (`00:43`) opening
-//! a real interactive Calendar Popover with month grid + live EDS `.ics` events.
+//! a real interactive Calendar Popover with month grid + the next events from Evolution Data Server.
 
-use chrono::{Datelike, Local, NaiveDate};
+use chrono::{DateTime, Datelike, Local, NaiveDate};
 use cosmic::app::{Core, Task};
 use cosmic::iced::window::Id;
 use cosmic::iced::{Alignment, Length, Limits, Subscription};
@@ -9,7 +9,6 @@ use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::widget::{button, container, divider, scrollable, text, Column, Row};
 use cosmic::Element;
 use std::fs;
-use std::path::PathBuf;
 use std::time::Duration;
 
 pub const APP_ID: &str = "org.ultima.Shell.Clock";
@@ -64,39 +63,43 @@ pub fn build_month_matrix(year: i32, month: u32) -> Vec<Vec<Option<u32>>> {
     weeks
 }
 
-fn load_eds_events() -> Vec<EdsEventSummary> {
-    let path = dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-        .join("ultima/calendar/ultima-eds.ics");
-    let Ok(raw) = fs::read_to_string(path) else {
+/// Days ahead that the window lists.
+const DAYS: i64 = 14;
+
+/// "20:00" today, "Tomorrow 20:00", "Mon, Dec 28".
+fn when(start: DateTime<Local>, all_day: bool, now: DateTime<Local>, twelve_hours: bool) -> String {
+    let day = match (start.date_naive() - now.date_naive()).num_days() {
+        ..=0 => String::new(),
+        1 => "Tomorrow".into(),
+        _ => start.format("%a, %b %-d").to_string(),
+    };
+    let time = match (all_day, twelve_hours) {
+        (true, _) if day.is_empty() => "Today".into(),
+        (true, _) => String::new(),
+        (_, true) => start.format("%-I:%M %p").to_string(),
+        _ => start.format("%H:%M").to_string(),
+    };
+    format!("{day} {time}").trim().to_string()
+}
+
+/// What the calendars hold for the next days, the soonest first.
+async fn load_events(twelve_hours: bool) -> Vec<EdsEventSummary> {
+    let Ok(conn) = zbus::Connection::session().await else {
         return Vec::new();
     };
-    let mut out = Vec::new();
-    let mut in_ev = false;
-    let mut title = String::new();
-    let mut time_label = String::new();
-    for line in raw.lines().map(str::trim) {
-        if line == "BEGIN:VEVENT" {
-            in_ev = true;
-            title.clear();
-            time_label.clear();
-        } else if line == "END:VEVENT" && in_ev {
-            in_ev = false;
-            if !title.is_empty() {
-                out.push(EdsEventSummary {
-                    time_label: if time_label.is_empty() { "Upcoming".into() } else { time_label.clone() },
-                    title: title.clone(),
-                });
-            }
-        } else if in_ev {
-            if let Some(v) = line.strip_prefix("SUMMARY:") {
-                title = v.to_string();
-            } else if let Some(v) = line.strip_prefix("X-ULTIMA-TIME:") {
-                time_label = v.to_string();
-            }
-        }
-    }
-    out
+    let now = Local::now();
+    let mut events = ultima_hubd::eds_client::EdsClient::new(conn)
+        .fetch_events(now, now + chrono::Duration::days(DAYS))
+        .await
+        .unwrap_or_default();
+    events.sort_by_key(|e| e.start_unix);
+    events
+        .into_iter()
+        .filter_map(|e| {
+            let start = DateTime::from_timestamp(e.start_unix, 0)?.with_timezone(&Local);
+            Some(EdsEventSummary { time_label: when(start, e.all_day, now, twelve_hours), title: e.title })
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -104,6 +107,7 @@ pub enum Message {
     /// Draws the panel again, so the time stays right.
     Tick,
     TogglePopup,
+    Events(Vec<EdsEventSummary>),
     /// Esc closes the window, like every menu.
     Escape,
     PopupClosed(Id),
@@ -150,7 +154,7 @@ impl cosmic::Application for ClockApplet {
                 popup: None,
                 view_year: now.year(),
                 view_month: now.month(),
-                events: load_eds_events(),
+                events: Vec::new(),
                 twelve_hours: twelve_hours(),
             },
             Task::none(),
@@ -269,8 +273,8 @@ impl cosmic::Application for ClockApplet {
                 if let Some(p) = self.popup.take() {
                     return cosmic::task::message(cosmic::Action::Surface(destroy_popup(p)));
                 }
-                self.events = load_eds_events();
-                cosmic::task::message(cosmic::Action::Surface(app_popup::<Self>(
+                let events = Task::perform(load_events(self.twelve_hours), |e| cosmic::Action::App(Message::Events(e)));
+                let popup = cosmic::task::message(cosmic::Action::Surface(app_popup::<Self>(
                     |_| Default::default(),
                     move |state: &mut Self| {
                         let new_id = Id::unique();
@@ -290,7 +294,12 @@ impl cosmic::Application for ClockApplet {
                         settings
                     },
                     None,
-                )))
+                )));
+                Task::batch([popup, events])
+            }
+            Message::Events(events) => {
+                self.events = events;
+                Task::none()
             }
             Message::PopupClosed(id) => {
                 if self.popup == Some(id) {
@@ -338,5 +347,21 @@ mod tests {
         assert!(matrix.len() >= 5);
         let total_days: usize = matrix.iter().flatten().filter(|c| c.is_some()).count();
         assert_eq!(total_days, 31);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn says_when_an_event_is() {
+        let at = |d, h| Local.with_ymd_and_hms(2026, 12, d, h, 0, 0).unwrap();
+        let now = at(23, 19);
+        assert_eq!(when(at(23, 20), false, now, false), "20:00");
+        assert_eq!(when(at(24, 9), false, now, true), "Tomorrow 9:00 AM");
+        assert_eq!(when(at(28, 0), true, now, false), "Mon, Dec 28");
+        assert_eq!(when(at(23, 0), true, now, false), "Today");
     }
 }

@@ -97,6 +97,8 @@ pub enum Message {
     RemoveAttachment(String),
     OpenWebSource(String),
     PollExternalPrompt,
+    /// The window is there: put the cursor into the text field.
+    FocusInput,
     ToggleVoice,
     VoiceStarted(bool),
     VoiceTranscribed(String),
@@ -566,6 +568,7 @@ impl UltimaAssistantApp {
             .push(button::icon(icon::from_name(mic_icon)).on_press(Message::ToggleVoice))
             .push(
                 text_input("Ask anything", &self.input_draft)
+                    .id(input_id())
                     .on_input(Message::InputChanged)
                     .on_submit(|_| Message::SubmitPrompt)
                     .width(Length::Fill),
@@ -586,6 +589,10 @@ impl UltimaAssistantApp {
 
         main_col.into()
     }
+}
+
+fn input_id() -> cosmic::widget::Id {
+    cosmic::widget::Id::new("ask")
 }
 
 impl cosmic::Application for UltimaAssistantApp {
@@ -646,8 +653,9 @@ impl cosmic::Application for UltimaAssistantApp {
             }
             _ => Task::none(),
         };
+        let focus = Task::perform(async { tokio::time::sleep(Duration::from_millis(400)).await }, |()| cosmic::Action::App(Message::FocusInput));
 
-        (app, task)
+        (app, Task::batch([task, focus]))
     }
 
     fn subscription(&self) -> Subscription<Self::Message> {
@@ -686,8 +694,9 @@ impl cosmic::Application for UltimaAssistantApp {
                 self.attachments.clear();
                 self.refresh_settings_flags();
                 self.persist();
-                Task::none()
+                text_input::focus(input_id())
             }
+            Message::FocusInput => text_input::focus(input_id()),
             Message::SelectThread(idx) => {
                 if idx < self.threads.len() {
                     self.active_thread = idx;

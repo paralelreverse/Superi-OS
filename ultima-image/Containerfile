@@ -225,6 +225,18 @@ RUN set -euxo pipefail && mkdir -p "$(realpath /root)" /var/tmp && \
     CARGO_PROFILE_RELEASE_STRIP=symbols "$HOME/.cargo/bin/cargo" build --release --locked && \
     install -D target/release/cosmic-panel /out/usr/bin/cosmic-panel && ls -l /out/usr/bin
 
+# COSMIC's window manager, repaired the same way (build/comp-blur.py).
+FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS comp
+COPY ultima-image/build/comp-blur.py /tmp/
+RUN set -euxo pipefail && mkdir -p "$(realpath /root)" /var/tmp && \
+    dnf5 install -y git-core rustup gcc gcc-c++ clang cmake pkgconf-pkg-config libxkbcommon-devel wayland-devel mesa-libEGL-devel \
+        mesa-libgbm-devel libinput-devel systemd-devel libseat-devel libdisplay-info-devel pixman-devel fontconfig-devel libxcb-devel && \
+    git -c advice.detachedHead=false clone -q --depth 1 --branch "epoch-$(rpm -q cosmic-comp --qf '%{version}')" https://github.com/pop-os/cosmic-comp /src && \
+    python3 /tmp/comp-blur.py /src && cd /src && \
+    rustup-init -y --profile minimal --no-modify-path --default-toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" > /dev/null && \
+    CARGO_PROFILE_RELEASE_STRIP=symbols "$HOME/.cargo/bin/cargo" build --release --locked && \
+    install -D target/release/cosmic-comp /out/usr/bin/cosmic-comp && ls -l /out/usr/bin
+
 # Stage 3: the platform. Fedora COSMIC Atomic with every graphics driver (AMD, Intel and
 # NVIDIA in one image), our name and our boot screen. The live USB test builds
 # only this far, without the Rust stages.
@@ -245,6 +257,7 @@ COPY --from=flatpaks /var/lib/flatpak/ /usr/lib/protos/flatpak/
 # Install our compiled programs and the Phase 2 apps' files under /usr
 COPY --from=rust-builder /out/usr/ /usr/
 COPY --from=panel /out/usr/ /usr/
+COPY --from=comp /out/usr/ /usr/
 COPY --from=llama /out/usr/ /usr/
 
 # The Hub replaces COSMIC's notification daemon: cosmic-session keeps starting
@@ -311,7 +324,7 @@ RUN dnf5 install -y \
         gstreamer1-plugins-bad-free && \
     (dnf5 install -y --skip-unavailable playerctl umu-launcher wl-clip-persist \
         mesa-va-drivers intel-media-driver libva-utils python3-pyfuse3 \
-        tesseract ffmpeg-free \
+        tesseract ffmpeg-free libheif-tools \
         wtype wl-clipboard rclone fuse3 malcontent-control \
         libratbag-ratbagd wayvnc efibootmgr grim || true) && \
     dnf5 install -y --setopt=install_weak_deps=False gnome-calculator evince && \
@@ -324,7 +337,7 @@ RUN dnf5 install -y \
         if [ -f "$f" ] && ! grep -q '^NoDisplay=true' "$f"; then sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; fi; \
     done && \
     rm -f /etc/xdg/autostart/com.system76.CosmicInitialSetup*.desktop /etc/xdg/autostart/nvidia-settings*.desktop && \
-    { echo '[Default Applications]'; echo 'application/pdf=org.gnome.Evince.desktop'; \
+    { echo '[Default Applications]'; echo 'application/pdf=org.gnome.Evince.desktop'; cat /tmp/build/standard-apps.list; \
       for app in org.ultima.Files org.ultima.Player org.ultima.Music org.ultima.Photos org.ultima.Calendar org.ultima.WinHandler; do \
           sed -n 's/^MimeType=//p' "/usr/share/applications/${app}.desktop" | tr ';' '\n' | sed '/^$/d' | sed "s|\$|=${app}.desktop|" || exit 1; \
       done; } > /etc/xdg/mimeapps.list && \

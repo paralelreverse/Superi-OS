@@ -1097,6 +1097,10 @@ impl Page {
                                 self.selection.add_custom_color(color.clone());
                                 Choice::Color(color.clone())
                             }
+                        };
+                        // Show the wallpaper of now at once, not after all the others are loaded.
+                        if matches!(self.selection.active, Choice::Wallpaper(now) if now == key) {
+                            self.cache_display_image();
                         }
                     }
                 }

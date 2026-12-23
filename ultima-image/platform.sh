@@ -11,6 +11,8 @@ dnf5 install -y \
   "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${FV}.noarch.rpm"
 dnf5 install -y /tmp/rpms/*.rpm xorg-x11-drv-nvidia xorg-x11-drv-nvidia-cuda \
   libva-nvidia-driver nvidia-gpu-firmware plymouth-plugin-script plymouth-plugin-label
+# --- Ordinary videos (H.264, H.265) and photos of iPhones: Fedora leaves these out ------------
+dnf5 install -y libavcodec-freeworld libva-intel-driver mesa-va-drivers-freeworld libheif-freeworld
 if rpm -q akmod-nvidia; then echo "akmod-nvidia must not be in the image"; exit 1; fi
 dnf5 remove -y rpmfusion-free-release rpmfusion-nonfree-release
 depmod "$KV"

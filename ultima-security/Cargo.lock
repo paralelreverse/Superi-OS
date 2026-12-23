@@ -1248,6 +1248,7 @@ name = "ultima-winhandler"
 version = "0.1.0"
 dependencies = [
  "dirs",
+ "regex-automata",
  "serde",
  "serde_json",
  "sha2",

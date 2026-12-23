@@ -14,8 +14,14 @@ const KINDS: [&str; 8] = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "ti
 pub struct Viewer {
     list: Vec<PathBuf>,
     at: usize,
+    /// A picture of a kind that has to be converted first, and the result.
+    converted: Option<(PathBuf, Option<PathBuf>)>,
     /// Opened in Files: Esc ends the app, and the library is only read when it is asked for.
     pub alone: bool,
+}
+
+fn can_open(path: &Path) -> bool {
+    can_draw(path) || crate::thumbs::is_foreign(path)
 }
 
 fn can_draw(path: &Path) -> bool {
@@ -29,7 +35,7 @@ impl Viewer {
     pub fn new(list: Vec<PathBuf>, path: &Path) -> Self {
         let at = list.iter().position(|p| p == path);
         let list = if at.is_some() { list } else { vec![path.to_path_buf()] };
-        Self { list, at: at.unwrap_or(0), alone: false }
+        Self { list, at: at.unwrap_or(0), converted: None, alone: false }
     }
 
     /// The files given on the command line. A single one brings the other pictures of its folder with it.
@@ -41,6 +47,19 @@ impl Viewer {
 
     pub fn path(&self) -> &Path {
         &self.list[self.at]
+    }
+
+    /// The picture on the screen, if it has to be converted before it can be drawn.
+    pub fn to_convert(&self) -> Option<PathBuf> {
+        let path = self.path();
+        let known = self.converted.as_ref().is_some_and(|(of, _)| of == path);
+        (crate::thumbs::is_foreign(path) && !known).then(|| path.to_path_buf())
+    }
+
+    pub fn set_converted(&mut self, of: PathBuf, result: Option<PathBuf>) {
+        if of == self.path() {
+            self.converted = Some((of, result));
+        }
     }
 
     pub fn step(&mut self, by: isize) {
@@ -71,11 +90,18 @@ impl Viewer {
                 .push(button::standard("‹").on_press(Message::StepViewer(-1)))
                 .push(button::standard("›").on_press(Message::StepViewer(1)));
         }
-        let picture: Element<'_, Message> = if can_draw(path) {
-            cosmic::iced::widget::image::viewer(image::Handle::from_path(path))
+        let ready = match &self.converted {
+            _ if can_draw(path) => Some(path),
+            Some((of, Some(result))) if of == path => Some(result.as_path()),
+            _ => None,
+        };
+        let picture: Element<'_, Message> = if let Some(ready) = ready {
+            cosmic::iced::widget::image::viewer(image::Handle::from_path(ready))
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .into()
+        } else if self.to_convert().is_some() {
+            text::body("Opening the picture…").into()
         } else {
             text::body("Photos cannot show this kind of picture.").into()
         };
@@ -105,7 +131,7 @@ fn neighbours(path: &Path) -> Vec<PathBuf> {
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_file() && (can_draw(p) || p == path))
+        .filter(|p| p.is_file() && (can_open(p) || p == path))
         .collect();
     all.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()));
     all
@@ -155,16 +181,22 @@ mod tests {
     fn a_picture_from_files_brings_its_folder() {
         let dir = std::env::temp_dir().join(format!("photos-viewer-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        for name in ["b.jpg", "A.png", "notes.txt", "c d.webp"] {
+        for name in ["b.jpg", "A.png", "notes.txt", "c d.webp", "x.HEIC"] {
             std::fs::write(dir.join(name), "x").unwrap();
         }
         let mut v = Viewer::from_files(vec![dir.join("b.jpg")]).unwrap();
         assert!(v.alone);
-        assert_eq!((v.list.len(), v.at), (3, 1));
+        assert_eq!((v.list.len(), v.at), (4, 1));
+        assert!(v.to_convert().is_none());
         v.step(1);
         assert_eq!(v.path(), dir.join("c d.webp"));
         v.step(1);
+        assert_eq!(v.to_convert(), Some(dir.join("x.HEIC")));
+        v.set_converted(dir.join("x.HEIC"), None);
+        assert!(v.to_convert().is_none());
+        v.step(1);
         assert_eq!(v.path(), dir.join("A.png"));
+        v.step(-1);
         v.step(-1);
         assert_eq!(v.path(), dir.join("c d.webp"));
         let address = format!("file://{}/c%20d.webp", dir.display());

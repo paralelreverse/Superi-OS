@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 pub struct NativeAlternative {
     pub windows_app: String,
     pub match_patterns: Vec<String>,
+    /// The file name of the installer as a pattern, from its beginning.
+    #[serde(default)]
+    pub name_pattern: Option<String>,
     pub native_name: String,
     pub flatpak_id: Option<String>,
     pub web_url: Option<String>,
@@ -93,38 +96,6 @@ struct ZorinRawEntry {
     web_link: Option<ZorinWebLink>,
 }
 
-/// Extract lowercase literal match tokens from a Zorin `regex.windows` expression so
-/// pure-Rust matching works cleanly without pulling in a `regex` crate.
-fn extract_patterns_from_regex(expr: &str) -> Vec<String> {
-    let lower = expr.trim().to_ascii_lowercase();
-    let stripped = lower
-        .trim_start_matches('^')
-        .trim_end_matches('$')
-        .replace(".(exe|msi)", "")
-        .replace("\\.(exe|msi)", "")
-        .replace(".exe", "")
-        .replace("\\.exe", "")
-        .replace(".msi", "")
-        .replace("\\.msi", "")
-        .replace("\\s+", " ")
-        .replace(".*", " ")
-        .replace(['(', ')', '[', ']', '?', '+', '^', '$'], " ");
-
-    let mut out = Vec::new();
-    for branch in stripped.split('|') {
-        let cleaned = branch
-            .replace('\\', "")
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        let token = cleaned.trim();
-        if token.len() >= 2 && !out.iter().any(|t| t == token) {
-            out.push(token.to_string());
-        }
-    }
-    out
-}
-
 /// Parse upstream Zorin `app_db.json` (or simplified legacy JSON arrays), filtering out
 /// entries that only reference an unmapped `apt` package (no Flatpak ID and no web URL).
 pub fn parse_zorin_db_json(json: &str) -> Result<Vec<NativeAlternative>, serde_json::Error> {
@@ -144,18 +115,17 @@ pub fn parse_zorin_db_json(json: &str) -> Result<Vec<NativeAlternative>, serde_j
             if e.name.trim().is_empty() {
                 return None;
             }
-            let mut patterns: Vec<String> = e
+            let patterns: Vec<String> = e
                 .installer_patterns
                 .into_iter()
                 .map(|p| p.trim().to_ascii_lowercase())
                 .filter(|p| !p.is_empty())
                 .collect();
-            if patterns.is_empty() {
-                if let Some(rx) = e.regex {
-                    patterns = extract_patterns_from_regex(&rx.windows);
-                }
-            }
-            if patterns.is_empty() {
+            let name_pattern = e
+                .regex
+                .map(|rx| rx.windows.trim().to_ascii_lowercase())
+                .filter(|p| !p.is_empty());
+            if patterns.is_empty() && name_pattern.is_none() {
                 return None;
             }
             let native_name = e
@@ -169,6 +139,7 @@ pub fn parse_zorin_db_json(json: &str) -> Result<Vec<NativeAlternative>, serde_j
             Some(NativeAlternative {
                 windows_app: e.name,
                 match_patterns: patterns,
+                name_pattern,
                 native_name,
                 flatpak_id,
                 web_url,
@@ -199,6 +170,7 @@ pub fn builtin_native_alternatives() -> Vec<NativeAlternative> {
         .map(|(win, pats, native, fp, url)| NativeAlternative {
             windows_app: (*win).into(),
             match_patterns: pats.iter().map(|p| (*p).to_string()).collect(),
+            name_pattern: None,
             native_name: (*native).into(),
             flatpak_id: fp.map(str::to_string),
             web_url: url.map(str::to_string),
@@ -207,7 +179,14 @@ pub fn builtin_native_alternatives() -> Vec<NativeAlternative> {
         .collect()
 }
 
-/// Find the first native alternative matching an installer filename (case-insensitive substring).
+fn name_fits(pattern: &str, filename: &str) -> bool {
+    match regex_automata::meta::Regex::new(&format!("^(?:{pattern})")) {
+        Ok(regex) => regex.is_match(filename),
+        Err(_) => false,
+    }
+}
+
+/// Find the first native alternative matching an installer filename (case-insensitive).
 pub fn find_native_alternative<'a>(
     db: &'a [NativeAlternative],
     filename: &str,
@@ -217,7 +196,7 @@ pub fn find_native_alternative<'a>(
     db.iter().find(|entry| {
         entry.match_patterns.iter().any(|p| {
             !p.is_empty() && (raw_lower.contains(p) || lower.contains(p))
-        })
+        }) || entry.name_pattern.as_deref().is_some_and(|p| name_fits(p, &raw_lower))
     })
 }
 
@@ -240,5 +219,22 @@ mod tests {
         assert_eq!(parsed[2].web_url.as_deref(), Some("https://www.google.com/chrome/"));
         assert!(find_native_alternative(&parsed, "Firefox Setup 128.exe").is_some());
         assert!(find_native_alternative(&parsed, "ChromeSetup.exe").is_some());
+    }
+
+    #[test]
+    fn an_unknown_program_gets_no_suggestion() {
+        let db = parse_zorin_db_json(r#"[
+            { "name": "Affinity", "regex": { "windows": "affinity.*.(msix|exe)" }, "webLink": { "href": "https://example.org" } },
+            { "name": "Simplenote", "regex": { "windows": "simplenote.*.(win|installer).*.exe" }, "webLink": { "href": "https://example.org" } },
+            { "name": "Opera", "regex": { "windows": " opera(.*.|)setup.*.(exe|msi)" }, "flatpak": { "id": "com.opera.Opera" } },
+            { "name": "Clip Studio", "regex": { "windows": "csp_\\d+w_setup.*.exe" }, "webLink": { "href": "https://example.org" } }
+        ]"#)
+        .unwrap();
+        for name in ["program.exe", "installer.exe", "setup.exe", "my-game.msi", "win.exe", "update.exe"] {
+            assert_eq!(find_native_alternative(&db, name).map(|a| &a.windows_app), None, "{name}");
+        }
+        for (name, app) in [("affinity-photo-2.msix", "Affinity"), ("Simplenote-win-2.2.exe", "Simplenote"), ("OperaSetup.exe", "Opera"), ("CSP_301w_setup.exe", "Clip Studio")] {
+            assert_eq!(find_native_alternative(&db, name).map(|a| a.windows_app.as_str()), Some(app), "{name}");
+        }
     }
 }

@@ -21,3 +21,5 @@ libcosmic.workspace = true
 chrono.workspace = true
 dirs.workspace = true
 tracing.workspace = true
+ultima-hubd = { path = "../ultima-hubd" }
+zbus.workspace = true

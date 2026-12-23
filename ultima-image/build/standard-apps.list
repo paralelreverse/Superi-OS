@@ -1,0 +1,13 @@
+# Office files open with the office program that is installed; without one, the Store shows LibreOffice.
+application/msword=org.libreoffice.LibreOffice.writer.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
+application/vnd.openxmlformats-officedocument.wordprocessingml.document=org.libreoffice.LibreOffice.writer.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
+application/vnd.oasis.opendocument.text=org.libreoffice.LibreOffice.writer.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
+application/rtf=org.libreoffice.LibreOffice.writer.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
+text/rtf=org.libreoffice.LibreOffice.writer.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
+application/vnd.ms-excel=org.libreoffice.LibreOffice.calc.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
+application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=org.libreoffice.LibreOffice.calc.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
+application/vnd.oasis.opendocument.spreadsheet=org.libreoffice.LibreOffice.calc.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
+application/vnd.ms-powerpoint=org.libreoffice.LibreOffice.impress.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
+application/vnd.openxmlformats-officedocument.presentationml.presentation=org.libreoffice.LibreOffice.impress.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
+application/vnd.oasis.opendocument.presentation=org.libreoffice.LibreOffice.impress.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
+image/svg+xml=org.mozilla.firefox.desktop;
