@@ -1,0 +1,27 @@
+name: Temporary - AI on an installed system
+on: {push: {branches: [ci/ai]}}
+permissions: {contents: read, actions: read}
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {memory: 10240, screen: virtio-vga}
+          - {memory: 4096, screen: VGA}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf
+          sudo chmod 666 /dev/kvm; df -h .
+          { echo "cat > /tmp/door.cil <<'E'"; cat ultima-image/build/door.cil; echo E; echo 'semodule -i /tmp/door.cil; echo "door module: $?"; systemctl stop ultima-ai-proxy ultima-ai-search-proxy'; } > fix.sh; cat fix.sh
+      - uses: actions/download-artifact@v8
+        with: {name: protos-0.1-x86_64.iso, run-id: "51352549510", github-token: "${{ github.token }}"}
+      - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi ai
+        env: {MEMORY: "${{ matrix.memory }}", SCREEN: "${{ matrix.screen }}", INSTALLED_PATCH: fix.sh}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "ai-${{ matrix.memory }}", path: "shots\nserial-*.log"}
