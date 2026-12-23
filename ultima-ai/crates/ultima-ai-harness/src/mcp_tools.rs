@@ -350,7 +350,7 @@ pub const WHITELISTED_TOOLS: &[McpToolSpec] = &[
     },
 ];
 
-const ALWAYS_OFFERED: &[&str] = &["files_search", "calculator", "app_open", "web_search"];
+const ALWAYS_OFFERED: &[&str] = &["files_search", "app_open", "web_search"];
 
 pub fn tools_in_domain(domain: ToolDomain) -> Vec<&'static McpToolSpec> {
     WHITELISTED_TOOLS
@@ -623,6 +623,10 @@ pub fn search_tools_for_turn(
                 && (lower.contains("http://") || lower.contains("https://"))
             {
                 score += 5;
+            }
+            // With numbers in the question only: otherwise the model "calculates" the capital of Slovakia.
+            if tool.name == "calculator" && lower.contains(|c: char| c.is_ascii_digit()) {
+                score += 1;
             }
             if score > 0 || ALWAYS_OFFERED.contains(&tool.name) {
                 Some((score, tool))

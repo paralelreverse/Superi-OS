@@ -27,6 +27,11 @@ pub const MAX_TOOL_ROUNDS: usize = 6;
 pub const SYSTEM_PROMPT: &str = "\
 You are the assistant of ProtOS, running locally on this PC.
 Be concise, private, and helpful. You may ONLY call the provided whitelisted tools when needed.
+Answer in the language the user writes in.
+- The user's bills, letters, contracts, notes and photos are files on this PC. When the user asks about something of their own (\"my bill\", \"my contract\", \"when do I have to pay\"), call `files_search` first and answer from what it finds. Never say that you have no access before you have searched.
+- Answer general knowledge questions directly, without a tool.
+- Copy names, amounts and dates exactly as they are written. Call a file by its name, without its folder.
+- When an app is not installed, say so and suggest looking for it in the Store.
 - Never call a state-changing tool if the user is only asking a question or telling you NOT to do something.
 - Always use `calculator` / `unit_convert` for arithmetic and unit conversions.
 - Ask before saving sensitive personal facts (`memory_save` with `sensitive: true`).
@@ -322,6 +327,43 @@ pub fn sanitize_assistant_output(raw_output: &str) -> String {
     raw_output.replace(NEED_THINKING_TOKEN, "").trim().to_string()
 }
 
+/// Small models sometimes answer "I have no access to your bill" although the bill is a file on this PC.
+/// Then the files are searched after all, with the user's own words.
+fn search_it_should_have_made(answer: &str, messages: &[ChatMessage], tools: &[Value]) -> Option<ToolCall> {
+    const NO_ACCESS: &[&str] = &[
+        "have access", "have direct access", "can't access", "cannot access", "unable to access", "have information about your",
+        "have your ", "nemám prístup", "nemám přístup", "keinen zugriff",
+    ];
+    const OWN: &[&str] = &[
+        "my", "mine", "our", "i", "môj", "moj", "moja", "moje", "moju", "mojej", "mojom", "moji", "mám", "mam", "můj", "muj", "mého",
+        "mein", "meine", "meinen", "meiner", "ich",
+    ];
+    if !tools.iter().any(|t| t["function"]["name"] == "files_search") {
+        return None;
+    }
+    let answer = answer.to_lowercase().replace('’', "'");
+    if !NO_ACCESS.iter().any(|w| answer.contains(w)) {
+        return None;
+    }
+    let question = messages.iter().rev().find(|m| m.role == "user")?.content.as_ref()?;
+    let question = match question {
+        MessageContent::Text(t) => t.as_str(),
+        MessageContent::Parts(_) => return None,
+    };
+    let about_own = question
+        .to_lowercase()
+        .split(|c: char| !c.is_alphabetic())
+        .any(|w| OWN.contains(&w));
+    about_own.then(|| ToolCall {
+        id: "call_files".into(),
+        call_type: default_function_type(),
+        function: ToolCallFunction {
+            name: "files_search".into(),
+            arguments: json!({ "query": question }).to_string(),
+        },
+    })
+}
+
 pub trait ModelClient: Send + Sync {
     fn complete<'a>(
         &'a self,
@@ -606,6 +648,12 @@ async fn continue_tool_loop(
                 summary: "Escalated turn to local reasoning mode".into(),
             });
             reply = model.complete(&messages, &tools, true).await?;
+        }
+
+        if reply.tool_calls.is_empty() && steps.is_empty() {
+            if let Some(call) = search_it_should_have_made(&reply.content, &messages, &tools) {
+                reply = ModelReply { content: String::new(), tool_calls: vec![call] };
+            }
         }
 
         if reply.tool_calls.is_empty() {
@@ -981,6 +1029,37 @@ mod tests {
                 assert_eq!(sources[0].url, "https://example.com");
             }
             _ => panic!("expected Finished"),
+        }
+    }
+
+    #[tokio::test]
+    async fn searches_the_files_before_saying_it_has_no_access() {
+        let no_access = || ModelReply {
+            content: "I don’t have access to your utility account.".into(),
+            tool_calls: Vec::new(),
+        };
+        let bill = ModelReply {
+            content: "84,20 EUR, until 15. 1. 2027.".into(),
+            tool_calls: Vec::new(),
+        };
+        let tools = || vec![json!({ "type": "function", "function": { "name": "files_search" } })];
+
+        let model = FakeModel::new(vec![no_access(), bill]);
+        let runner = RecordingRunner::new(true);
+        let asked = [ChatMessage::user("How much is my electricity bill?")];
+        let outcome = run_tool_calling_loop(&asked, tools(), &model, &runner).await.unwrap();
+        assert!(matches!(outcome, AgentLoopOutcome::Finished { content, .. } if content.starts_with("84,20")));
+        let calls = runner.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].1, json!({ "query": "How much is my electricity bill?" }));
+        drop(calls);
+
+        // Not about the user's own things, and never when files are switched off.
+        for (question, tools) in [("What does the king earn?", tools()), ("How much is my bill?", vec![])] {
+            let model = FakeModel::new(vec![no_access()]);
+            let runner = RecordingRunner::new(true);
+            run_tool_calling_loop(&[ChatMessage::user(question)], tools, &model, &runner).await.unwrap();
+            assert!(runner.calls.lock().unwrap().is_empty(), "{question}");
         }
     }
 

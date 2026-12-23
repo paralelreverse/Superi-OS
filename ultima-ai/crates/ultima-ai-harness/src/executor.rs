@@ -1551,8 +1551,7 @@ pub async fn execute_tool_call_with_state(
                     tool_name,
                     format!("Application `{app_query}` is not installed"),
                     format!(
-                        "No installed desktop entry matched `{app_query}` (scanned {} apps)",
-                        installed.len()
+                        "`{app_query}` is not installed on this PC. The user can look for it in the Store."
                     ),
                 ));
             };
