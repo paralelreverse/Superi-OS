@@ -59,7 +59,7 @@ impl WelcomeStep {
         match self.next() {
             Some(WelcomeStep::DriversHardware) => "Next: Hardware & Drivers →".into(),
             Some(next) => format!("Next: {} →", next.title()),
-            None => "Start using Ultima OS".into(),
+            None => "Start using ProtOS".into(),
         }
     }
 
@@ -74,7 +74,7 @@ impl WelcomeStep {
 
 pub fn layout_label(layout: DesktopLayout) -> &'static str {
     match layout {
-        DesktopLayout::Ultima => "Ultima OS (Default)",
+        DesktopLayout::Ultima => "ProtOS (Default)",
         DesktopLayout::ClearWall => "Clear Wall (Windows-like)",
         DesktopLayout::FruitLike => "FruitOS-like",
     }
@@ -83,7 +83,7 @@ pub fn layout_label(layout: DesktopLayout) -> &'static str {
 /// Short name used on the card's select button ("Select Ultima").
 pub fn layout_short_name(layout: DesktopLayout) -> &'static str {
     match layout {
-        DesktopLayout::Ultima => "Ultima",
+        DesktopLayout::Ultima => "ProtOS",
         DesktopLayout::ClearWall => "Clear Wall",
         DesktopLayout::FruitLike => "FruitOS",
     }
@@ -317,7 +317,7 @@ mod tests {
         assert_eq!(WelcomeStep::ALL.len(), 4);
         assert_eq!(WelcomeStep::DesktopLayout.next_button_label(), "Next: Hardware & Drivers →");
         assert_eq!(WelcomeStep::DriversHardware.next_button_label(), "Next: Cloud Accounts →");
-        assert_eq!(WelcomeStep::SafetyNets.next_button_label(), "Start using Ultima OS");
+        assert_eq!(WelcomeStep::SafetyNets.next_button_label(), "Start using ProtOS");
     }
 
     #[test]

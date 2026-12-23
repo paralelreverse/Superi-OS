@@ -3,12 +3,12 @@
   <id>org.ultima.Photos</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <name>Ultima Photos</name>
+  <name>Photos</name>
   <summary>Offline-first photo manager</summary>
   <description>
     <p>
-      Ultima Photos shows your photos on a timeline grouped by month and place. It reads the
-      faces, objects and places that Ultima Search finds on your computer, so nothing leaves
+      Photos shows your photos on a timeline grouped by month and place. It reads the
+      faces, objects and places that Search finds on your computer, so nothing leaves
       your device.
     </p>
     <ul>

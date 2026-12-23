@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS Idle Sequential Metadata Enricher
+Description=ProtOS Idle Sequential Metadata Enricher
 After=ultima-searchd.service
 
 [Service]

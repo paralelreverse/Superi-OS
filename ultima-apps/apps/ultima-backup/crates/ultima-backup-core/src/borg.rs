@@ -86,7 +86,7 @@ pub fn secret_store_command(repo_id: &str, drive_name: &str) -> Option<CommandSp
     crate::is_safe_token(repo_id).then(|| {
         CommandSpec::new(SECRET_TOOL).args([
             "store".to_string(),
-            format!("--label=Ultima Backup password ({drive_name})"),
+            format!("--label=Backup password ({drive_name})"),
             "service".to_string(),
             SECRET_SERVICE_ATTR.to_string(),
             "repo".to_string(),
@@ -314,7 +314,7 @@ mod tests {
 
     fn repo() -> BorgRepo {
         BorgRepo::new(
-            "/run/media/me/Backup_SSD/UltimaBackup",
+            "/run/media/me/Backup_SSD/ProtOS-Backup",
             passcommand("1A2B-3C4D"),
         )
     }
@@ -333,7 +333,7 @@ mod tests {
             store.args,
             [
                 "store",
-                "--label=Ultima Backup password (Backup_SSD)",
+                "--label=Backup password (Backup_SSD)",
                 "service",
                 "org.ultima.Backup",
                 "repo",
@@ -373,7 +373,7 @@ mod tests {
                 "init",
                 "--encryption=repokey-blake2",
                 "--make-parent-dirs",
-                "/run/media/me/Backup_SSD/UltimaBackup"
+                "/run/media/me/Backup_SSD/ProtOS-Backup"
             ]
         );
     }
@@ -398,7 +398,7 @@ mod tests {
                 "/var/home/me/.cache",
                 "--exclude",
                 "/var/home/me/.var/app/*/cache",
-                "/run/media/me/Backup_SSD/UltimaBackup::ultima-{hostname}-{now:%Y-%m-%dT%H:%M:%S}",
+                "/run/media/me/Backup_SSD/ProtOS-Backup::ultima-{hostname}-{now:%Y-%m-%dT%H:%M:%S}",
                 "/var/home/me",
             ]
         );
@@ -419,7 +419,7 @@ mod tests {
                 "4",
                 "--keep-monthly",
                 "6",
-                "/run/media/me/Backup_SSD/UltimaBackup"
+                "/run/media/me/Backup_SSD/ProtOS-Backup"
             ]
         );
         assert!(!spec.args.iter().any(|a| a == "delete"));
@@ -432,12 +432,12 @@ mod tests {
             mount_command(&r, "ultima-pc-2026-12-14T10:00:00", "/run/user/1000/ultima-backup/x").args,
             [
                 "mount",
-                "/run/media/me/Backup_SSD/UltimaBackup::ultima-pc-2026-12-14T10:00:00",
+                "/run/media/me/Backup_SSD/ProtOS-Backup::ultima-pc-2026-12-14T10:00:00",
                 "/run/user/1000/ultima-backup/x"
             ]
         );
         assert_eq!(umount_command("/m").args, ["umount", "/m"]);
-        assert_eq!(list_command(&r).args, ["list", "--json", "/run/media/me/Backup_SSD/UltimaBackup"]);
+        assert_eq!(list_command(&r).args, ["list", "--json", "/run/media/me/Backup_SSD/ProtOS-Backup"]);
     }
 
     #[test]

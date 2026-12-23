@@ -10,7 +10,7 @@ use cosmic::iced::window::Id;
 use cosmic::iced::{Alignment, Length, Limits};
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::widget::{
-    button, container, divider, icon, mouse_area, scrollable, text, text_input, toggler, Column,
+    button, container, icon, mouse_area, scrollable, text, text_input, toggler, Column,
     Row,
 };
 use cosmic::Element;
@@ -22,13 +22,15 @@ use ultima_shell_common::dbus::{
     UltimaAssistantProxy,
 };
 use ultima_shell_common::desktop_entries::{
-    launch_desktop_exec, matches_ultima_tab, scan_desktop_entries, DesktopAppEntry,
+    launch_desktop_exec, scan_desktop_entries, search_apps, two_line_label, DesktopAppEntry,
 };
 use ultima_shell_common::steam::{discover_steam_games, SteamGame};
 use ultima_shell_common::theme::{START_MENU_HEIGHT_PX, START_MENU_WIDTH_PX};
 use ultima_shell_common::user_settings::UltimaUserSettings;
 
 pub const APP_ID: &str = "org.ultima.Shell.StartMenu";
+/// Characters that fit in one line under an icon.
+const LABEL_CHARS: usize = 14;
 
 #[derive(Debug, Clone)]
 pub struct AppTile {
@@ -49,8 +51,7 @@ pub enum Message {
     SearchSubmit,
     SearchResultReady(SearchResponse),
     SearchView(SearchViewMessage),
-    SelectTab(String),
-    AddCustomCategory,
+    FocusSearch,
     LaunchApp(String),
     OpenAppContext(AppTile),
     CloseAppContext,
@@ -70,7 +71,7 @@ pub struct StartMenuApplet {
     popup: Option<Id>,
     config: StartMenuConfig,
     desktop_apps: Vec<DesktopAppEntry>,
-    active_tab_id: String,
+    search_id: cosmic::widget::Id,
     search_query: String,
     active_search_category: SearchCategory,
     search_response: SearchResponse,
@@ -101,38 +102,33 @@ impl StartMenuApplet {
         let _ = user.save();
     }
 
-    fn tiles_for_active_tab(&self) -> Vec<AppTile> {
-        let mut tiles: Vec<AppTile> = self
-            .desktop_apps
-            .iter()
-            .filter(|a| matches_ultima_tab(a, &self.active_tab_id))
-            .map(|a| AppTile {
-                app_id: a.policy_app_id().to_string(),
-                label: a.name.clone(),
-                icon_name: a.icon_name.clone(),
-                exec_cmd: a.exec_cmd.clone(),
-                is_windows: a.is_windows_app(),
-                is_system: a.is_system_app,
-            })
-            .collect();
+    fn tile(&self, a: &DesktopAppEntry) -> AppTile {
+        AppTile {
+            app_id: a.policy_app_id().to_string(),
+            label: a.name.clone(),
+            icon_name: a.icon_name.clone(),
+            exec_cmd: a.exec_cmd.clone(),
+            is_windows: a.is_windows_app(),
+            is_system: a.is_system_app,
+        }
+    }
 
-        // Keep pinned apps first, preserving relative alphabetical order.
+    /// Every app, pinned ones first, then the games Steam knows.
+    fn all_tiles(&self) -> Vec<AppTile> {
+        let mut tiles: Vec<AppTile> = self.desktop_apps.iter().map(|a| self.tile(a)).collect();
         tiles.sort_by_key(|t| !self.pinned_apps.iter().any(|p| p == &t.app_id));
-        tiles.truncate(30);
-
-        if self.active_tab_id == "games" {
-            for g in &self.steam_games {
+        for g in &self.steam_games {
+            if !tiles.iter().any(|t| t.exec_cmd.contains(&g.launch_uri)) {
                 tiles.push(AppTile {
                     app_id: format!("steam:{}", g.app_id),
                     label: g.name.clone(),
-                    icon_name: "applications-games-symbolic".into(),
+                    icon_name: format!("steam_icon_{}", g.app_id),
                     exec_cmd: g.launch_uri.clone(),
                     is_windows: false,
-                    is_system: true,
+                    is_system: false,
                 });
             }
         }
-
         tiles
     }
 
@@ -189,107 +185,122 @@ impl StartMenuApplet {
         )
     }
 
-    fn render_app_grid(&self) -> Element<'_, Message> {
-        let tiles = self.tiles_for_active_tab();
-        let cols = self.config.grid_columns.max(1);
-        let mut grid = Column::new().spacing(12).width(Length::Fill);
-
-        if let Some(status) = &self.uninstall_status {
-            grid = grid.push(text(status.clone()).size(11));
+    fn tile_button<'a>(&self, tile: AppTile) -> Element<'a, Message> {
+        let pinned = self.pinned_apps.iter().any(|p| p == &tile.app_id);
+        let mut label = two_line_label(&tile.label, LABEL_CHARS);
+        if pinned {
+            label = format!("• {label}");
         }
-        if let Some(bar) = self.render_context_bar() {
-            grid = grid.push(bar);
+        if tile.is_windows {
+            label.push_str(" [Win]");
         }
-
-        if tiles.is_empty() {
-            grid = grid.push(
-                container(text("No applications installed in this category yet.").size(12))
-                    .padding(16)
-                    .width(Length::Fill),
-            );
-        } else {
-            for chunk in tiles.chunks(cols) {
-                let mut r = Row::new().spacing(10).width(Length::Fill);
-                for tile in chunk {
-                    let is_pinned = self.pinned_apps.iter().any(|p| p == &tile.app_id);
-                    let display_label = match (is_pinned, tile.is_windows) {
-                        (true, true) => format!("• {} [Win]", tile.label),
-                        (true, false) => format!("• {}", tile.label),
-                        (false, true) => format!("{} [Win]", tile.label),
-                        (false, false) => tile.label.clone(),
-                    };
-                    let tile_btn = button::custom(
-                        Column::new()
-                            .spacing(6)
-                            .align_x(Alignment::Center)
-                            .width(Length::Fill)
-                            .push(icon::from_name(tile.icon_name.clone()).size(40))
-                            .push(text(display_label).size(12)),
-                    )
-                    .padding(8)
-                    .width(Length::Fill)
-                    .class(cosmic::theme::Button::Text)
-                    .on_press(Message::LaunchApp(tile.exec_cmd.clone()));
-                    let wrapped =
-                        mouse_area(tile_btn).on_right_press(Message::OpenAppContext(tile.clone()));
-                    r = r.push(wrapped);
-                }
-                grid = grid.push(r);
-            }
-        }
-
-        scrollable(grid).height(Length::Fill).into()
+        let launch = Message::LaunchApp(tile.exec_cmd.clone());
+        let button = button::custom(
+            Column::new()
+                .spacing(6)
+                .align_x(Alignment::Center)
+                .width(Length::Fill)
+                .push(icon::from_name(tile.icon_name.clone()).size(40))
+                .push(
+                    // Always two lines high, so that the rows line up.
+                    container(text(label).size(12).width(Length::Fill).align_x(Alignment::Center)).height(Length::Fixed(34.0)),
+                ),
+        )
+        .padding([8, 4])
+        .width(Length::Fill)
+        .class(cosmic::theme::Button::Text)
+        .on_press(launch);
+        mouse_area(button).on_right_press(Message::OpenAppContext(tile)).into()
     }
 
-    fn render_footer(&self) -> Element<'_, Message> {
-        let mut footer = Row::new()
-            .spacing(8)
-            .align_y(Alignment::Center)
-            .width(Length::Fill);
-
-        if self.config.mode == StartMenuMode::Ultima {
-            let mut tabs = Row::new().spacing(6).align_y(Alignment::Center);
-            for cat in &self.config.categories {
-                let is_active = cat.id == self.active_tab_id;
-                if is_active {
-                    tabs = tabs.push(
-                        button::suggested(format!("{} •", cat.label))
-                            .on_press(Message::SelectTab(cat.id.clone())),
-                    );
-                } else {
-                    tabs = tabs.push(
-                        button::text(&cat.label)
-                            .on_press(Message::SelectTab(cat.id.clone())),
-                    );
-                }
+    fn grid<'a>(&self, tiles: Vec<AppTile>) -> Element<'a, Message> {
+        let columns = self.config.grid_columns.max(1);
+        let mut grid = Column::new().spacing(6).width(Length::Fill);
+        for chunk in tiles.chunks(columns) {
+            let mut row = Row::new().spacing(6).width(Length::Fill);
+            for tile in chunk {
+                row = row.push(container(self.tile_button(tile.clone())).width(Length::FillPortion(1)));
             }
-            tabs = tabs.push(button::standard("+").on_press(Message::AddCustomCategory));
-            footer = footer.push(scrollable(tabs).width(Length::Fill));
-            footer = footer.push(divider::vertical::default());
-        } else {
-            footer = footer.push(container(text("")).width(Length::Fill));
+            for _ in chunk.len()..columns {
+                row = row.push(container(text("")).width(Length::FillPortion(1)));
+            }
+            grid = grid.push(row);
         }
+        grid.into()
+    }
 
-        // Power & Lock buttons live strictly inside the Start Menu footer (never the taskbar).
-        let power_btn = button::destructive("⏻").on_press(Message::TogglePowerMenu);
-        let lock_btn = button::icon(icon::from_name("system-lock-screen-symbolic"))
-            .on_press(Message::ExecutePower(FooterPowerAction::Lock));
+    fn render_app_grid(&self) -> Element<'_, Message> {
+        let mut content = Column::new().spacing(8).width(Length::Fill);
+        if let Some(status) = &self.uninstall_status {
+            content = content.push(text(status.clone()).size(12));
+        }
+        if let Some(bar) = self.render_context_bar() {
+            content = content.push(bar);
+        }
+        content = content.push(self.grid(self.all_tiles()));
+        // Room for the scroll bar next to the last column.
+        scrollable(container(content).padding([0, 14, 0, 0])).height(Length::Fill).into()
+    }
 
-        footer = footer.push(power_btn).push(lock_btn);
-
-        if self.power_menu_open {
-            let menu = container(
-                Row::new()
-                    .spacing(6)
-                    .push(button::standard("Suspend").on_press(Message::ExecutePower(FooterPowerAction::Suspend)))
-                    .push(button::standard("Restart").on_press(Message::ExecutePower(FooterPowerAction::Reboot)))
-                    .push(button::destructive("Shut Down").on_press(Message::ExecutePower(FooterPowerAction::PowerOff))),
+    /// Apps that fit first, then files.
+    fn render_search(&self) -> Element<'_, Message> {
+        let apps: Vec<AppTile> = search_apps(&self.desktop_apps, &self.search_query)
+            .into_iter()
+            .take(self.config.grid_columns.max(1))
+            .map(|a| self.tile(a))
+            .collect();
+        let mut content = Column::new().spacing(8).width(Length::Fill).height(Length::Fill);
+        if !apps.is_empty() {
+            content = content.push(self.grid(apps));
+        }
+        content
+            .push(
+                container(render_inline_search(&self.search_response, self.active_search_category).map(Message::SearchView))
+                    .height(Length::Fill),
             )
-            .padding(6)
-            .class(cosmic::theme::Container::Card);
-            Column::new().spacing(6).push(menu).push(footer).into()
+            .into()
+    }
+
+    /// Search, power and lock in one row at the bottom, where the hand already is.
+    fn render_footer(&self) -> Element<'_, Message> {
+        let mut row = Row::new().spacing(8).align_y(Alignment::Center).width(Length::Fill);
+        if self.config.mode == StartMenuMode::Ultima {
+            row = row.push(
+                text_input("Search apps and files, or ask…", &self.search_query)
+                    .id(self.search_id.clone())
+                    .on_input(Message::SearchChanged)
+                    .on_submit(|_| Message::SearchSubmit)
+                    .width(Length::Fill),
+            );
+            if !self.search_query.is_empty() {
+                row = row.push(button::icon(icon::from_name("edit-clear-symbolic")).on_press(Message::ClearSearch));
+            }
         } else {
-            footer.into()
+            row = row.push(container(text("")).width(Length::Fill));
+        }
+        row = row
+            .push(button::icon(icon::from_name("system-lock-screen-symbolic")).on_press(Message::ExecutePower(FooterPowerAction::Lock)))
+            .push(button::icon(icon::from_name("system-shutdown-symbolic")).on_press(Message::TogglePowerMenu));
+        if !self.power_menu_open {
+            return row.into();
+        }
+        let menu = Row::new()
+            .spacing(8)
+            .push(container(text("")).width(Length::Fill))
+            .push(button::standard("Suspend").on_press(Message::ExecutePower(FooterPowerAction::Suspend)))
+            .push(button::standard("Restart").on_press(Message::ExecutePower(FooterPowerAction::Reboot)))
+            .push(button::destructive("Shut Down").on_press(Message::ExecutePower(FooterPowerAction::PowerOff)));
+        Column::new().spacing(8).push(menu).push(row).into()
+    }
+
+    fn close(&mut self) -> Task<Message> {
+        self.power_menu_open = false;
+        self.context_target = None;
+        self.search_query.clear();
+        self.search_response = SearchResponse::default();
+        match self.popup.take() {
+            Some(p) => cosmic::task::message(cosmic::Action::Surface(destroy_popup(p))),
+            None => Task::none(),
         }
     }
 }
@@ -328,7 +339,7 @@ impl cosmic::Application for StartMenuApplet {
                 popup: None,
                 config,
                 desktop_apps,
-                active_tab_id: "home".into(),
+                search_id: cosmic::widget::Id::unique(),
                 search_query: String::new(),
                 active_search_category: SearchCategory::All,
                 search_response: SearchResponse::default(),
@@ -357,40 +368,27 @@ impl cosmic::Application for StartMenuApplet {
     }
 
     fn view_window(&self, _id: Id) -> Element<'_, Self::Message> {
-        let mut content = Column::new()
-            .spacing(12)
+        let searching = self.config.mode == StartMenuMode::Ultima && !self.search_query.trim().is_empty();
+        let content = Column::new()
+            .spacing(10)
             .padding(14)
             .width(Length::Fixed(START_MENU_WIDTH_PX))
-            .height(Length::Fixed(START_MENU_HEIGHT_PX));
-
-        if self.config.mode == StartMenuMode::Ultima {
-            let mut search_bar = Row::new().spacing(6).align_y(Alignment::Center).width(Length::Fill);
-            search_bar = search_bar.push(
-                text_input("Type to search apps or ask...", &self.search_query)
-                    .on_input(Message::SearchChanged)
-                    .on_submit(|_| Message::SearchSubmit)
-                    .width(Length::Fill),
-            );
-            if !self.search_query.is_empty() {
-                search_bar = search_bar.push(button::standard("×").on_press(Message::ClearSearch));
-            }
-            content = content.push(search_bar);
-        }
-
-        if self.config.mode == StartMenuMode::Ultima && !self.search_query.trim().is_empty() {
-            content = content.push(
-                render_inline_search(&self.search_response, self.active_search_category)
-                    .map(Message::SearchView),
-            );
-        } else {
-            content = content.push(self.render_app_grid());
-        }
-
-        content = content
-            .push(divider::horizontal::default())
+            .height(Length::Fixed(START_MENU_HEIGHT_PX))
+            .push(if searching { self.render_search() } else { self.render_app_grid() })
             .push(self.render_footer());
 
-        self.core.applet.popup_container(content).into()
+        // Without its own limits a popup is never wider than 360 pixels, which cut off every name.
+        self.core
+            .applet
+            .popup_container(content)
+            .limits(
+                Limits::NONE
+                    .min_width(START_MENU_WIDTH_PX)
+                    .max_width(START_MENU_WIDTH_PX)
+                    .min_height(1.0)
+                    .max_height(START_MENU_HEIGHT_PX),
+            )
+            .into()
     }
 
     fn style(&self) -> Option<cosmic::iced::theme::Style> {
@@ -400,16 +398,15 @@ impl cosmic::Application for StartMenuApplet {
     fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
         match message {
             Message::TogglePopup => {
-                if let Some(p) = self.popup.take() {
-                    self.power_menu_open = false;
-                    return cosmic::task::message(cosmic::Action::Surface(destroy_popup(p)));
+                if self.popup.is_some() {
+                    return self.close();
                 }
                 self.reload_user_settings();
                 self.desktop_apps = scan_desktop_entries();
                 if self.config.steam_auto_import {
                     self.steam_games = discover_steam_games();
                 }
-                cosmic::task::message(cosmic::Action::Surface(app_popup::<Self>(
+                let open = cosmic::task::message(cosmic::Action::Surface(app_popup::<Self>(
                     |_| Default::default(),
                     move |state: &mut Self| {
                         let new_id = Id::unique();
@@ -424,13 +421,19 @@ impl cosmic::Application for StartMenuApplet {
                         popup_settings.positioner.size_limits = Limits::NONE
                             .min_width(START_MENU_WIDTH_PX)
                             .max_width(START_MENU_WIDTH_PX)
-                            .min_height(START_MENU_HEIGHT_PX)
+                            .min_height(300.0)
                             .max_height(START_MENU_HEIGHT_PX);
                         popup_settings
                     },
                     None,
-                )))
+                )));
+                // The menu has to exist before its search field can be chosen.
+                let focus = Task::perform(tokio::time::sleep(std::time::Duration::from_millis(200)), |()| {
+                    cosmic::Action::App(Message::FocusSearch)
+                });
+                Task::batch([open, focus])
             }
+            Message::FocusSearch => text_input::focus(self.search_id.clone()),
             Message::PopupClosed(id) => {
                 if self.popup == Some(id) {
                     self.popup = None;
@@ -457,6 +460,10 @@ impl cosmic::Application for StartMenuApplet {
             }
             Message::SearchSubmit => {
                 let q = self.search_query.trim().to_string();
+                if let Some(app) = search_apps(&self.desktop_apps, &q).first() {
+                    launch_desktop_exec(&app.exec_cmd);
+                    return self.close();
+                }
                 if is_conversational_query(&q) || self.search_response.hits.is_empty() {
                     return Task::perform(
                         async move {
@@ -548,20 +555,9 @@ impl cosmic::Application for StartMenuApplet {
                 }
                 Task::none()
             }
-            Message::SelectTab(id) => {
-                self.active_tab_id = id;
-                Task::none()
-            }
-            Message::AddCustomCategory => {
-                let next_idx = self.config.categories.len() + 1;
-                let cat = self.config.add_custom_category(format!("Folder {next_idx}"));
-                self.active_tab_id = cat.id.clone();
-                self.persist_user_settings();
-                Task::none()
-            }
             Message::LaunchApp(exec_cmd) => {
                 launch_desktop_exec(&exec_cmd);
-                Task::none()
+                self.close()
             }
             Message::OpenAppContext(tile) => {
                 self.context_target = Some(tile);

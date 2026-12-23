@@ -1,4 +1,4 @@
-app-title = Ultima Kalendarz
+app-title = Kalendarz
 about = O kalendarzu
 about-description = Planuj wydarzenia i organizuj swój harmonogram w środowisku COSMIC.
 repository = Repozytorium

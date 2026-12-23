@@ -177,7 +177,7 @@ fn map_known_windows_app(dir_name: &str) -> Option<DetectedWindowsApp> {
             name: dir_name.into(),
             source_dir: dir_name.into(),
             recommendation: MigrationRecommendation::BottlesWinbox {
-                note: "No native Flatpak equivalent; install via Ultima Bottles/winbox isolated prefix.".into(),
+                note: "No native Flatpak equivalent; install via ProtOS Bottles/winbox isolated prefix.".into(),
             },
         });
     }

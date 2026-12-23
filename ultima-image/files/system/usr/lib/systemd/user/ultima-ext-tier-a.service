@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS Tier A Hardware Settings Extensions (org.ultima.SettingsExtension)
+Description=ProtOS Tier A Hardware Settings Extensions (org.ultima.SettingsExtension)
 After=graphical-session.target
 
 [Service]

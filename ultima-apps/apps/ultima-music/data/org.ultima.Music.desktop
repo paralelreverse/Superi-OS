@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Ultima Music
+Name=Music
 GenericName=Music Player
 Comment=Play your local music with live synced lyrics and spoken transcripts
 Exec=ultima-music %U

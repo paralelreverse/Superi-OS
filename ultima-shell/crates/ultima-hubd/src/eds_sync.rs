@@ -338,7 +338,7 @@ fn write_calendar(path: &Path, blocks: &[String]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut out = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Ultima OS//The Hub//EN\r\n");
+    let mut out = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//ProtOS//The Hub//EN\r\n");
     for b in blocks {
         out.push_str(b);
     }

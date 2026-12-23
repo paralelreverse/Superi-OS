@@ -127,7 +127,7 @@ mod tests {
     fn builder_and_display() {
         let spec = CommandSpec::new("borg")
             .arg("list")
-            .args(["--json", "/run/media/me/My Drive/UltimaBackup"])
+            .args(["--json", "/run/media/me/My Drive/ProtOS-Backup"])
             .env("A", "1")
             .env("A", "2");
         assert_eq!(spec.args.len(), 3);
@@ -135,7 +135,7 @@ mod tests {
         assert_eq!(spec.env_value("B"), None);
         assert_eq!(
             spec.display(),
-            "borg list --json '/run/media/me/My Drive/UltimaBackup'"
+            "borg list --json '/run/media/me/My Drive/ProtOS-Backup'"
         );
     }
 

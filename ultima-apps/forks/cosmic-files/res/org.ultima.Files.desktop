@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=Ultima Files
+Name=Files
 GenericName=File Manager
-Comment=File manager for Ultima OS
+Comment=File manager for ProtOS
 Exec=cosmic-files %U
 Terminal=false
 Type=Application

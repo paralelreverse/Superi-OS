@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS QMK/VIA raw HID helper (polkit-gated, D-Bus activated)
+Description=ProtOS QMK/VIA raw HID helper (polkit-gated, D-Bus activated)
 
 [Service]
 Type=dbus

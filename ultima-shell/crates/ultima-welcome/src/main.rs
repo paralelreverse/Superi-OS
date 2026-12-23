@@ -241,7 +241,7 @@ impl UltimaWelcome {
             .push(
                 Column::new()
                     .push(text("Backups").size(14))
-                    .push(text("Plug in a USB drive any time and Ultima Backup will offer to protect your files with encryption.").size(12)),
+                    .push(text("Plug in a USB drive any time and Backup will offer to protect your files with encryption.").size(12)),
             )
         .into()
     }
@@ -300,7 +300,7 @@ impl cosmic::Application for UltimaWelcome {
 
         let header = Column::new()
             .padding([12, 18])
-            .push(text("Ultima Welcome").size(16))
+            .push(text("Welcome").size(16))
             .push(
                 text(format!(
                     "Step {} of {}: {}",

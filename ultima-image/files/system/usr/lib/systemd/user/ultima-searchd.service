@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS Always-On Local Search Daemon (org.ultima.Search)
+Description=ProtOS Always-On Local Search Daemon (org.ultima.Search)
 After=graphical-session.target
 
 [Service]

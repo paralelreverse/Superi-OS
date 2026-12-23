@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Ultima Downloads Stack
+Name=Downloads Stack
 Comment=Aqua Downloads Stack watching ~/Downloads
 Type=Application
 Exec=ultima-applet-downloads

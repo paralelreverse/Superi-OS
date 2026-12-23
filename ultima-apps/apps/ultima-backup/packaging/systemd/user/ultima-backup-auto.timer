@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima Backup: check every hour whether a backup is due
+Description=Backup: check every hour whether a backup is due
 
 [Timer]
 OnStartupSec=10min

@@ -383,7 +383,7 @@ mod tests {
 
         fs::write(
             sys_dir.join("org.ultima.Files.desktop"),
-            "[Desktop Entry]\nType=Application\nName=Ultima Files\nExec=cosmic-files %U\n",
+            "[Desktop Entry]\nType=Application\nName=Files\nExec=cosmic-files %U\n",
         )
         .unwrap();
         fs::write(
@@ -398,7 +398,7 @@ mod tests {
         .unwrap();
         fs::write(
             sys_dir.join("org.ultima.Shell.StartMenu.desktop"),
-            "[Desktop Entry]\nType=Application\nName=Ultima Start\nExec=ultima-applet-start\nNoDisplay=true\nX-CosmicApplet=true\n",
+            "[Desktop Entry]\nType=Application\nName=ProtOS Start\nExec=ultima-applet-start\nNoDisplay=true\nX-CosmicApplet=true\n",
         )
         .unwrap();
 
@@ -412,7 +412,7 @@ mod tests {
         assert_eq!(npp.name, "Notepad++");
         assert_eq!(npp.runtime.as_deref(), Some("Windows"));
 
-        let files = find_desktop_app("Files", &apps).expect("Ultima Files");
+        let files = find_desktop_app("Files", &apps).expect("Files");
         assert_eq!(files.desktop_id, "org.ultima.Files");
 
         // gio launch plan never uses a shell

@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>org.ultima.Clock</id>
-  <name>Ultima Clock</name>
+  <name>Clock</name>
   <summary>Alarms, world clocks, timers and a stopwatch</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <developer id="org.ultima">
-    <name>Ultima OS</name>
+    <name>ProtOS</name>
   </developer>
   <description>
-    <p>Ultima Clock is the clock of Ultima OS, based on Clock for COSMIC by Frederic Laing (cosmic-utils).</p>
+    <p>Clock is the clock of ProtOS, based on Clock for COSMIC by Frederic Laing (cosmic-utils).</p>
     <p>Alarms are kept by the ultima-alarmd background service, so they ring even when the Clock window is closed, and they can wake the PC from sleep.</p>
     <ul>
       <li>Alarms with repeat days, snooze and a countdown to the next ring</li>
@@ -47,7 +47,7 @@
   <releases>
     <release version="1.12.0" date="2026-12-20">
       <description>
-        <p>First Ultima release: alarms move to the ultima-alarmd service and can wake the PC; top tabs; org.ultima.AppAutomation for Ultima Assistant.</p>
+        <p>First ProtOS release: alarms move to the ultima-alarmd service and can wake the PC; top tabs; org.ultima.AppAutomation for Assistant.</p>
       </description>
     </release>
   </releases>

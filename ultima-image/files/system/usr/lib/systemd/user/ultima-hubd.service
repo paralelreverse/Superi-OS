@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS Universal Semantic Notification Hub (org.freedesktop.Notifications + org.ultima.Hub)
+Description=ProtOS Universal Semantic Notification Hub (org.freedesktop.Notifications + org.ultima.Hub)
 After=graphical-session.target
 
 [Service]

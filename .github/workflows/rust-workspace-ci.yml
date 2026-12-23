@@ -22,6 +22,10 @@ on:
       - "ultima-settings/**"
       - ".github/workflows/rust-workspace-ci.yml"
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Workspaces to build, separated by spaces (empty: all)"
+        default: ""
 
 concurrency:
   group: rust-ci-${{ github.ref }}
@@ -48,6 +52,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
+          ONLY: ${{ inputs.only }}
         run: |
           # id | workspace dir | fork (true/false) | extra path prefix that also triggers it
           cat > workspaces.txt <<'EOF'
@@ -91,6 +96,7 @@ jobs:
               esac
               if [ "$hit" = false ] && [ -n "$extra" ] && grep -q "^$extra" changed.txt; then hit=true; fi
             fi
+            if [ -n "$ONLY" ]; then case " $ONLY " in *" $id "*) hit=true ;; *) hit=false ;; esac; fi
             if [ "$hit" = true ]; then entries="$entries{\"id\":\"$id\",\"workspace\":\"$dir\",\"fork\":$fork},"; fi
           done < workspaces.txt
           matrix="[${entries%,}]"

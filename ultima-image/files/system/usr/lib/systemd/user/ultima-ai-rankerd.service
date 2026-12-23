@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS Local AI Notification Importance Ranker (org.ultima.AI.RankNotification)
+Description=ProtOS Local AI Notification Importance Ranker (org.ultima.AI.RankNotification)
 After=graphical-session.target
 
 [Service]

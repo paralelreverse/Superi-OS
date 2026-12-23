@@ -188,7 +188,7 @@ impl Backend for Bottle {
             let app_id_str = format!("bottle:{}", entry.slug);
             let id = AppId::new(&app_id_str);
             let summary = if entry.notes.trim().is_empty() {
-                "Windows app running inside an isolated Ultima Winbox sandbox.".to_string()
+                "Windows app running inside an isolated ProtOS Winbox sandbox.".to_string()
             } else {
                 entry.notes.clone()
             };
@@ -304,7 +304,7 @@ impl Backend for Bottle {
                 };
                 let (Some(url), Some(expected_sha)) = (&recipe.installer_url, &recipe.sha256) else {
                     return Err(format!(
-                        "{} uses a bring-your-own installer. Download the official .exe/.msi and double-click it in Ultima Files to launch the sandboxed installer.",
+                        "{} uses a bring-your-own installer. Download the official .exe/.msi and double-click it in Files to launch the sandboxed installer.",
                         recipe.display_name
                     )
                     .into());

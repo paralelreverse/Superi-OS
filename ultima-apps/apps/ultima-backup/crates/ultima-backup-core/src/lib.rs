@@ -21,7 +21,7 @@ pub mod privileged;
 /// Application ID, D-Bus well-known name and icon name.
 pub const APP_ID: &str = "org.ultima.Backup";
 /// Display name.
-pub const APP_NAME: &str = "Ultima Backup & Recovery";
+pub const APP_NAME: &str = "Backup & Recovery";
 
 /// True if `token` only holds characters that are safe inside a command-line word that
 /// another program will split on whitespace (borg splits `BORG_PASSCOMMAND` with shlex).
@@ -43,7 +43,7 @@ mod tests {
     fn safe_tokens() {
         assert!(is_safe_token("1A2B-3C4D"));
         assert!(is_safe_token("0b6f3c1e-9d2a-4f7e-8a51-2c3d4e5f6a7b"));
-        assert!(is_safe_token("UltimaBackup"));
+        assert!(is_safe_token("ProtOS-Backup"));
         assert!(!is_safe_token(""));
         assert!(!is_safe_token(".."));
         assert!(!is_safe_token("a b"));

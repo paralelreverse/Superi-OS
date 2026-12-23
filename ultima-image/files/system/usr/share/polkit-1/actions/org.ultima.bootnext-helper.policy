@@ -3,10 +3,10 @@
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
-  <vendor>Ultima OS</vendor>
+  <vendor>ProtOS</vendor>
   <action id="org.ultima.bootnext-helper.set-windows">
     <description>Schedule one-shot reboot into Windows Boot Manager</description>
-    <message>Authentication is required to set EFI BootNext to Windows Boot Manager (Ultima OS remains the default).</message>
+    <message>Authentication is required to set EFI BootNext to Windows Boot Manager (ProtOS remains the default).</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

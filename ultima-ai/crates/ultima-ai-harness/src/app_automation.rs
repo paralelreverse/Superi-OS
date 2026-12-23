@@ -58,7 +58,7 @@ pub struct KnownUltimaApp {
 pub const KNOWN_ULTIMA_APPS: &[KnownUltimaApp] = &[
     KnownUltimaApp {
         slug: "files",
-        display_name: "Ultima Files",
+        display_name: "Files",
         bus_names: &["org.ultima.Files"],
         object_paths: &["/org/ultima/AppAutomation"],
         desktop_id: "org.ultima.Files",
@@ -66,7 +66,7 @@ pub const KNOWN_ULTIMA_APPS: &[KnownUltimaApp] = &[
     },
     KnownUltimaApp {
         slug: "clock",
-        display_name: "Ultima Clock",
+        display_name: "Clock",
         bus_names: &["org.ultima.Clock"],
         object_paths: &["/org/ultima/AppAutomation"],
         desktop_id: "org.ultima.Clock",
@@ -74,7 +74,7 @@ pub const KNOWN_ULTIMA_APPS: &[KnownUltimaApp] = &[
     },
     KnownUltimaApp {
         slug: "calendar",
-        display_name: "Ultima Calendar",
+        display_name: "Calendar",
         bus_names: &["org.ultima.Calendar"],
         object_paths: &["/org/ultima/AppAutomation"],
         desktop_id: "org.ultima.Calendar",
@@ -82,7 +82,7 @@ pub const KNOWN_ULTIMA_APPS: &[KnownUltimaApp] = &[
     },
     KnownUltimaApp {
         slug: "music",
-        display_name: "Ultima Music",
+        display_name: "Music",
         bus_names: &["org.ultima.Music"],
         object_paths: &["/org/ultima/AppAutomation", "/org/ultima/Music"],
         desktop_id: "org.ultima.Music",
@@ -90,7 +90,7 @@ pub const KNOWN_ULTIMA_APPS: &[KnownUltimaApp] = &[
     },
     KnownUltimaApp {
         slug: "player",
-        display_name: "Ultima Player",
+        display_name: "Player",
         bus_names: &["org.ultima.Player"],
         object_paths: &["/org/ultima/AppAutomation"],
         desktop_id: "org.ultima.Player",
@@ -98,7 +98,7 @@ pub const KNOWN_ULTIMA_APPS: &[KnownUltimaApp] = &[
     },
     KnownUltimaApp {
         slug: "photos",
-        display_name: "Ultima Photos",
+        display_name: "Photos",
         bus_names: &["org.ultima.Photos"],
         object_paths: &["/org/ultima/AppAutomation"],
         desktop_id: "org.ultima.Photos",
@@ -106,7 +106,7 @@ pub const KNOWN_ULTIMA_APPS: &[KnownUltimaApp] = &[
     },
     KnownUltimaApp {
         slug: "store",
-        display_name: "Ultima Store",
+        display_name: "Store",
         bus_names: &["org.ultima.AppAutomation.Store", "org.ultima.Store"],
         object_paths: &["/org/ultima/AppAutomation"],
         desktop_id: "org.ultima.Store",
@@ -114,7 +114,7 @@ pub const KNOWN_ULTIMA_APPS: &[KnownUltimaApp] = &[
     },
     KnownUltimaApp {
         slug: "backup",
-        display_name: "Ultima Backup",
+        display_name: "Backup",
         bus_names: &["org.ultima.Backup"],
         object_paths: &["/org/ultima/AppAutomation"],
         desktop_id: "org.ultima.Backup",
@@ -418,7 +418,7 @@ async fn ensure_app_running(
     }
 
     let known = resolve_known_app(app_query)
-        .ok_or_else(|| format!("Unknown Ultima app `{app_query}` for org.ultima.AppAutomation"))?;
+        .ok_or_else(|| format!("Unknown ProtOS app `{app_query}` for org.ultima.AppAutomation"))?;
 
     // 1. Try D-Bus activation first
     let mut started = false;
@@ -616,7 +616,7 @@ mod tests {
     fn encodes_and_decodes_dynamic_app_tools_including_dotted_ids() {
         let clock = DiscoveredApp {
             slug: "clock".into(),
-            display_name: "Ultima Clock".into(),
+            display_name: "Clock".into(),
             bus_name: "org.ultima.Clock".into(),
             object_path: "/org/ultima/AppAutomation".into(),
             capabilities: vec![

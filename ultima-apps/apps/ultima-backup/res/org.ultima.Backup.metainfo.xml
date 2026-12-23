@@ -3,10 +3,10 @@
   <id>org.ultima.Backup</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <name>Ultima Backup &amp; Recovery</name>
+  <name>Backup &amp; Recovery</name>
   <summary>Encrypted USB backups, system rollback points and Reset This PC</summary>
   <description>
-    <p>One safety-net app for Ultima OS:</p>
+    <p>One safety-net app for ProtOS:</p>
     <ul>
       <li>Plug-and-play encrypted file backups to a USB drive with BorgBackup, made automatically when the drive is plugged in.</li>
       <li>Atomic system rollback points: see the current and previous system versions and greenboot's boot health check, and roll back in one click.</li>

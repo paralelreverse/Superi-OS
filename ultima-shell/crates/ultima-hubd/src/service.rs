@@ -375,8 +375,8 @@ impl FdoNotificationsService {
 
     fn get_server_information(&self) -> (String, String, String, String) {
         (
-            "Ultima The Hub".into(),
-            "Ultima OS".into(),
+            "The Hub".into(),
+            "ProtOS".into(),
             env!("CARGO_PKG_VERSION").into(),
             "1.2".into(),
         )

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # First thing on the live desktop: install now, or look around first.
 sleep 3
-if zenity --question --title="Welcome to Ultima OS" --icon=ultima-start-symbolic --width=420 \
-     --text="You are running Ultima from the USB stick. Nothing on this PC has been changed.\n\nYou can install it now, or try it first and use <b>Install Ultima OS</b> on the panel whenever you are ready." \
-     --ok-label="Install Ultima OS" --cancel-label="Try it first"; then
+if zenity --question --title="Welcome to ProtOS" --icon=ultima-start-symbolic --width=420 \
+     --text="You are running ProtOS from the USB stick. Nothing on this PC has been changed.\n\nYou can install it now, or try it first and use <b>Install ProtOS</b> on the panel whenever you are ready." \
+     --ok-label="Install ProtOS" --cancel-label="Try it first"; then
   exec liveinst
 fi

@@ -74,7 +74,7 @@ fn source_meta(source: &CalendarSource) -> LocalCalendarMeta {
     LocalCalendarMeta {
         id: calendar_id(&source.uid),
         name: source.display_name.clone(),
-        description: file.get("Ultima", "Description").map(str::to_string),
+        description: file.get("ProtOS", "Description").map(str::to_string),
         color: source.color.clone(),
         visible: source.selected,
         archived: !source.enabled,
@@ -274,7 +274,7 @@ impl EdsBackend {
             file.set("Calendar", "Color", color);
         }
         if let Some(description) = &meta.description {
-            file.set("Ultima", "Description", description);
+            file.set("ProtOS", "Description", description);
         }
         let data = file.to_string();
         let create = existing.is_none();

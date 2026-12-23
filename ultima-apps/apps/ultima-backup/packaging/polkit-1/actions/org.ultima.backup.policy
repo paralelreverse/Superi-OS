@@ -3,12 +3,12 @@
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <!--
-  Ultima Backup & Recovery: root actions run by /usr/libexec/ultima/ultima-backup-helper
+  Backup & Recovery: root actions run by /usr/libexec/ultima/ultima-backup-helper
   through pkexec. exec.argv1 gives each verb its own action and prompt.
   Install to /usr/share/polkit-1/actions/org.ultima.backup.policy
 -->
 <policyconfig>
-  <vendor>Ultima OS</vendor>
+  <vendor>ProtOS</vendor>
   <icon_name>org.ultima.Backup</icon_name>
 
   <action id="org.ultima.backup.rollback">

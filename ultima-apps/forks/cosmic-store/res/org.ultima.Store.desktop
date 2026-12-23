@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Ultima Store
+Name=Store
 Comment=Install sandboxed apps from Flathub
 Exec=ultima-store %u
 Terminal=false

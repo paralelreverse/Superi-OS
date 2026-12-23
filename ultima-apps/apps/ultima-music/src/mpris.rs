@@ -165,7 +165,7 @@ impl RootInterface for MprisPlayer {
     }
 
     async fn identity(&self) -> fdo::Result<String> {
-        Ok("Ultima Music".to_string())
+        Ok("Music".to_string())
     }
 
     async fn desktop_entry(&self) -> fdo::Result<String> {

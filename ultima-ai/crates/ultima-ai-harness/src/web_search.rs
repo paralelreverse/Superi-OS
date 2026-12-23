@@ -27,7 +27,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-pub const USER_AGENT: &str = "UltimaAssistant/1";
+pub const USER_AGENT: &str = "ProtOS-Assistant/1";
 pub const SEARCH_TIMEOUT: Duration = Duration::from_secs(10);
 pub const PAGE_TIMEOUT: Duration = Duration::from_secs(8);
 pub const TOTAL_CALL_TIMEOUT: Duration = Duration::from_secs(20);
@@ -542,7 +542,7 @@ pub fn store_provider_api_key(provider: &str, api_key: &str) -> Result<(), Strin
     let mut child = Command::new("secret-tool")
         .args([
             "store",
-            "--label=Ultima Assistant Search API Key",
+            "--label=Assistant Search API Key",
             "service",
             "ultima-assistant",
             "provider",
@@ -1423,7 +1423,7 @@ mod tests {
                     let resp = if path.starts_with("/search") {
                         let body = serde_json::json!({
                             "results": [
-                                {"title": "Ultima Guide", "url": format!("http://127.0.0.1:{p}/page1"), "content": "Guide snippet"},
+                                {"title": "ProtOS Guide", "url": format!("http://127.0.0.1:{p}/page1"), "content": "Guide snippet"},
                                 {"title": "Broken Site", "url": format!("http://127.0.0.1:{p}/fail500"), "content": ""},
                                 {"title": "Injected Page", "url": format!("http://127.0.0.1:{p}/page3"), "content": "Backup snippet"}
                             ]
@@ -1435,7 +1435,7 @@ mod tests {
                             body
                         )
                     } else if path == "/page1" {
-                        let body = "<html><head><title>Ultima Guide</title></head><body><nav>Skip Nav</nav><article><p>Fedora COSMIC Atomic 45 uses bootc immutable images for atomic updates and rollbacks.</p></article></body></html>";
+                        let body = "<html><head><title>ProtOS Guide</title></head><body><nav>Skip Nav</nav><article><p>Fedora COSMIC Atomic 45 uses bootc immutable images for atomic updates and rollbacks.</p></article></body></html>";
                         format!(
                             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}",
                             body.len(),
@@ -1505,7 +1505,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(direct.sources.len(), 1);
-        assert_eq!(direct.sources[0].title, "Ultima Guide");
+        assert_eq!(direct.sources[0].title, "ProtOS Guide");
         assert!(direct.formatted_context.contains("bootc immutable images"));
     }
 

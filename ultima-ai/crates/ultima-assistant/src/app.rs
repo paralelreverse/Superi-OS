@@ -539,7 +539,7 @@ impl UltimaAssistantApp {
             .width(Length::Fill)
             .push(button::icon(icon::from_name(mic_icon)).on_press(Message::ToggleVoice))
             .push(
-                text_input("Ask Ultima or hold Space to speak...", &self.input_draft)
+                text_input("Ask ProtOS or hold Space to speak...", &self.input_draft)
                     .on_input(Message::InputChanged)
                     .on_submit(|_| Message::SubmitPrompt)
                     .width(Length::Fill),
@@ -634,7 +634,7 @@ impl cosmic::Application for UltimaAssistantApp {
             .padding([8, 14])
             .align_y(Alignment::Center)
             .width(Length::Fill)
-            .push(text("Ultima Assistant").size(15))
+            .push(text("Assistant").size(15))
             .push(text("Local · LFM3-VL 2B").size(12))
             .push(text("System Ready · 0% CPU").size(12));
 

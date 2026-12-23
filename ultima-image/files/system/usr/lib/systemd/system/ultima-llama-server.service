@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS Sandboxed Local LLM Server (LFM3-VL via llama.cpp)
+Description=ProtOS Sandboxed Local LLM Server (LFM3-VL via llama.cpp)
 After=local-fs.target
 
 [Service]

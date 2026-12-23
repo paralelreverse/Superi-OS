@@ -171,7 +171,7 @@ pub async fn execute_weather(
         .map(str::to_string)
         .or_else(|| read_default_weather_city(settings_path))
         .ok_or_else(|| {
-            "No city provided and no default city set in Settings → Local AI & Search (Ultima never guesses your location from IP or GPS).".to_string()
+            "No city provided and no default city set in Settings → Local AI & Search (ProtOS never guesses your location from IP or GPS).".to_string()
         })?;
 
     let days = days.clamp(1, 7);

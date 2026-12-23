@@ -194,7 +194,7 @@ pub fn execute(
         if tx.send(req).is_ok() {
             AutomationResult::ok(done, None)
         } else {
-            AutomationResult::err("Ultima Files window is not running")
+            AutomationResult::err("Files window is not running")
         }
     };
 

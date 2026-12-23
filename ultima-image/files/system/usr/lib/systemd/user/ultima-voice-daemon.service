@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS Accessibility Voice Dictation & Live Captions Daemon
+Description=ProtOS Accessibility Voice Dictation & Live Captions Daemon
 After=graphical-session.target pipewire.service
 
 [Service]

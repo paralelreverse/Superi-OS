@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Ultima Player
+Name=Player
 GenericName=Video Player
 Comment=Hardware-accelerated video player with live captions and timeline events
 Exec=cosmic-player %U

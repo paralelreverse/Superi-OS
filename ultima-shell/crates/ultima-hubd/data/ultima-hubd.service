@@ -2,7 +2,7 @@
 # ultima-hubd through the cosmic-notifications launcher; do not enable this
 # unit globally there, or two instances compete for the bus names.
 [Unit]
-Description=Ultima OS The Hub notification daemon (org.freedesktop.Notifications + org.ultima.Hub)
+Description=ProtOS The Hub notification daemon (org.freedesktop.Notifications + org.ultima.Hub)
 PartOf=graphical-session.target
 After=graphical-session.target
 

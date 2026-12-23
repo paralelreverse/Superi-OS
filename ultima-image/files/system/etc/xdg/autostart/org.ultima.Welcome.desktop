@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Ultima Welcome
+Name=Welcome
 Comment=First-run setup (exits immediately once completed)
 Exec=ultima-welcome --first-run
 Icon=ultima-start-symbolic

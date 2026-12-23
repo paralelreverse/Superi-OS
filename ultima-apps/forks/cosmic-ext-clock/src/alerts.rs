@@ -310,7 +310,7 @@ pub fn send_notification(
         }
         let mut notification = Notification::new();
         notification
-            .appname("Ultima Clock")
+            .appname("Clock")
             .summary(&summary)
             .body(&event.body())
             .icon(APP_ID)

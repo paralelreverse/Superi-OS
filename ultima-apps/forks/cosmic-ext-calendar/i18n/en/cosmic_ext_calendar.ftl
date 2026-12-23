@@ -1,4 +1,4 @@
-app-title = Ultima Calendar
+app-title = Calendar
 about = About
 about-description = Plan events and organize your schedule on the COSMIC desktop.
 repository = Repository

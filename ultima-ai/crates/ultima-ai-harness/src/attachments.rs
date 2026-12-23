@@ -138,7 +138,7 @@ pub async fn pick_files_via_portal() -> Result<Vec<PathBuf>, String> {
             "/org/freedesktop/portal/desktop",
             Some("org.freedesktop.portal.FileChooser"),
             "OpenFile",
-            &("", "Attach file to Ultima Assistant", opts),
+            &("", "Attach file to Assistant", opts),
         )
         .await
         .map_err(|e| format!("FileChooser portal OpenFile failed: {e}"))?;

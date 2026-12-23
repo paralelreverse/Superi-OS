@@ -83,7 +83,7 @@ impl ThemePackId {
 
     pub fn display_name(self) -> &'static str {
         match self {
-            ThemePackId::UltimaDefault => "Ultima Default (Dark Frosted Gold)",
+            ThemePackId::UltimaDefault => "ProtOS Default (Dark Frosted Gold)",
             ThemePackId::WindowsAero => "Windows Aero (Glass Bars)",
             ThemePackId::WindowsXpLuna => "Windows XP Luna (Classic Blue)",
             ThemePackId::FruitOsAqua => "FruitOS Aqua (Top Bar + Floating Dock)",
@@ -93,7 +93,7 @@ impl ThemePackId {
     pub fn description(self) -> &'static str {
         match self {
             ThemePackId::UltimaDefault => {
-                "Reverts all user overrides to the immutable dark frosted-glass Ultima OS theme (#D4A853 gold, 0px active border, 48px bottom panel)."
+                "Reverts all user overrides to the immutable dark frosted-glass ProtOS theme (#D4A853 gold, 0px active border, 48px bottom panel)."
             }
             ThemePackId::WindowsAero => {
                 "Translucent Vista/Win7 Aero dark-steel glass taskbar, cool sky-blue accent, specular titlebar sheen, and 8px rounded glass borders."

@@ -545,7 +545,7 @@ impl BackupApp {
             Column::new()
                 .push(text("System Recovery").size(16))
                 .push(text("Reset This PC to Factory State").size(14))
-                .push(text("Erases your files, apps and settings, and starts Ultima OS fresh. Back up first.").size(12))
+                .push(text("Erases your files, apps and settings, and starts ProtOS fresh. Back up first.").size(12))
                 .push(button::destructive("Reset System…").on_press(Message::Navigate(Page::Reset))),
         )
     }
@@ -595,9 +595,9 @@ impl BackupApp {
                     let new_repo = !self.repo_present();
                     setup = setup
                         .push(text(if new_repo {
-                            "Set a backup password. Backups are encrypted with it; you need it to restore on another PC. Ultima keeps it in your login keyring."
+                            "Set a backup password. Backups are encrypted with it; you need it to restore on another PC. ProtOS keeps it in your login keyring."
                         } else {
-                            "This drive has Ultima backups. Enter their password to unlock them."
+                            "This drive has ProtOS backups. Enter their password to unlock them."
                         }).size(12))
                         .push(
                             secure_input("Backup password", &self.passphrase, Some(Message::TogglePassphraseVisible), self.passphrase_hidden)
@@ -697,7 +697,7 @@ impl BackupApp {
                 card(
                     Column::new()
                         .push(text("Automatic Protection").size(16))
-                        .push(text("After an update, greenboot checks that the system starts correctly. If it fails three times, Ultima goes back to the previous system on its own.").size(12))
+                        .push(text("After an update, greenboot checks that the system starts correctly. If it fails three times, ProtOS goes back to the previous system on its own.").size(12))
                         .push(text("Rolling back only changes the system. Your files and Flatpak apps are not touched.").size(12)),
                 ),
             ],
@@ -708,7 +708,7 @@ impl BackupApp {
         let state = self.system.as_ref().map(|s| s.reset);
         let mut main = Column::new()
             .push(text("Reset This PC to Factory State").size(16))
-            .push(text("Erases all accounts, files, apps and settings on this PC, then starts Ultima OS as new. Your USB backups are not touched.").size(12));
+            .push(text("Erases all accounts, files, apps and settings on this PC, then starts ProtOS as new. Your USB backups are not touched.").size(12));
         match state {
             None => main = main.push(text("Checking…").size(13)),
             Some(FactoryResetState::Pending) => {

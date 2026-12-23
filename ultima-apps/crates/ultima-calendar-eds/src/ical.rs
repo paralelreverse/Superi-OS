@@ -250,7 +250,7 @@ pub fn components(text: &str) -> Vec<Component> {
 
 /// Wrap component texts into one `VCALENDAR` document.
 pub fn wrap_calendar<'a>(components: impl IntoIterator<Item = &'a str>) -> String {
-    let mut out = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Ultima OS//Calendar EDS//EN\r\n");
+    let mut out = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//ProtOS//Calendar EDS//EN\r\n");
     for component in components {
         out.push_str(component.trim_end_matches(['\r', '\n']));
         out.push_str("\r\n");

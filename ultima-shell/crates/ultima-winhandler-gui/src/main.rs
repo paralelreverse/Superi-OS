@@ -136,7 +136,7 @@ impl cosmic::Application for WinHandlerDialogApp {
 
     fn view(&self) -> Element<'_, Self::Message> {
         let mut body = Column::new().spacing(14).padding(20).width(Length::Fill);
-        body = body.push(text("Ultima Windows Apps").size(20));
+        body = body.push(text("Windows Apps").size(20));
 
         if let Some(ref err) = self.error_message {
             body = body
@@ -163,7 +163,7 @@ impl cosmic::Application for WinHandlerDialogApp {
                 body = body
                     .push(text(format!("A native Linux version is available: {}", alt.native_name)).size(15))
                     .push(
-                        text("Using the native app gives better speed, battery life, and full integration with Ultima OS.")
+                        text("Using the native app gives better speed, battery life, and full integration with ProtOS.")
                             .size(12),
                     );
                 if let Some(ref fp) = alt.flatpak_id {
@@ -174,7 +174,7 @@ impl cosmic::Application for WinHandlerDialogApp {
                 let actions = Row::new()
                     .spacing(10)
                     .align_y(Alignment::Center)
-                    .push(button::suggested("Open in Ultima Store").on_press(Message::OpenNativeAlternative))
+                    .push(button::suggested("Open in Store").on_press(Message::OpenNativeAlternative))
                     .push(button::standard("Install the Windows version anyway").on_press(Message::ForceWindowsView))
                     .push(button::text("Cancel").on_press(Message::Cancel));
                 body = body.push(actions);
@@ -191,7 +191,7 @@ impl cosmic::Application for WinHandlerDialogApp {
                         .push(text("Strict Sandbox Warning — Unknown Windows Installer").size(14))
                         .push(
                             text(
-                                "This file is not in Ultima's verified catalog. It will run in a private bubblewrap sandbox with NETWORK OFF and ZERO access to your personal files (~/.ssh, Documents, browser profiles). You can loosen permissions later in Settings → Apps.",
+                                "This file is not in ProtOS's verified catalog. It will run in a private bubblewrap sandbox with NETWORK OFF and ZERO access to your personal files (~/.ssh, Documents, browser profiles). You can loosen permissions later in Settings → Apps.",
                             )
                             .size(12),
                         ),

@@ -1,6 +1,6 @@
-# Testing Ultima OS (`scripts/ultima-update.sh`)
+# Testing ProtOS (`scripts/ultima-update.sh`)
 
-You can test Ultima OS on **Fedora COSMIC Atomic 45** using [ultima-update.sh](scripts/ultima-update.sh) in either a fast non-destructive **user overlay** mode or a full immutable **`bootc`** atomic rebase.
+You can test ProtOS on **Fedora COSMIC Atomic 45** using [ultima-update.sh](scripts/ultima-update.sh) in either a fast non-destructive **user overlay** mode or a full immutable **`bootc`** atomic rebase.
 
 ## 1. Preview Safely First (`--dry-run`)
 ```bash
@@ -14,7 +14,7 @@ bash scripts/ultima-update.sh --mode user-overlay --skip-build
 ```
 
 ## 3. Full User-Space Build & Daemons Test (Phases 1–5)
-Compiles all 6 Rust workspaces (`ultima-shell`, `ultima-security`, `ultima-search`, `ultima-ai`, `ultima-apps`, `ultima-settings`), installs binaries to `~/.local/bin`, installs `.desktop` applet manifests, and starts all Ultima user systemd daemons (`ultima-searchd`, `ultima-enrichd`, `ultima-hubd`, `ultima-secpakd`, `ultima-perm-guard`, `ultima-freezer`, `ultima-alarmd`, `ultima-ext-tier-a`):
+Compiles all 6 Rust workspaces (`ultima-shell`, `ultima-security`, `ultima-search`, `ultima-ai`, `ultima-apps`, `ultima-settings`), installs binaries to `~/.local/bin`, installs `.desktop` applet manifests, and starts all ProtOS user systemd daemons (`ultima-searchd`, `ultima-enrichd`, `ultima-hubd`, `ultima-secpakd`, `ultima-perm-guard`, `ultima-freezer`, `ultima-alarmd`, `ultima-ext-tier-a`):
 ```bash
 bash scripts/ultima-update.sh --mode user-overlay
 ```
@@ -32,7 +32,7 @@ bash scripts/ultima-update.sh --mode bootc --local-build
 ```
 
 Or switch directly to a published signed GHCR image. There is no default image: pass the
-account that publishes your Ultima images (`--image` is required unless you use `--local-build`):
+account that publishes your ProtOS images (`--image` is required unless you use `--local-build`):
 ```bash
 bash scripts/ultima-update.sh --mode bootc --image ghcr.io/<github-owner>/ultima-atomic-main:45
 ```

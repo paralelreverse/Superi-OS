@@ -116,7 +116,7 @@ impl BootNextHelperService {
         }
 
         Ok(format!(
-            "Scheduled one-shot boot into {} (BootNext {}). Ultima OS remains default.",
+            "Scheduled one-shot boot into {} (BootNext {}). ProtOS remains default.",
             plan.target_label, plan.target_entry_id
         ))
     }

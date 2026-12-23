@@ -280,7 +280,7 @@ impl cosmic::Application for ClockApplet {
                 Task::none()
             }
             Message::OpenCalendarApp => {
-                let _ = std::process::Command::new("cosmic-ext-calendar").spawn();
+                let _ = std::process::Command::new("ultima-calendar").spawn();
                 Task::none()
             }
         }

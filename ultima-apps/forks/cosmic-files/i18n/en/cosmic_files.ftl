@@ -398,14 +398,14 @@ sort-smallest-to-largest = Smallest to largest
 sort-largest-to-smallest = Largest to smallest
 
 # Ultima Files
-ultima-files = Ultima Files
-ultima-files-comment = File manager for Ultima OS
+ultima-files = Files
+ultima-files-comment = File manager for ProtOS
 ultima-places = PLACES
 ultima-devices = DEVICES
 ultima-network = NETWORK
 ultima-tags = TAGS
 ultima-local-network = Local Network
-ultima-os-drive = Ultima OS
+ultima-os-drive = ProtOS
 ultima-windows-drive = Windows C:
 ultima-windows-drive-ro = Windows C: (read-only)
 ultima-metadata = Metadata
@@ -432,5 +432,5 @@ ultima-no-summary = No AI summary yet. Local AI summaries are coming in a later 
 ultima-open-in = Open in {$app}
 ultima-open-with = Open with…
 ultima-send-to-chat = Send to Chat
-ultima-send-to-chat-tooltip = Ask Ultima Assistant about this item
-ultima-send-to-chat-failed = Couldn't open Ultima Assistant: {$error}
+ultima-send-to-chat-tooltip = Ask Assistant about this item
+ultima-send-to-chat-failed = Couldn't open Assistant: {$error}

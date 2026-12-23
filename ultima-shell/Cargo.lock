@@ -5403,6 +5403,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "ultima-devices",
  "ultima-shell-common",
  "zbus 4.4.0",
 ]
@@ -5453,6 +5454,18 @@ dependencies = [
  "dirs 5.0.1",
  "libcosmic",
  "tracing",
+]
+
+[[package]]
+name = "ultima-devices"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "zbus 4.4.0",
 ]
 
 [[package]]

@@ -325,7 +325,7 @@ where
     let notes = if checks.is_empty() {
         vec!["No NTFS or BitLocker Windows partition was detected on this machine.".into()]
     } else {
-        vec!["Ultima OS never resizes, formats, or writes to Windows partitions.".into()]
+        vec!["ProtOS never resizes, formats, or writes to Windows partitions.".into()]
     };
 
     PreflightReport {

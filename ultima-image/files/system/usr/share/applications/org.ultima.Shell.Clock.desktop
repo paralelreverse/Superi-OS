@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Ultima Clock
+Name=Clock
 Comment=Standalone bottom-right clock pill and Calendar popover
 Type=Application
 Exec=ultima-applet-clock

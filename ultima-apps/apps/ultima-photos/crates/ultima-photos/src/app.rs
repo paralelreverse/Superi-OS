@@ -440,7 +440,7 @@ impl PhotosApp {
                 items = items.push(
                     Row::new()
                         .push(Space::new().width(Length::Fixed(15.0)))
-                        .push(text::caption("Appear after Ultima Search indexes your photos")),
+                        .push(text::caption("Appear after Search indexes your photos")),
                 );
             }
             for c in objects {

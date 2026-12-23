@@ -82,7 +82,7 @@ pub fn render_inline_search<'a>(
     if filtered.is_empty() {
         cards = cards.push(
             container(
-                text("No local files matched. Press Enter to ask Ultima Assistant.").size(13),
+                text("No local files matched. Press Enter to ask Assistant.").size(13),
             )
             .padding(16)
             .width(Length::Fill)

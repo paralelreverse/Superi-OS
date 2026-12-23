@@ -1,6 +1,6 @@
 # `ultima-image`
 
-Immutable OCI desktop image definitions for **Ultima OS**, built on **Fedora COSMIC Atomic 45 (`bootc`)** from one multi-stage `Containerfile` (built by CI and by the ISO workflow) with zero client-side `rpm-ostree` package layering.
+Immutable OCI desktop image definitions for **ProtOS**, built on **Fedora COSMIC Atomic 45 (`bootc`)** from one multi-stage `Containerfile` (built by CI and by the ISO workflow) with zero client-side `rpm-ostree` package layering.
 
 ## One image for every PC
 
@@ -10,8 +10,8 @@ Immutable OCI desktop image definitions for **Ultima OS**, built on **Fedora COS
 | :--- | :--- |
 | `rust-builder` | Compiles and tests the six Rust workspaces. |
 | `nvidia-kmod` | Compiles NVIDIA's open kernel modules (RPM Fusion) for exactly the kernel in the base image. An installed system is read-only and cannot do this itself. |
-| `ultima-platform` | Fedora COSMIC Atomic plus the drivers, Ultima's name and the boot screen (`platform.sh`, `files/platform/`). |
-| `ultima-base` → `ultima-atomic-main` | The Ultima apps, services and COSMIC defaults (`files/system/`). |
+| `ultima-platform` | Fedora COSMIC Atomic plus the drivers, ProtOS's name and the boot screen (`platform.sh`, `files/platform/`). |
+| `ultima-base` → `ultima-atomic-main` | The ProtOS apps, services and COSMIC defaults (`files/system/`). |
 
 **NVIDIA:** cards from the GTX 16 series on use NVIDIA's driver. Older cards, and PCs with Secure Boot on (the modules are not signed), fall back to `nouveau` through `nvidia-fallback.service`.
 
@@ -19,7 +19,7 @@ Immutable OCI desktop image definitions for **Ultima OS**, built on **Fedora COS
 
 `live/Containerfile` adds the installer and a live user to the image, and `scripts/make-live-iso.sh` turns that into an ISO for UEFI and older BIOS PCs. The ISO contains the image itself, so installing needs no internet. The installer waits at most 20 seconds per step for hardware to finish starting (Fedora waits 5 minutes), so a driver that hangs no longer looks like an endless disk scan.
 
-- Build it: run the GitHub workflow **Build Ultima OS ISO**, or `bash scripts/build-iso.sh`.
+- Build it: run the GitHub workflow **Build ProtOS ISO**, or `bash scripts/build-iso.sh`.
 - Test it: `python3 scripts/test-live-iso.py <iso> uefi clicks` starts it in a virtual PC, installs it and starts the installed system. The workflow does this after every build.
 
 ## Local Build & `bootc` Deployment

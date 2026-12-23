@@ -66,7 +66,7 @@ fn main() {
         Some("restore-default") => match restore_ultima_default(&paths) {
             Ok(state) => println!("{}", serde_json::to_string_pretty(&state).unwrap_or_default()),
             Err(e) => {
-                eprintln!("Error restoring Ultima default: {e}");
+                eprintln!("Error restoring ProtOS default: {e}");
                 std::process::exit(1);
             }
         },

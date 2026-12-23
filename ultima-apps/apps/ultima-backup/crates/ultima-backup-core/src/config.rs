@@ -4,7 +4,7 @@ use crate::borg::Retention;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub const DEFAULT_REPO_DIR: &str = "UltimaBackup";
+pub const DEFAULT_REPO_DIR: &str = "ProtOS-Backup";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -189,14 +189,14 @@ mod tests {
         let partial = parse_config(r#"{"drive_uuid": "1A2B-3C4D", "interval": "weekly"}"#);
         assert_eq!(partial.drive_uuid(), Some("1A2B-3C4D"));
         assert_eq!(partial.interval, Interval::Weekly);
-        assert_eq!(partial.repo_dir(), "UltimaBackup");
+        assert_eq!(partial.repo_dir(), "ProtOS-Backup");
     }
 
     #[test]
     fn unsafe_values_are_ignored() {
         let cfg = parse_config(r#"{"drive_uuid": "x y", "repo_dir": "../../etc"}"#);
         assert_eq!(cfg.drive_uuid(), None);
-        assert_eq!(cfg.repo_dir(), "UltimaBackup");
+        assert_eq!(cfg.repo_dir(), "ProtOS-Backup");
         assert!(!cfg.is_due(1_000_000));
     }
 
@@ -247,8 +247,8 @@ mod tests {
         );
         assert_eq!(config_path(Some(""), "/h"), PathBuf::from("/h/.config/ultima/backup.json"));
         assert_eq!(
-            repo_location("/run/media/me/Backup_SSD/", "UltimaBackup"),
-            "/run/media/me/Backup_SSD/UltimaBackup"
+            repo_location("/run/media/me/Backup_SSD/", "ProtOS-Backup"),
+            "/run/media/me/Backup_SSD/ProtOS-Backup"
         );
     }
 

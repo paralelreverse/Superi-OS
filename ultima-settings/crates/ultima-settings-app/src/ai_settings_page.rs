@@ -322,7 +322,7 @@ fn store_secret_key(provider: &str, api_key: &str) -> Result<(), String> {
     let mut child = Command::new("secret-tool")
         .args([
             "store",
-            "--label=Ultima Assistant Search API Key",
+            "--label=Assistant Search API Key",
             "service",
             "ultima-assistant",
             "provider",
@@ -811,7 +811,7 @@ impl AiSettingsPageState {
             }
         }
         col = col
-            .push(text("Web Search Provider (plain UltimaAssistant/1 UA, zero cookies)").size(12))
+            .push(text("Web Search Provider (plain ProtOS-Assistant/1 UA, zero cookies)").size(12))
             .push(prov_row);
 
         if effective_online && !self.is_web_search_ready() {

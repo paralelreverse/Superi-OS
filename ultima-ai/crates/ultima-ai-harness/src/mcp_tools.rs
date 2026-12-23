@@ -114,7 +114,7 @@ pub struct McpToolSpec {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum McpHarnessError {
-    #[error("Tool `{0}` is not in the locked-down Ultima OS whitelist")]
+    #[error("Tool `{0}` is not in the locked-down ProtOS whitelist")]
     ToolNotWhitelisted(String),
     #[error("Tool group `{0}` is disabled in the Assistant sidebar")]
     DomainDisabled(String),
@@ -170,7 +170,7 @@ pub const WHITELISTED_TOOLS: &[McpToolSpec] = &[
     McpToolSpec {
         name: "app_action",
         domain: ToolDomain::Applications,
-        description: "Invoke a structured org.ultima.AppAutomation action on an Ultima app (Files, Music, Player, Photos, Clock, Calendar, Store, Backup)",
+        description: "Invoke a structured org.ultima.AppAutomation action on an ProtOS app (Files, Music, Player, Photos, Clock, Calendar, Store, Backup)",
         keywords: &[
             "files", "music", "song", "album", "artist", "playlist", "lyric", "player", "video",
             "chapter", "caption", "photo", "favorite", "people", "place", "clock", "stopwatch",
@@ -204,7 +204,7 @@ pub const WHITELISTED_TOOLS: &[McpToolSpec] = &[
     McpToolSpec {
         name: "calendar_events",
         domain: ToolDomain::CalendarAndAlarms,
-        description: "List, create, or delete calendar events in Evolution Data Server (shared by Ultima Calendar, The Hub, and Clock)",
+        description: "List, create, or delete calendar events in Evolution Data Server (shared by Calendar, The Hub, and Clock)",
         keywords: &[
             "calendar", "schedule", "sync", "meeting", "appointment", "tomorrow", "today",
             "friday", "monday", "tuesday", "wednesday", "thursday", "saturday", "sunday", "week",
@@ -398,7 +398,7 @@ pub fn tool_parameters_schema(tool_name: &str) -> Value {
         "app_action" => json!({
             "type": "object",
             "properties": {
-                "app": { "type": "string", "description": "Ultima app slug: files, music, player, photos, clock, calendar, store, backup" },
+                "app": { "type": "string", "description": "ProtOS app slug: files, music, player, photos, clock, calendar, store, backup" },
                 "action_id": { "type": "string" },
                 "params": { "type": "object" }
             },

@@ -542,7 +542,7 @@ pub async fn execute_calendar_tool(args: &Value) -> Result<(String, String), Str
                         .unwrap_or("[]")
                         .to_string();
                     return Ok((
-                        "Listed events via Ultima Calendar (EDS)".into(),
+                        "Listed events via Calendar (EDS)".into(),
                         data,
                     ));
                 }
@@ -661,13 +661,13 @@ pub async fn execute_calendar_tool(args: &Value) -> Result<(String, String), Str
                 let msg = res
                     .get("message")
                     .and_then(Value::as_str)
-                    .unwrap_or("Event created in Ultima Calendar (EDS)");
+                    .unwrap_or("Event created in Calendar (EDS)");
                 let data = res
                     .get("data_json")
                     .and_then(Value::as_str)
                     .unwrap_or(msg)
                     .to_string();
-                return Ok((format!("Created `{summary}` in Ultima Calendar (EDS)"), data));
+                return Ok((format!("Created `{summary}` in Calendar (EDS)"), data));
             }
 
             let uid = format!(
@@ -726,7 +726,7 @@ pub async fn execute_calendar_tool(args: &Value) -> Result<(String, String), Str
                 )
                 .await?;
                 return Ok((
-                    format!("Deleted event `{uid}` via Ultima Calendar (EDS)"),
+                    format!("Deleted event `{uid}` via Calendar (EDS)"),
                     res.to_string(),
                 ));
             }

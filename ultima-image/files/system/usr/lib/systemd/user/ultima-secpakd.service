@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS Secpak Flatpak/Bottles Storage Scope Auditor (org.ultima.Secpak)
+Description=ProtOS Secpak Flatpak/Bottles Storage Scope Auditor (org.ultima.Secpak)
 After=graphical-session.target
 
 [Service]

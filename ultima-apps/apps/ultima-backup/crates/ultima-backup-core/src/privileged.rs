@@ -88,7 +88,7 @@ pub fn describe_failure(output: &CommandOutput) -> String {
         // pkexec: the prompt was dismissed, or the user is not allowed.
         Some(126) => "The password prompt was cancelled, or this account isn't allowed to do that.".to_string(),
         // pkexec: not authorized / the helper is missing.
-        Some(127) => "Not authorized, or the Ultima helper is not installed.".to_string(),
+        Some(127) => "Not authorized, or the ProtOS helper is not installed.".to_string(),
         None => format!("Could not ask for permission: {}", output.error_summary(1)),
         Some(_) => output.error_summary(3),
     }

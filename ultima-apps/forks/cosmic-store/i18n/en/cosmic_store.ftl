@@ -158,7 +158,7 @@ dark = Dark
 light = Light
 
 # Ultima Store
-ultima-app-name = Ultima Store
+ultima-app-name = Store
 ultima-comment = Install sandboxed apps from Flathub
 ultima-productivity = Productivity
 ultima-creative-and-design = Creative & Design

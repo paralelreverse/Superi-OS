@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS 3-State Mic/Camera & Live Network Kill Switch Guard (org.ultima.PermGuard)
+Description=ProtOS 3-State Mic/Camera & Live Network Kill Switch Guard (org.ultima.PermGuard)
 After=graphical-session.target wireplumber.service
 
 [Service]

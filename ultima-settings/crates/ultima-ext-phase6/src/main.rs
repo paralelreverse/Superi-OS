@@ -154,7 +154,7 @@ pub fn themes_schema(st: &Phase6ExtState) -> ExtensionPageSchema {
                 },
                 DeclarativeWidget::ActionButton {
                     id: "restore_default".into(),
-                    label: "Restore Ultima Default".into(),
+                    label: "Restore ProtOS Default".into(),
                 },
             ],
         }],
@@ -363,7 +363,7 @@ pub fn run_action(st: &mut Phase6ExtState, action_id: &str) -> String {
             Ok(_) => {
                 st.selected_pack = ThemePackId::UltimaDefault;
                 st.selected_shader = ShaderPresetId::None;
-                "Restored Ultima Default dark frosted glass (#D4A853, 0px border).".into()
+                "Restored ProtOS Default dark frosted glass (#D4A853, 0px border).".into()
             }
             Err(e) => format!("Failed to restore default: {e}"),
         },
@@ -591,7 +591,7 @@ mod tests {
         assert!(msg2.contains("Window Fire Close"));
 
         let msg3 = run_action(&mut st, "restore_default");
-        assert!(msg3.contains("Restored Ultima Default"));
+        assert!(msg3.contains("Restored ProtOS Default"));
         assert_eq!(st.selected_pack, ThemePackId::UltimaDefault);
 
         assert!(apply_widget_update(&mut st, "computer_use_enabled", "true"));

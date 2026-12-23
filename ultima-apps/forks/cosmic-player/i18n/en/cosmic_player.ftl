@@ -54,10 +54,10 @@ xdg-keywords = Audio;Film;Movie;Music;Sound;Video;
 
 # Ultima Player
 
-ultima-xdg-name = Ultima Player
+ultima-xdg-name = Player
 ultima-xdg-comment = Hardware-accelerated video player with live captions and timeline events
 ultima-xdg-keywords = Audio;Film;Movie;Music;Sound;Video;Captions;Subtitles;Chapters;
-ultima-player = Ultima Player
+ultima-player = Player
 timeline-events-chapters = TIMELINE EVENTS & CHAPTERS
 tag-video = Tag Video
 export-clip = Export Clip

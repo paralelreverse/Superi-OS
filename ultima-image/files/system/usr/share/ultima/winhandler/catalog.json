@@ -13,7 +13,7 @@
     "installer_patterns": ["7z", "7-zip"],
     "bottle_template": "application",
     "network_enabled": false,
-    "notes": "Note: Ultima Store recommends native PeaZip first."
+    "notes": "Note: Store recommends native PeaZip first."
   },
   {
     "slug": "irfanview",

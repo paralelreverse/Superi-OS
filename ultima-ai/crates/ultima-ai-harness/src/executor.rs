@@ -2037,7 +2037,7 @@ mod tests {
             bus_name: "org.ultima.Clock".into(),
             object_path: "/org/ultima/AppAutomation".into(),
             slug: "clock".into(),
-            display_name: "Ultima Clock".into(),
+            display_name: "Clock".into(),
             capabilities: vec![AppCapability {
                 action_id: "alarms.add".into(),
                 description: "Add an alarm".into(),

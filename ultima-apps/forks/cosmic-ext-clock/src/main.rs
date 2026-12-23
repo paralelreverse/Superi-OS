@@ -7,7 +7,7 @@ use i18n_embed::DesktopLanguageRequester;
 #[derive(Debug, Parser)]
 #[command(
     name = "ultima-clock",
-    about = "Ultima Clock: alarms, world clocks, timers, and a stopwatch",
+    about = "Clock: alarms, world clocks, timers, and a stopwatch",
     version = env!("GIT_VERSION")
 )]
 struct Cli {

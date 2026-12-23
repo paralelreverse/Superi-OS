@@ -152,7 +152,7 @@ impl Notifier {
         hints.insert("resident", Value::Bool(true));
         hints.insert("suppress-sound", Value::Bool(true));
         self.proxy
-            .notify("Ultima Clock", 0, CLOCK_APP_ID, &summary, &body, &actions, hints, 0)
+            .notify("Clock", 0, CLOCK_APP_ID, &summary, &body, &actions, hints, 0)
             .await
     }
 }

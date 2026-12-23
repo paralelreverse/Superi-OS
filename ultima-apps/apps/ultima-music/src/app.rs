@@ -1023,7 +1023,7 @@ impl App {
             col = col
                 .push(text::body("No lyrics or transcript for this track yet."))
                 .push(text::caption(
-                    "Put a .lrc file next to the track, or let Ultima's local ASR transcribe it (user.ultima.transcript).",
+                    "Put a .lrc file next to the track, or let ProtOS's local ASR transcribe it (user.ultima.transcript).",
                 ));
         } else {
             let len = lyrics.lines.len();
@@ -1437,7 +1437,7 @@ impl cosmic::Application for App {
             last_mpris: None,
             automation: None,
         };
-        app.set_header_title("Ultima Music".into());
+        app.set_header_title("Music".into());
         let mut tasks = vec![Self::scan_task()];
         if let Some(jump) = args.jump() {
             tasks.push(app.open_path(PathBuf::from(jump.path), u64::from(jump.start_sec) * 1000));

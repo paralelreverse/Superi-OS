@@ -1,4 +1,4 @@
-app-title = Ultima Kalender
+app-title = Kalender
 about = Om
 app-menu = App meny
 page-id = Sida { $num }

@@ -590,7 +590,7 @@ mod tests {
             season: Some("winter".into()),
             location_city: None,
             location_country: None,
-            summary: Some("Engineering design specification for Ultima chassis bracket assembly v2.".into()),
+            summary: Some("Engineering design specification for ProtOS chassis bracket assembly v2.".into()),
             tags_csv: "engineering, cad, spec, chassis".into(),
             objects_csv: "bracket".into(),
             people_csv: String::new(),

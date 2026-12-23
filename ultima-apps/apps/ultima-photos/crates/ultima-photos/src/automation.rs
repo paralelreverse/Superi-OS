@@ -130,7 +130,7 @@ impl AutomationService {
             params_json,
         })
         .await
-        .unwrap_or_else(|| AutomationResult::err("Ultima Photos is shutting down").to_json())
+        .unwrap_or_else(|| AutomationResult::err("Photos is shutting down").to_json())
     }
 
     async fn get_active_context(&self) -> String {

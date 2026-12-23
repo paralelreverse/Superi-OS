@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Ultima Backup & Recovery
+Name=Backup & Recovery
 GenericName=Backup & Recovery
 Comment=Encrypted USB backups, system rollback points and Reset This PC
 Exec=ultima-backup

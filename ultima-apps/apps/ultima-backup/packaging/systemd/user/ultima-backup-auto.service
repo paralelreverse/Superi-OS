@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima Backup: automatic encrypted backup to the USB backup drive
+Description=Backup: automatic encrypted backup to the USB backup drive
 Documentation=https://borgbackup.readthedocs.io/
 
 [Service]

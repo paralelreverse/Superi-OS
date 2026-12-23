@@ -56,6 +56,10 @@ pub fn sanitize_desktop_exec(raw_exec: &str) -> String {
         .join(" ")
 }
 
+fn names_this_desktop(list: &str) -> bool {
+    list.split(';').any(|d| d.trim().eq_ignore_ascii_case("COSMIC"))
+}
+
 /// Parse a single `.desktop` file into a `DesktopAppEntry`. Skips `NoDisplay=true` and COSMIC applets.
 pub fn parse_desktop_file(id: &str, content: &str) -> Option<DesktopAppEntry> {
     parse_desktop_file_from_source(id, content, false)
@@ -75,6 +79,7 @@ pub fn parse_desktop_file_from_source(
     let mut no_display = false;
     let mut is_applet = false;
     let mut entry_type = String::new();
+    let mut for_this_desktop = true;
     let mut ultima_app_id: Option<String> = None;
     let mut runtime: Option<String> = None;
 
@@ -93,7 +98,10 @@ pub fn parse_desktop_file_from_source(
                 "Name" if name.is_none() => name = Some(v.trim().to_string()),
                 "Exec" => exec_raw = Some(v.trim().to_string()),
                 "Icon" => icon_name = v.trim().to_string(),
-                "NoDisplay" => no_display = v.trim().eq_ignore_ascii_case("true"),
+                "NoDisplay" | "Hidden" => no_display |= v.trim().eq_ignore_ascii_case("true"),
+                // Some programs bring a second entry for other desktops. Showing it lists them twice.
+                "OnlyShowIn" => for_this_desktop &= names_this_desktop(v),
+                "NotShowIn" => for_this_desktop &= !names_this_desktop(v),
                 "X-CosmicApplet" => is_applet = v.trim().eq_ignore_ascii_case("true"),
                 "X-Ultima-AppId" => {
                     let val = v.trim();
@@ -119,7 +127,7 @@ pub fn parse_desktop_file_from_source(
         }
     }
 
-    if entry_type != "Application" || no_display || is_applet {
+    if entry_type != "Application" || no_display || is_applet || !for_this_desktop {
         return None;
     }
 
@@ -206,10 +214,74 @@ pub fn launch_desktop_exec(exec_or_uri: &str) {
     if trimmed.is_empty() {
         return;
     }
-    if trimmed.contains("://") {
-        let _ = Command::new("xdg-open").arg(trimmed).spawn();
+    let started = if trimmed.contains("://") {
+        Command::new("xdg-open").arg(trimmed).spawn()
     } else {
-        let _ = Command::new("sh").args(["-c", trimmed]).spawn();
+        Command::new("sh").args(["-c", &format!("exec {trimmed}")]).spawn()
+    };
+    if let Ok(mut child) = started {
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
+}
+
+/// Apps whose name fits what was typed, the best match first.
+pub fn search_apps<'a>(apps: &'a [DesktopAppEntry], query: &str) -> Vec<&'a DesktopAppEntry> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let mut found: Vec<(u8, &DesktopAppEntry)> = apps
+        .iter()
+        .filter_map(|a| {
+            let name = a.name.to_lowercase();
+            let rank = if name.starts_with(&q) {
+                0
+            } else if name.split_whitespace().any(|w| w.starts_with(&q)) {
+                1
+            } else if name.contains(&q) || a.id.to_lowercase().contains(&q) {
+                2
+            } else if q.len() > 3 && a.categories.iter().any(|c| c.starts_with(&q)) {
+                3
+            } else {
+                return None;
+            };
+            Some((rank, a))
+        })
+        .collect();
+    found.sort_by(|a, b| (a.0, a.1.name.to_lowercase()).cmp(&(b.0, b.1.name.to_lowercase())));
+    found.into_iter().map(|(_, a)| a).collect()
+}
+
+/// Breaks an app name into at most two lines of `width` characters, so that no name is cut in the
+/// middle of nowhere: "Backup & Recovery" -> "Backup &\nRecovery".
+pub fn two_line_label(name: &str, width: usize) -> String {
+    let shorten = |s: &str| -> String {
+        if s.chars().count() <= width {
+            s.to_string()
+        } else {
+            s.chars().take(width.saturating_sub(1)).collect::<String>().trim_end().to_string() + "…"
+        }
+    };
+    if name.chars().count() <= width {
+        return name.to_string();
+    }
+    let mut first = String::new();
+    let mut words = name.split_whitespace().peekable();
+    while let Some(w) = words.peek() {
+        let longer = if first.is_empty() { w.to_string() } else { format!("{first} {w}") };
+        if longer.chars().count() > width {
+            break;
+        }
+        first = longer;
+        words.next();
+    }
+    let rest = words.collect::<Vec<_>>().join(" ");
+    if first.is_empty() {
+        shorten(name)
+    } else {
+        format!("{first}\n{}", shorten(&rest))
     }
 }
 
@@ -240,6 +312,36 @@ NoDisplay=true
 X-CosmicApplet=true
 "#;
         assert!(parse_desktop_file("org.ultima.Shell.StartMenu", applet).is_none());
+    }
+
+    #[test]
+    fn entries_for_other_desktops_are_left_out() {
+        let entry = |extra: &str| format!("[Desktop Entry]\nType=Application\nName=System Monitor\nExec=monitor\n{extra}\n");
+        assert!(parse_desktop_file("a", &entry("NotShowIn=KDE;")).is_some());
+        assert!(parse_desktop_file("a", &entry("OnlyShowIn=COSMIC;GNOME;")).is_some());
+        assert!(parse_desktop_file("a", &entry("OnlyShowIn=KDE;")).is_none());
+        assert!(parse_desktop_file("a", &entry("NotShowIn=COSMIC;")).is_none());
+        assert!(parse_desktop_file("a", &entry("Hidden=true")).is_none());
+    }
+
+    #[test]
+    fn finds_apps_by_name() {
+        let app = |id: &str, name: &str| {
+            parse_desktop_file(id, &format!("[Desktop Entry]\nType=Application\nName={name}\nExec=x\n")).unwrap()
+        };
+        let apps = [app("a", "Text Editor"), app("b", "Terminal"), app("c", "Contacts"), app("org.x.Editor", "Writer")];
+        let names = |q: &str| search_apps(&apps, q).iter().map(|a| a.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names("te"), ["Terminal", "Text Editor"]);
+        assert_eq!(names("edit"), ["Text Editor", "Writer"]);
+        assert!(names(" ").is_empty());
+    }
+
+    #[test]
+    fn long_names_get_a_second_line() {
+        assert_eq!(two_line_label("Files", 14), "Files");
+        assert_eq!(two_line_label("Backup & Recovery", 14), "Backup &\nRecovery");
+        assert_eq!(two_line_label("NVIDIA X Server Settings Panel", 14), "NVIDIA X\nServer Settin…");
+        assert_eq!(two_line_label("Donaudampfschifffahrt", 14), "Donaudampfsch…");
     }
 
     #[test]

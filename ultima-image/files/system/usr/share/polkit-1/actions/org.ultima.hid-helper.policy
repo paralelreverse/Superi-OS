@@ -3,7 +3,7 @@
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
-  <vendor>Ultima OS</vendor>
+  <vendor>ProtOS</vendor>
   <action id="org.ultima.hid-helper.configure-via">
     <description>Configure QMK/VIA keyboard keymap</description>
     <message>Authentication is required to access the QMK/VIA raw HID interface (0xFF60).</message>

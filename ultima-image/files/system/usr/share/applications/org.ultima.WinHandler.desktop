@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Ultima Windows Apps Handler
+Name=Windows Apps Handler
 Comment=Run or install Windows .exe and .msi files in an isolated sandbox
 Exec=ultima-winhandler %f
 Icon=application-x-ms-dos-executable

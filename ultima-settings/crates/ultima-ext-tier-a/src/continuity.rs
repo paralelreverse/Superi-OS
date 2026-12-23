@@ -19,7 +19,7 @@ use ultima_settings_ext_protocol::{
 pub fn cloud_sync_schema() -> ExtensionPageSchema {
     let providers = read_cloud_providers_from_settings();
     let summary = if providers.is_empty() {
-        "No cloud providers selected yet — pick one in Ultima Welcome or configure an rclone remote.".to_string()
+        "No cloud providers selected yet — pick one in Welcome or configure an rclone remote.".to_string()
     } else {
         format!("Selected providers: {}", providers.join(", "))
     };
@@ -509,7 +509,7 @@ pub fn accessibility_voice_schema() -> ExtensionPageSchema {
                 DeclarativeWidget::Toggle {
                     id: "assistant_confirm_state_changes".into(),
                     label: "Confirm Assistant State Changes".into(),
-                    description: Some("Ask before Ultima Assistant trashes files, flips system toggles, edits calendar events, or runs app/MCP mutations.".into()),
+                    description: Some("Ask before Assistant trashes files, flips system toggles, edits calendar events, or runs app/MCP mutations.".into()),
                     value: confirm_state_changes,
                 },
                 DeclarativeWidget::Toggle {

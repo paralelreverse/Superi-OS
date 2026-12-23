@@ -161,7 +161,7 @@ pub fn execute_reboot_to_windows(plan: &SwitchPlan, confirmed: bool) -> Result<S
             ));
         }
         return Ok(format!(
-            "Scheduled one-shot boot into {} (BootNext {}). Reboot when ready; Ultima OS remains default.",
+            "Scheduled one-shot boot into {} (BootNext {}). Reboot when ready; ProtOS remains default.",
             plan.target_label, plan.target_entry_id
         ));
     }
@@ -184,7 +184,7 @@ pub fn execute_reboot_to_windows(plan: &SwitchPlan, confirmed: bool) -> Result<S
     let msg = String::from_utf8_lossy(&out.stdout).trim().to_string();
     Ok(if msg.is_empty() {
         format!(
-            "Scheduled one-shot boot into {} (BootNext {}). Ultima OS remains default.",
+            "Scheduled one-shot boot into {} (BootNext {}). ProtOS remains default.",
             plan.target_label, plan.target_entry_id
         )
     } else {

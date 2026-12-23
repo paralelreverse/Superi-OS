@@ -537,7 +537,7 @@ impl App {
             }
             UltimaMessage::SentToChat(Ok(())) => {}
             UltimaMessage::SentToChat(Err(error)) => {
-                log::warn!("failed to open Ultima Assistant: {error}");
+                log::warn!("failed to open Assistant: {error}");
                 return self
                     .toasts
                     .push(widget::toaster::Toast::new(fl!(

@@ -254,7 +254,7 @@ pub fn forward_to_running_instance(path: Option<&std::path::Path>, start_sec: u3
             return false;
         }
         let Some(path) = path else {
-            tracing::info!("Ultima Music is already running");
+            tracing::info!("Music is already running");
             return true;
         };
         let Ok(proxy) = ultima_app_automation::AppAutomationProxy::builder(&conn)

@@ -4,13 +4,13 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <developer id="org.ultima">
-    <name>Ultima OS</name>
+    <name>ProtOS</name>
   </developer>
-  <name>Ultima Files</name>
-  <summary>File manager for Ultima OS</summary>
+  <name>Files</name>
+  <summary>File manager for ProtOS</summary>
   <description>
     <p>
-      Ultima Files is the Ultima OS file manager, based on COSMIC Files by System76.
+      Files is the ProtOS file manager, based on COSMIC Files by System76.
       It has a three-pane layout: Places, Devices, Network and Tags on the left, your
       files in the middle, and a Metadata &amp; xattr Inspector on the right.
     </p>

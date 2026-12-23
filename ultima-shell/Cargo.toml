@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/ultima-devices",
     "crates/ultima-shell-common",
     "crates/ultima-applet-start",
     "crates/ultima-applet-control-dashboard",

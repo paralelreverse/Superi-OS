@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS 0% CPU cgroup v2 Background App Freezer (org.ultima.Freezer)
+Description=ProtOS 0% CPU cgroup v2 Background App Freezer (org.ultima.Freezer)
 After=graphical-session.target
 
 [Service]

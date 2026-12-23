@@ -177,13 +177,13 @@ mod tests {
         file.set("Calendar", "Color", "#D4A853");
         file.set("Data Source", "DisplayName", "Work\nstuff");
         file.set_bool("Data Source", "Enabled", false);
-        file.set("Ultima", "Description", "notes");
+        file.set("ProtOS", "Description", "notes");
         let text = file.to_string();
         let again = KeyFile::parse(&text);
         assert_eq!(again.get("Calendar", "Color"), Some("#D4A853"));
         assert_eq!(again.get("Data Source", "DisplayName"), Some("Work\nstuff"));
         assert!(!again.get_bool("Data Source", "Enabled", true));
         assert_eq!(again.get("Alarms", "IncludeMe"), Some("true"));
-        assert_eq!(again.get("Ultima", "Description"), Some("notes"));
+        assert_eq!(again.get("ProtOS", "Description"), Some("notes"));
     }
 }

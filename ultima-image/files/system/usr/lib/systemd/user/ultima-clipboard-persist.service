@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS clipboard persistence (copied text survives closing the app)
+Description=ProtOS clipboard persistence (copied text survives closing the app)
 ConditionPathExists=/usr/bin/wl-clip-persist
 PartOf=graphical-session.target
 After=graphical-session.target

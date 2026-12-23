@@ -9,6 +9,7 @@ name = "ultima-applet-control-dashboard"
 path = "src/main.rs"
 
 [dependencies]
+ultima-devices = { path = "../ultima-devices" }
 ultima-shell-common = { path = "../ultima-shell-common" }
 libcosmic.workspace = true
 serde.workspace = true

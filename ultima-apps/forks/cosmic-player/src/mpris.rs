@@ -128,7 +128,7 @@ impl RootInterface for Player {
 
     async fn identity(&self) -> fdo::Result<String> {
         log::info!("Identity");
-        Ok("Ultima Player".to_string())
+        Ok("Player".to_string())
     }
 
     async fn desktop_entry(&self) -> fdo::Result<String> {

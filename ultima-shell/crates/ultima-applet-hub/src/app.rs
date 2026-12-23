@@ -26,6 +26,11 @@ pub const APP_ID: &str = "org.ultima.Shell.Hub";
 const HUB_WIDTH_PX: f32 = 380.0;
 const HUB_HEIGHT_PX: f32 = 680.0;
 const TOAST_MAX_HEIGHT_PX: f32 = 240.0;
+
+/// Without these a popup is never wider than 360 pixels.
+fn popup_limits(height: f32) -> Limits {
+    Limits::NONE.min_width(HUB_WIDTH_PX).max_width(HUB_WIDTH_PX).min_height(1.0).max_height(height)
+}
 const TOAST_SECS: u64 = 7;
 const CRITICAL_TOAST_SECS: u64 = 20;
 const FALLBACK_ICON: &str = "preferences-system-notifications-symbolic";
@@ -408,7 +413,7 @@ impl HubApplet {
             );
         }
         body = body.push(pills).push(scrollable(feed).height(Length::Fill));
-        self.core.applet.popup_container(body).into()
+        self.core.applet.popup_container(body).limits(popup_limits(HUB_HEIGHT_PX)).into()
     }
 
     fn toast_view(&self) -> Element<'_, Message> {
@@ -419,6 +424,7 @@ impl HubApplet {
         self.core
             .applet
             .popup_container(container(content).padding(8).width(Length::Fixed(HUB_WIDTH_PX)))
+            .limits(popup_limits(TOAST_MAX_HEIGHT_PX))
             .into()
     }
 }

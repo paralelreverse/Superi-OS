@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Ultima Welcome
+Name=Welcome
 Comment=Set up your desktop layout, drivers, cloud accounts and safety nets
 Exec=ultima-welcome
 Icon=ultima-start-symbolic

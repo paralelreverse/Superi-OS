@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=Ultima Calendar
+Name=Calendar
 GenericName=Calendar
-Comment=Plan events in the calendars Ultima OS shares through Evolution Data Server
+Comment=Plan events in the calendars ProtOS shares through Evolution Data Server
 Type=Application
 Icon=org.ultima.Calendar
 Exec=ultima-calendar %F
@@ -9,4 +9,4 @@ Terminal=false
 StartupNotify=true
 StartupWMClass=org.ultima.Calendar
 Categories=Office;Calendar;
-Keywords=Calendar;Events;Schedule;Agenda;EDS;Ultima;
+Keywords=Calendar;Events;Schedule;Agenda;EDS;ProtOS;

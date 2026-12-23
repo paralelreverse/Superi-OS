@@ -31,7 +31,7 @@ pub const RADIUS_M: f32 = 16.0;
 pub const RADIUS_PILL: f32 = 999.0;
 
 /// Popup dimensions for corner Start Menu and right-aligned Control Dashboard.
-pub const START_MENU_WIDTH_PX: f32 = 540.0;
-pub const START_MENU_HEIGHT_PX: f32 = 460.0;
+pub const START_MENU_WIDTH_PX: f32 = 580.0;
+pub const START_MENU_HEIGHT_PX: f32 = 560.0;
 pub const CONTROL_DASHBOARD_WIDTH_PX: f32 = 380.0;
 pub const CONTROL_DASHBOARD_HEIGHT_PX: f32 = 680.0;

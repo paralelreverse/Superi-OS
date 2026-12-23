@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS one-shot Windows EFI BootNext helper (polkit-gated, D-Bus activated)
+Description=ProtOS one-shot Windows EFI BootNext helper (polkit-gated, D-Bus activated)
 
 [Service]
 Type=dbus

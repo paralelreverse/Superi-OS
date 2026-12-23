@@ -3,15 +3,15 @@
   <id>org.ultima.Player</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
-  <project_group>Ultima</project_group>
-  <developer_name>Ultima OS</developer_name>
-  <name>Ultima Player</name>
+  <project_group>ProtOS</project_group>
+  <developer_name>ProtOS</developer_name>
+  <name>Player</name>
   <summary>Hardware-accelerated video player with live captions and timeline events</summary>
   <description>
-    <p>Ultima Player is the Ultima OS video and audio player, based on COSMIC Media Player.</p>
+    <p>Player is the ProtOS video and audio player, based on COSMIC Media Player.</p>
     <ul>
       <li>Hardware-accelerated decoding through VA-API, shown in the title bar with resolution and frame rate</li>
-      <li>Live caption overlay from the transcripts that the local Ultima indexer writes</li>
+      <li>Live caption overlay from the transcripts that the local ProtOS indexer writes</li>
       <li>Clickable timeline event markers and a Timeline Events &amp; Chapters thumbnail strip</li>
       <li>Tag videos and export clips of a chapter</li>
       <li>Scriptable over the org.ultima.AppAutomation D-Bus interface</li>

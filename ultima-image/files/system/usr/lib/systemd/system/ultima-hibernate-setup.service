@@ -1,5 +1,5 @@
 [Unit]
-Description=Ultima OS Suspend-then-Hibernate provisioning (swapfile + logind)
+Description=ProtOS Suspend-then-Hibernate provisioning (swapfile + logind)
 ConditionPathExists=!/var/lib/ultima/hibernate-setup.done
 After=local-fs.target
 Before=systemd-logind.service
