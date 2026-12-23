@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultima_search_core::db::SearchDb;
+use ultima_search_core::slot_parser::what_it_shows;
 use ultima_search_core::dbus_types::IndexStats;
 use ultima_search_core::xattr_store::{MetadataFallbackDb, UltimaXattrs};
 use zbus::interface;
@@ -187,10 +188,10 @@ impl SearchService {
         };
 
         let (tier2_enabled, ai_master) = read_search_ai_flags();
-        let question = query.trim();
+        let question = what_it_shows(query);
         // One or two letters mean nothing yet.
         let meaning = if tier2_enabled && ai_master && has_embeddings && question.chars().count() > 2 {
-            self.meaning.of(question).await
+            self.meaning.of(&question).await
         } else {
             Err(false)
         };

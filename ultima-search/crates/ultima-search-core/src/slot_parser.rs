@@ -34,6 +34,15 @@ const FILE_TYPE_WORDS: &[(&str, &str)] = &[
     ("selfies", "photos"),
     ("image", "photos"),
     ("images", "photos"),
+    ("foto", "photos"),
+    ("fotka", "photos"),
+    ("fotky", "photos"),
+    ("fotku", "photos"),
+    ("fotografie", "photos"),
+    ("fotos", "photos"),
+    ("bilder", "photos"),
+    ("obrázok", "photos"),
+    ("obrázky", "photos"),
     ("song", "audio"),
     ("songs", "audio"),
     ("lyrics", "audio"),
@@ -56,6 +65,24 @@ fn map_season_word(clean: &str) -> Option<&'static str> {
         "autumn" | "fall" | "herbst" | "podzim" => Some("autumn"),
         _ => None,
     }
+}
+
+/// The question without "photos of" or "my videos with": those words say nothing about what a file shows.
+pub fn what_it_shows(query: &str) -> String {
+    let clean = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    let is_kind = |w: &str| FILE_TYPE_WORDS.iter().any(|(k, _)| *k == clean(w));
+    if !query.split_whitespace().any(is_kind) {
+        return query.trim().to_string();
+    }
+    let mut words: Vec<&str> = query.split_whitespace().filter(|w| !is_kind(w)).collect();
+    let small = |w: &&str| matches!(clean(w).as_str(), "of" | "with" | "from" | "my" | "all" | "the" | "show" | "find" | "me" | "von" | "mit" | "s" | "so");
+    while words.first().is_some_and(small) {
+        words.remove(0);
+    }
+    while words.last().is_some_and(small) {
+        words.pop();
+    }
+    words.join(" ")
 }
 
 pub fn parse_query_slots(query: &str, known_contacts: &[String]) -> ParsedQuerySlots {
@@ -180,6 +207,16 @@ pub fn parse_query_slots(query: &str, known_contacts: &[String]) -> ParsedQueryS
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leaves_the_kind_of_file_out_of_the_meaning() {
+        assert_eq!(what_it_shows("photos of houses"), "houses");
+        assert_eq!(what_it_shows("show me my photos of a woman with a hat"), "a woman with a hat");
+        assert_eq!(what_it_shows("dog pictures"), "dog");
+        assert_eq!(what_it_shows("fotky psa"), "psa");
+        assert_eq!(what_it_shows("house of cards"), "house of cards");
+        assert_eq!(what_it_shows("my photos"), "");
+    }
 
     #[test]
     fn extracts_slots_from_multimodal_queries_and_cleans_residual() {

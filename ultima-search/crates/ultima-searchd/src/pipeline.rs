@@ -241,7 +241,9 @@ pub fn execute_search_with_options(
     }
 
     // 4. By meaning
-    let by_meaning = query_vec.map(|v| db.find_by_meaning(v, 100)).unwrap_or_default();
+    let by_meaning = query_vec
+        .map(|v| db.find_by_meaning(v, 100, slots.file_type.as_deref() == Some("photos") || category_filter.trim().eq_ignore_ascii_case("photos")))
+        .unwrap_or_default();
     let vec_ranked: Vec<i64> = by_meaning.iter().map(|(file, _)| *file).collect();
     for (file_id, chunk_id) in by_meaning {
         let words = best_chunk_for_file.get(&file_id).map(|c| c.0.as_str());

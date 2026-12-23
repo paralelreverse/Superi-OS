@@ -145,6 +145,8 @@ const LOOK_VERSION: i64 = 1;
 /// photos that fit get 0.67 to 0.80, others stay below about 0.66; texts that fit 0.77, others 0.56 to 0.65.
 const PICTURE_FITS: f32 = 0.665;
 const TEXT_FITS: f32 = 0.69;
+/// When photos are asked for, a photo that fits a bit less is better than none.
+const PICTURE_FITS_WHEN_ASKED: f32 = 0.64;
 /// Results that much worse than the best one are left out.
 const CLOSE_TO_BEST: f32 = 0.055;
 
@@ -805,7 +807,7 @@ impl SearchDb {
 
     /// Files whose photo or text means what is asked for, the best first: (file, chunk or minus the file for
     /// the photo itself).
-    pub fn find_by_meaning(&self, question: &[f32], k: usize) -> Vec<(i64, i64)> {
+    pub fn find_by_meaning(&self, question: &[f32], k: usize, photos_asked: bool) -> Vec<(i64, i64)> {
         let Ok(mut stmt) = self
             .conn
             .prepare("SELECT file_id, chunk_id, vec_blob FROM chunk_embeddings")
@@ -816,7 +818,11 @@ impl SearchDb {
         let mut best: std::collections::HashMap<i64, (f32, i64)> = std::collections::HashMap::new();
         if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, Vec<u8>>(2)?))) {
             for (file_id, chunk_id, blob) in rows.flatten() {
-                let line = if chunk_id < 0 { PICTURE_FITS } else { TEXT_FITS };
+                let line = match (chunk_id < 0, photos_asked) {
+                    (true, true) => PICTURE_FITS_WHEN_ASKED,
+                    (true, false) => PICTURE_FITS,
+                    _ => TEXT_FITS,
+                };
                 let above = cosine_similarity(question, &decode_f32_vec(&blob)) - line;
                 if above >= 0.0 && best.get(&file_id).map_or(true, |(b, _)| above > *b) {
                     best.insert(file_id, (above, chunk_id));
@@ -1023,8 +1029,8 @@ mod tests {
         assert_eq!(db.passages(&enriched.path).unwrap().1.len(), 1);
 
         // Found by meaning: only what is close enough
-        assert_eq!(db.find_by_meaning(&[0.9, 0.1, 0.0], 5), vec![(fid, -fid)]);
-        assert!(db.find_by_meaning(&[0.0, 1.0, 0.0], 5).is_empty());
+        assert_eq!(db.find_by_meaning(&[0.9, 0.1, 0.0], 5, false), vec![(fid, -fid)]);
+        assert!(db.find_by_meaning(&[0.0, 1.0, 0.0], 5, true).is_empty());
 
         // Delete removes everything cleanly
         assert!(db.delete_file_by_path(&enriched.path).unwrap());
