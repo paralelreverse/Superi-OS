@@ -58,7 +58,8 @@ user --name=tester --password={PASSWORD} --plaintext --groups=wheel
 poweroff
 K
 export LANG=en_US.UTF-8 TERM=linux
-(while sleep 10; do echo "@@ copied $(tail -n1 /tmp/copying.log 2>/dev/null)"; done) &
+dmesg -n 7; journalctl -kf -n0 -o cat -p 4 &
+(while sleep 10; do echo "@@ copied $(tail -n1 /tmp/copying.log 2>/dev/null); free $(free -m | awk '/Mem/{{print $4}} /Mem/{{print "of it usable " $7}} /Swap/{{print "swap used " $3}}' | tr '\\n' ' ')$(grep -h full /proc/pressure/memory)"; done) &
 timeout 5400 anaconda --text --noninteractive --kickstart=/tmp/test.ks
 echo "@@ INSTALL-EXIT $?"
 tail -n 60 /tmp/anaconda.log; grep -iE 'error|traceback' -A12 /tmp/program.log /tmp/storage.log | tail -60
