@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["use:text", "use:files"]
+        part: ["use:store"]
     steps:
       - uses: actions/checkout@v4
       - run: |
