@@ -51,7 +51,8 @@ pub fn card_tags<'a>(info: &'a AppInfo, spacing: &cosmic_theme::Spacing) -> Elem
     // Ultima: "Verified" and the sandbox pill come first; they replace the developer name.
     let mut tags = crate::ultima::card_pills(info);
     let has_pills = !tags.is_empty();
-    if info.monthly_downloads > 0 {
+    // With the pills in front there is no room for it; the app page shows it.
+    if info.monthly_downloads > 0 && !has_pills {
         tags.push(
             widget::row::with_children(vec![
                 widget::icon::from_name("folder-download-symbolic").into(),
