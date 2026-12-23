@@ -1,0 +1,27 @@
+name: Temporary - Gemma looks at photos
+on: {push: {branches: [ci/gemma]}}
+permissions: {contents: read, actions: read}
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - run: dnf5 install -y git zstd python3-numpy python3-pillow python3-pip vulkan-loader openssl-libs libgomp gh > /dev/null && pip install -q gguf
+      - uses: actions/checkout@v4
+      - run: |
+          git config --global --add safe.directory "*"
+          gh run download 51319050773 -n part-llama -R "$GITHUB_REPOSITORY" -D l; mkdir r; tar --zstd -xf l/*.zst -C r; cp -a r/usr/. /usr/
+          llama-server --version
+          B=https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/main
+          curl -sSfL -o m.gguf $B/embeddinggemma-2-Q8_0.gguf & curl -sSfL -o eyes.gguf $B/mmproj-embeddinggemma-2-Q8_0.gguf & wait
+          mkdir p; D=https://raw.githubusercontent.com
+          for f in dog eagle giraffe horses kite person; do curl -sSfL -o p/$f.jpg $D/pjreddie/darknet/master/data/$f.jpg; done
+          for f in messi5.jpg lena.jpg fruits.jpg butterfly.jpg home.jpg building.jpg sudoku.png; do curl -sSfL -o p/$f $D/opencv/opencv/4.x/samples/data/$f; done; ls -l p
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - run: python3 t/strip.py eyes.gguf eyes-only.gguf; ls -l *.gguf
+      - run: python3 t/look.py eyes.gguf || tail -40 s.log
+      - run: python3 t/look.py eyes-only.gguf || tail -40 s.log
+        if: always()
+      - run: python3 t/look.py eyes-only.gguf --image-max-tokens 140 || tail -40 s.log
+        if: always()
