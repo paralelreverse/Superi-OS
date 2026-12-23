@@ -269,14 +269,14 @@ def store():
     click(390, 248)      # Open
     time.sleep(6)
     shot("store-opened")
-    say(root("""python3 - <<'P'
+    say(subprocess.run(["python3", "-c", """
 import glob, gzip, re
 for f in glob.glob("/var/lib/flatpak/appstream/flathub/*/active/appstream.xml.gz") + glob.glob("/home/*/.local/share/flatpak/appstream/flathub/*/active/appstream.xml.gz"):
     text = gzip.open(f, "rt").read()
     for app in "org.mozilla.firefox", "org.gimp.GIMP", "com.slack.Slack":
         m = re.search("<id>" + re.escape(app) + "</id>.*?</component>", text, re.S)
         print(app, re.findall("<icon.*?</icon>", m[0]) if m else "is not in the list", glob.glob(f.rsplit("/", 1)[0] + "/icons/*/*" + app + "*"))
-P"""))
+"""], capture_output=True, text=True).stdout)
     check("eyedropper" in there, f"Store: installs an app {there.split()}")
     close(u)
 
