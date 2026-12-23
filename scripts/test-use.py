@@ -1,0 +1,331 @@
+"""The parts of test-apps.py that use the apps instead of only opening them: apps-use:text, :files, :media, :others, :plan,
+:store, :panel, :backup. Runs inside test-apps.py, so everything defined there is known here."""
+
+
+def ask(app, action, _path="/org/ultima/AppAutomation", **params):
+    """An app does what the assistant could ask it to do."""
+    code, out, err = user("busctl", "--user", "--json=short", "call", app, _path, "org.ultima.AppAutomation", "ExecuteAction", "ss", action, json.dumps(params))
+    if code:
+        return {"ok": False, "message": err}
+    return json.loads(json.loads(out)["data"][0])
+
+
+def shot(name):
+    do("shot", name=name)
+
+
+def read(path):
+    try:
+        return open(path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return ""
+
+
+def put(path, text):
+    user("mkdir", "-p", os.path.dirname(path))
+    subprocess.run(["runuser", "-u", WHO.pw_name, "--", "tee", path], input=text, text=True, stdout=subprocess.DEVNULL)
+
+
+def samples(folder, *names):
+    user("mkdir", "-p", f"{HOME}/{folder}")
+    for n in names:
+        user("curl", "-sSf", "-o", f"{HOME}/{folder}/{n}", f"http://10.0.2.2:8000/samples/{n}")
+
+
+def window(name, cmd, seconds=40, settle=3):
+    return try_out(name, cmd, seconds, settle)
+
+
+def playing():
+    """Who sends sound to the speakers right now?"""
+    out = user("pactl", "--format=json", "list", "sink-inputs")[1]
+    return [i["properties"].get("application.name", "?") for i in json.loads(out or "[]") if not i.get("corked")]
+
+
+def text():
+    u = window("editor", "cosmic-edit")
+    write("Hello from the test\nSecond line")
+    keys("ctrl s", 3)
+    shot("editor-save")
+    keys("ctrl a", 1)
+    write("written.txt\n", 3)
+    shot("editor-saved")
+    found = glob.glob(HOME + "/**/written.txt", recursive=True)
+    check(found and "Second line" in read(found[0]), f"Text Editor: a new text is saved {found}")
+    keys("ctrl f", 2)
+    shot("editor-find")
+    close(u)
+    put(HOME + "/Documents/old.txt", "old line\n")
+    u = window("editor-file", f"gio open {HOME}/Documents/old.txt")
+    write("new ")
+    keys("ctrl s", 2)
+    check(read(HOME + "/Documents/old.txt").startswith("new old line"), f"Text Editor: a changed text is saved {read(HOME + '/Documents/old.txt')!r}")
+    close(u)
+    u = window("terminal", "cosmic-term")
+    write("echo works > term.txt\n", 2)
+    check(read(HOME + "/term.txt").strip() == "works", "Terminal: a command runs")
+    close(u)
+    user("rm", "-rf", HOME + "/Pictures/Screenshots")
+    if "COSMIC" not in user("systemctl", "--user", "show-environment")[1]:
+        check(False, "login services know that this is COSMIC")
+        user("systemctl", "--user", "set-environment", "XDG_CURRENT_DESKTOP=COSMIC")
+        user("systemctl", "--user", "restart", "xdg-desktop-portal")
+        time.sleep(3)
+    begin("cosmic-screenshot")
+    time.sleep(5)
+    shot("screenshot")
+    keys("ret", 4)
+    shot("screenshot-taken")
+    pictures = glob.glob(HOME + "/Pictures/**/*.png", recursive=True)
+    check(bool(pictures), f"Screenshot: a picture is saved {pictures}")
+    keys("esc", 2)
+    keys("print", 5)
+    shot("print-key")
+    keys("esc", 2)
+    code, out, err = user("timeout", "15", "busctl", "--user", "introspect", "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
+    has = [n for n in ("Screenshot", "ScreenCast", "RemoteDesktop", "FileChooser", "OpenURI", "Settings") if f"org.freedesktop.portal.{n} " in out]
+    check(len(has) == 6, f"apps in boxes may ask for: {has}")
+
+
+def others():
+    """Firefox, Ark, System Monitor, Disks, Proto-link, the assistant and a Windows program."""
+    samples("Downloads", "page.html", "archive.zip", "archive.7z", "archive.tar.gz", "program.exe", "invoice.pdf", "letter.docx", "budget.xlsx")
+    u = window("firefox-page", f"firefox --new-window https://example.org", settle=12)
+    check(memory_of(u) > 0, f"Firefox: opens a page, {memory_of(u)} MB")
+    close(u)
+    for f in "archive.zip", "archive.7z", "archive.tar.gz":
+        out = f"{HOME}/Downloads/out-{f[8:]}"
+        user("mkdir", "-p", out)
+        code, o, e = user("env", "QT_QPA_PLATFORM=wayland", "timeout", "30", "ark", "--batch", "-o", out, f"{HOME}/Downloads/{f}")
+        check(os.path.exists(out + "/todo.txt"), f"Ark: unpacks {f} {os.listdir(out)} {(o + e)[-200:]}")
+    u = window("ark-zip", f"gio open {HOME}/Downloads/archive.zip")
+    close(u)
+    busy = begin("exec -a busy-program sleep 500")
+    u = window("monitor", "gio launch $(ls /usr/share/applications/*onitor*.desktop | head -1)", settle=6)
+    write("sleep", 3)
+    shot("monitor-search")
+    close(u)
+    close(busy)
+    u = window("disks", "gio launch $(ls /usr/share/applications/*isk*tility*.desktop /usr/share/applications/*isks*.desktop 2>/dev/null | head -1)", settle=5)
+    close(u)
+    u = window("proto-link", "gio launch $(ls /usr/share/applications/*omebound*.desktop | head -1)", settle=8)
+    close(u)
+    u = window("assistant", "ultima-assistant", settle=5)
+    write("What is seven times eight\n", 50)
+    shot("assistant-answer")
+    close(u)
+    u = window("windows-program", f"gio open {HOME}/Downloads/program.exe", settle=8)
+    keys("esc", 2)
+    close(u)
+    u = window("bottles", "gio launch $(ls /usr/share/applications/*ottles*.desktop | head -1)", settle=15)
+    shot("bottles-later")
+    close(u)
+
+
+def files():
+    for n in "a.txt", "b.txt":
+        put(f"{HOME}/Documents/{n}", n + "\n")
+    there = lambda: sorted(os.listdir(HOME + "/Documents"))
+    u = window("files", f"ultima-files {HOME}/Documents")
+    click(560, 155)
+    shot("files-chosen")
+    keys("f2", 2)
+    shot("files-rename")
+    keys("ctrl a", 1)
+    write("renamed.txt\n", 2)
+    check(there() == ["b.txt", "renamed.txt"], f"Files: renames {there()}")
+    click(560, 155)
+    keys("ctrl c", 1)
+    keys("ctrl v", 3)
+    check(len(there()) == 3, f"Files: copies {there()}")
+    shot("files-copied")
+    keys("ctrl shift n", 2)
+    shot("files-folder")
+    write("neu\n", 2)
+    check("neu" in there(), f"Files: makes a folder {there()}")
+    click(560, 155)
+    do("button", x=560, y=155, button="right")
+    time.sleep(2)
+    shot("files-menu")
+    keys("esc", 1)
+    before = there()
+    click(560, 220)
+    keys("delete", 3)
+    shot("files-deleted")
+    trash = glob.glob(HOME + "/.local/share/Trash/files/*")
+    check(len(there()) == len(before) - 1 and len(trash) == 1, f"Files: moves to the trash {there()} {trash}")
+    keys("ctrl z", 3)
+    check(len(there()) == len(before), f"Files: takes the deletion back {there()}")
+    keys("ctrl f", 2)
+    write("renam", 3)
+    shot("files-search")
+    close(u)
+    user("gio", "trash", HOME + "/Documents/b.txt")
+    u = window("trash", "gio open trash:///")
+    close(u)
+    answer = ask("org.ultima.Files", "open_path", path=HOME)
+    say("  open_path without a window:", answer)
+
+
+def media():
+    samples("Music", "song.mp3", "song.flac", "song.ogg", "song.wav", "song.m4a")
+    samples("Videos", "video-h264.mp4", "video-h265.mkv", "video-vp9.webm", "video-old.avi")
+    samples("Pictures", "picture.png", "picture.jpg", "picture.webp")
+    for f in "song.mp3", "song.flac", "song.ogg", "song.wav", "song.m4a":
+        u = window("music-" + f.replace(".", "-"), f"gio open {HOME}/Music/{f}")
+        check(bool(playing()), f"Music: {f} is heard {playing()}")
+        if f == "song.mp3":
+            say("  now playing:", ask("org.ultima.Music", "get_now_playing", "/org/ultima/Music"))
+            say("  pause:", ask("org.ultima.Music", "pause", "/org/ultima/Music"))
+            time.sleep(1)
+            check(not playing(), f"Music: pause {playing()}")
+        close(u)
+    for f in "video-h264.mp4", "video-h265.mkv", "video-vp9.webm", "video-old.avi":
+        u = window(f.replace(".", "-"), f"gio open {HOME}/Videos/{f}", settle=2)
+        do("mark")
+        time.sleep(1.5)
+        moved, heard = do("since"), playing()
+        check(moved > .001 and bool(heard), f"Player: {f}: the picture moves ({moved:.3f}), sound {heard}")
+        close(u)
+    u = window("photos", "ultima-photos", settle=6)
+    click(420, 300, 1)
+    shot("photos-chosen")
+    click(420, 300, 3)
+    shot("photos-large")
+    close(u)
+    u = window("picture-from-files", f"gio open {HOME}/Pictures/picture.jpg")
+    keys("right", 2)
+    shot("picture-next")
+    close(u)
+
+
+def plan():
+    import datetime
+    now = datetime.datetime.now().astimezone()
+    soon = now.replace(hour=20, minute=0, second=0, microsecond=0)
+    u = window("calendar", "ultima-calendar", settle=6)
+    r = ask("org.ultima.Calendar", "create_event", summary="Dentist visit", start=soon.isoformat(), end=(soon + datetime.timedelta(hours=1)).isoformat())
+    say("  ", r)
+    time.sleep(4)
+    shot("calendar-event")
+    listed = ask("org.ultima.Calendar", "list_events")
+    check("Dentist" in json.dumps(listed), f"Calendar: an event is kept {json.dumps(listed)[:200]}")
+    ask("org.ultima.Calendar", "new_event")
+    time.sleep(2)
+    shot("calendar-new")
+    close(u)
+    click(1169, 771)
+    shot("clock-popup")
+    keys("esc")
+    click(1248, 771)
+    shot("hub")
+    keys("esc")
+    u = window("clock", "ultima-clock")
+    say("  timer:", ask("org.ultima.Clock", "timer.start", seconds=5, label="Tea"))
+    time.sleep(8)
+    shot("timer-rings")
+    check(bool(playing()), f"Clock: the timer is heard {playing()}")
+    close(u)
+    t = datetime.datetime.now() + datetime.timedelta(minutes=2)
+    u = window("clock-again", "ultima-clock")
+    say("  alarm:", ask("org.ultima.Clock", "alarms.add", hour=t.hour, minute=t.minute, label="Wake up"))
+    time.sleep(2)
+    shot("alarm-set")
+    close(u)
+    while datetime.datetime.now() < t.replace(second=6):
+        time.sleep(1)
+    shot("alarm-rings")
+    check(bool(playing()), f"Clock: an alarm rings with the window closed {playing()}")
+
+
+def store():
+    began = time.time()
+    u = window("store", "ultima-store")
+    for s in 15, 30, 60, 90, 150, 210:
+        while time.time() - began < s:
+            time.sleep(1)
+        shot(f"store-{s:03d}")
+    say("  ", ask("org.ultima.Store", "store.search", query="calculator"))
+    time.sleep(6)
+    shot("store-search")
+    say("  ", ask("org.ultima.Store", "store.list_updates"))
+    say("  ", ask("org.ultima.Store", "store.open_page", page="installed"))
+    time.sleep(4)
+    shot("store-installed")
+    say("  ", ask("org.ultima.Store", "store.show_app", app_id="com.github.finefindus.eyedropper"))
+    time.sleep(4)
+    shot("store-app")
+    click(1010, 250)      # Install
+    shot("store-installing")
+    for _ in range(60):
+        time.sleep(5)
+        there = user("flatpak", "list", "--app", "--columns=application")[1]
+        if "eyedropper" in there:
+            break
+    shot("store-after-install")
+    check("eyedropper" in there, f"Store: installs an app {there.split()}")
+    close(u)
+
+
+def panel():
+    places = {"start": 31, "windows": 100, "downloads": 916, "trash": 985, "controls": 1070, "clock": 1169, "hub": 1248}
+    for name, x in places.items():
+        do("desktop")
+        click(x, 771)
+        shot("panel-" + name)
+        opened = do("look")
+        keys("esc", 2)
+        check(opened > .01, f"taskbar: {name} opens ({opened:.3f})")
+        left = do("look")
+        check(left < .02 or name == "trash", f"taskbar: Esc closes {name} ({left:.3f})")
+        if left >= .02:
+            keys("alt f4", 2)
+    do("desktop")
+    keys("meta_l", 3)
+    shot("windows-key")
+    check(do("look") > .05, "the Windows key opens the Start menu")
+    write("terminal", 3)
+    shot("windows-key-typed")
+    keys("ret", 4)
+    shot("start-opened")
+    check(user("pgrep", "-x", "cosmic-term")[0] == 0, "Start menu: Enter opens the app that was typed")
+    user("pkill", "-x", "cosmic-term")
+    time.sleep(2)
+    user("notify-send", "-a", "Test", "Hello", "A message for The Hub")
+    time.sleep(2)
+    shot("notification")
+    time.sleep(8)
+    click(1248, 771)
+    shot("hub-message")
+    keys("esc")
+    a, b = begin("cosmic-edit"), None
+    time.sleep(4)
+    b = begin("ultima-clock")
+    time.sleep(4)
+    keys("alt tab", 1)
+    shot("alt-tab")
+    time.sleep(2)
+    click(100, 771)
+    shot("task-view")
+    keys("esc")
+    close(b)
+    close(a)
+
+
+def backup():
+    u = window("backup", "ultima-backup", settle=5)
+    for page in "backups", "rollbacks", "reset", "destinations":
+        ask("org.ultima.Backup", "open_page", page=page)
+        time.sleep(3)
+        shot("backup-" + page)
+    say("  ", str(ask("org.ultima.Backup", "get_status"))[:900])
+    say(user("lsblk", "-o", "NAME,LABEL,FSTYPE,SIZE,TRAN,HOTPLUG,MOUNTPOINT")[1])
+    close(u)
+    u = window("disks", "gio launch /usr/share/applications/org.gnome.DiskUtility.desktop")
+    close(u)
+
+
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup"):
+    globals()[SHARE]()
+else:
+    check(False, f"there is no part {SHARE}")

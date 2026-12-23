@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["files:1/1"]
+        part: ["use:text", "use:files", "use:media", "use:others", "use:plan", "use:store", "use:panel", "use:backup"]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -18,10 +18,10 @@ jobs:
           sudo chmod 666 /dev/kvm; echo "tag=$(echo '${{ matrix.part }}' | tr ':/' '--')" >> "$GITHUB_ENV"
       - timeout-minutes: 8
         run: bash scripts/make-samples.sh
-        if: startsWith(matrix.part, 'files')
+        if: startsWith(matrix.part, 'files') || matrix.part == 'use:media' || matrix.part == 'use:others'
       - uses: actions/download-artifact@v8
         with: {name: protos-0.1-x86_64.iso, run-id: "51394377877", github-token: "${{ github.token }}"}
-      - run: mkdir -p www && cp t/use.py www/
+      - run: mkdir -p www
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "apps-${{ matrix.part }}"
       - uses: actions/upload-artifact@v4
         if: always()

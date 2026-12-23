@@ -6,7 +6,7 @@ clicks installs through the installer's window with mouse and keyboard, the way 
 does; text installs with an answer file; look clicks through the live desktop (Start menu, trash,
 corner panel, Settings, Store) and leaves a picture of each; ai installs like text, then asks
 the installed system's AI (test-ai.py); apps-... opens every app, Settings page or kind of file in the
-live system (test-apps.py; apps-open:1/2 is the first half; the files are in www/samples). Without any of these it only starts the live desktop.
+live system (test-apps.py; apps-open:1/2 is the first half; the files are in www/samples; apps-use:text and so on use the apps, test-use.py). Without any of these it only starts the live desktop.
 LIVE_PATCH=<script> runs that script as root in the live system first, to try a change
 without building a new ISO; INSTALLED_PATCH=<script> does the same in the installed system before the
 AI is asked. SCREEN is QEMU's graphics card. Needs QEMU, KVM and (for uefi) OVMF. Leaves screenshots in shots/ and logs in *.log,
@@ -123,6 +123,9 @@ class PC:
         if with_iso:
             cmd += ["-drive", f"if=none,id=stick,format=raw,readonly=on,file={ISO}" + os.environ.get("STICK_OPTS", ""),
                     "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"]
+        if INSTALL == "apps-use:backup":
+            subprocess.run("truncate -s 3G second.img && mkfs.ext4 -q -L Backup second.img", shell=True, check=True)
+            cmd += ["-drive", "if=none,id=second,format=raw,file=second.img", "-device", "usb-storage,bus=xhci.0,drive=second,removable=on"]
         if FIRMWARE == "uefi":
             if not os.path.exists("vars.fd"):
                 subprocess.run(["cp", "/usr/share/OVMF/OVMF_VARS_4M.fd", "vars.fd"], check=True)
@@ -388,7 +391,7 @@ def check_live():
     need("cosmic-comp" in read(pc), "live desktop is running")
 if INSTALL.startswith("apps-"):
     here = os.path.dirname(os.path.abspath(__file__))
-    subprocess.run(["cp", here + "/test-apps.py", "www/"], check=True)
+    subprocess.run(["cp", here + "/test-apps.py", here + "/test-use.py", "www/"], check=True)
     pc.key("ctrl", "alt", "f3")
     time.sleep(4)
     pc.type("liveuser\n")
