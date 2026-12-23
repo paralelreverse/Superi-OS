@@ -45,6 +45,8 @@ ENV PATH=/root/.cargo/bin:${PATH} \
     CARGO_PROFILE_TEST_DEBUG=0 \
     CARGO_PROFILE_RELEASE_STRIP=symbols
 
+# Empty: everything. scripts/build-parts.py builds a few names at a time, side by side.
+ARG ONLY=
 WORKDIR /build
 COPY ultima-apps/ ultima-apps/
 COPY ultima-security/ ultima-security/
@@ -56,6 +58,7 @@ COPY ultima-settings/ ultima-settings/
 RUN set -euo pipefail && \
     mkdir -p /out/usr/bin && \
     for ws in ultima-apps ultima-security ultima-search ultima-shell ultima-ai ultima-settings; do \
+        case " ${ONLY:-$ws} " in *" ${ws} "*) ;; *) continue ;; esac; \
         echo "=== Testing & building workspace: ${ws} ===" && \
         cargo test --workspace --locked --manifest-path "/build/${ws}/Cargo.toml" && \
         cargo build --release --workspace --locked --manifest-path "/build/${ws}/Cargo.toml" && \
@@ -74,6 +77,7 @@ RUN mkdir -p /out/usr/share/backgrounds/ultima && \
 # install-ultima recipe where a fork keeps Ultima's files apart from upstream's (Clock).
 RUN set -euo pipefail && \
     for fork in /build/ultima-apps/forks/*/; do \
+        name=$(basename "${fork}"); case " ${ONLY:-$name} " in *" ${name} "*) ;; *) continue ;; esac; \
         echo "=== Building fork: ${fork} ===" && cd "${fork}" && \
         channel=stable && \
         if [ -f rust-toolchain.toml ]; then channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml); fi && \
@@ -91,6 +95,7 @@ RUN set -euo pipefail && \
 RUN set -euo pipefail && \
     for app in /build/ultima-apps/apps/*/; do \
         [ -f "${app}Cargo.toml" ] || continue; \
+        name=$(basename "${app}"); case " ${ONLY:-$name} " in *" ${name} "*) ;; *) continue ;; esac; \
         echo "=== Building app: ${app} ===" && cd "${app}" && \
         env -u CARGO_TARGET_DIR cargo build --release --locked --workspace && \
         for bin in $(find target/release -maxdepth 1 -type f -executable ! -name '*.d'); do \

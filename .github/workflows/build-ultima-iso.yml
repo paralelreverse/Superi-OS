@@ -10,9 +10,41 @@ on:
 permissions:
   contents: read
 
+# The slow parts are built side by side and kept (scripts/build-parts.py), so that a second
+# ISO after a small change does not wait for everything again.
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs: {parts: "${{ steps.p.outputs.parts }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: echo "parts=$(python3 scripts/build-parts.py list)" >> "$GITHUB_OUTPUT"
+
+  part:
+    name: Part ${{ matrix.part }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: key
+        run: echo "key=$(python3 scripts/build-parts.py key ${{ matrix.part }})" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache@v4
+        with: {path: "${{ matrix.part }}.tar.zst", key: "${{ steps.key.outputs.key }}"}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          python3 scripts/build-parts.py build ${{ matrix.part }} ${{ matrix.part }}.tar.zst
+      - uses: actions/upload-artifact@v4
+        with: {name: "part-${{ matrix.part }}", path: "${{ matrix.part }}.tar.zst", compression-level: 0, retention-days: 1, if-no-files-found: error}
+
   iso:
     name: Build and package
+    needs: part
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -25,10 +57,21 @@ jobs:
           sudo apt-get install -y -qq podman skopeo squashfs-tools xorriso mtools dosfstools \
             isomd5sum grub-common grub-pc-bin
           df -h /
+      - uses: actions/download-artifact@v4
+        with: {pattern: "part-*", merge-multiple: true, path: packed}
+      - name: Unpack the parts
+        run: |
+          mkdir parts
+          for f in packed/*.tar.zst; do
+            stage=$(basename "$f" .tar.zst); case $stage in rust-*) stage=rust-builder ;; esac
+            mkdir -p "parts/$stage"; sudo tar --xattrs --xattrs-include='user.*' -xf "$f" -C "parts/$stage"; rm "$f"
+          done
+          sudo du -sh parts/*
       - name: Build the image, check it, build the ISO
         env:
           # Installed systems track this image for updates (bootc upgrade).
           IMAGE_REF: ghcr.io/${{ github.repository_owner }}/protos:latest
+          PARTS: ${{ github.workspace }}/parts
         run: bash scripts/build-iso.sh
       # The plain .iso, not a zip that has to be unpacked first. GitHub shows its SHA256.
       - uses: actions/upload-artifact@v7

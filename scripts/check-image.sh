@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Runs inside the finished image (scripts/build-iso.sh). Names every problem before it says no.
+problems=0
+ok() { # ok "what is wrong otherwise" command ...
+  local what=$1; shift
+  "$@" > /tmp/said 2>&1 && return
+  echo "PROBLEM: ${what}"; tail -5 /tmp/said; problems=$((problems + 1))
+}
+none() { local what=$1; shift; ! "$@" > /tmp/said 2>&1 && return; echo "PROBLEM: ${what}"; head -20 /tmp/said; problems=$((problems + 1)); }
+theme=/usr/share/cosmic/com.system76.CosmicTheme
+
+for bin in ultima-applet-{start,control-dashboard,downloads,hub,taskview,trash,clock} ultima-hubd ultima-secpakd \
+  ultima-perm-guard ultima-freezer ultima-searchd ultima-enrichd ultima-ai-dispatch ultima-ai-rankerd ultima-assistant \
+  ultima-alarmd ultima-settings-app ultima-hid-helper ultima-ext-tier-a ultima-welcome cosmic-settings cosmic-monitor \
+  cosmic-files cosmic-player ultima-store ultima-music ultima-photos llama-server whisper-cli \
+  ultima-ai-allowed ultima-transcribe ultima-speak ultima-vision-worker; do
+  ok "program ${bin} is missing" test -x "/usr/bin/${bin}"
+done
+ok "llama-server does not start" llama-server --version
+ok "whisper-cli does not start" whisper-cli --help
+ok "the Python parts of the AI are missing" python3 -c "import numpy, PIL, onnxruntime"
+ok "Settings is not our Settings" test "$(readlink /usr/bin/ultima-settings-app)" = cosmic-settings
+for f in model/model.gguf model/pictures.gguf model/LICENSE search/model.gguf voice/whisper.bin voice/speech-finder.bin \
+  speech/onnx/{vocoder,text_encoder,vector_estimator,duration_predictor}.onnx speech/voice_styles/F1.json speech/LICENSE \
+  faces/find.onnx faces/compare.onnx; do
+  ok "AI model ${f} is missing" test -s "/usr/share/ultima/ai/${f}"
+done
+
+ok "start icon" test -f /usr/share/icons/hicolor/scalable/apps/ultima-start-symbolic.svg
+ok "device pictures" test -f /usr/share/icons/hicolor/scalable/devices/protos-device-headphones.svg
+ok "wallpaper picture" test -s /usr/share/backgrounds/ultima/ultima-amber-canopy.png
+for mode in Dark Light; do
+  ok "wallpaper setting ${mode}" grep -q ultima-amber-canopy.png "/usr/share/cosmic/com.system76.CosmicBackground.${mode}/v1/all"
+done
+ok "panel layout" test -f /usr/share/cosmic/com.system76.CosmicPanel.Panel/v1/plugins_wings
+ok "outline of the active window" grep -qx false /usr/share/cosmic/com.system76.CosmicComp/v1/active_hint
+ok "outline of the active window (theme)" grep -qx 0 "${theme}.Dark/v2/active_hint"
+ok "the panel is not frosted" grep -qx true "${theme}.Dark/v2/frosted_panel"
+ok "the dark theme is not gold" grep -qi 'base: "#D4A853' "${theme}.Dark/v2/accent"
+echo "light theme: $(tr -d "\n" < "${theme}.Light/v2/accent" | cut -c1-60)"
+for name in start greeter login; do ok "sound ${name}" test -s "/usr/share/sounds/protos/${name}.wav"; done
+
+none "old names in the app menu" grep -E '^(Generic)?Name(\[|=).*(COSMIC|Ultima|SuperiOS)' -r /usr/share/applications
+none "old system name" grep -i "ultima" /etc/os-release /etc/system-release
+ok "the system is not called ProtOS 0.1" grep -q '^PRETTY_NAME="ProtOS 0.1' /etc/os-release
+for old in kde-connect scrcpy gnome-system-monitor rocm-llvm-static; do none "${old} is in the image" rpm -q "${old}"; done
+ok "Proto-link is missing" test -e /var/lib/flatpak/exports/share/applications/io.github.homebound.Homebound.desktop
+
+ok "hibernation" test -x /usr/libexec/ultima/ultima-hibernate-setup
+ok "check after updates" test -x /etc/greenboot/check/required.d/50-ultima-core.sh
+none "greenboot restarts PCs without internet" test -e /usr/lib/greenboot/check/required.d/01_repository_dns_check.sh
+ok "first-start wizard" test -f /etc/xdg/autostart/org.ultima.Welcome.desktop
+none "two first-start wizards" grep -l cosmic-initial-setup -r /etc/xdg/autostart
+ok "clipboard" grep -q "^COSMIC_DATA_CONTROL_ENABLED=1" /etc/environment
+for unit in pcscd.socket ultima-hibernate-setup.timer nvidia-fallback.service ultima-ai.socket ultima-sound-start.service \
+  ultima-sound-greeter.service ultima-store-list.timer firewalld.service; do
+  ok "${unit} is not switched on" systemctl is-enabled "${unit}"
+done
+kernel=$(rpm -q kernel-core --qf '%{version}-%{release}.%{arch}')
+ok "no NVIDIA driver for kernel ${kernel}" modinfo -k "${kernel}" nvidia-drm
+
+[ "${problems}" = 0 ] || { echo "=== ${problems} problems in ${IMAGE_TAG:-the image}, no ISO is made ==="; exit 1; }
+echo "=== Everything is in ${IMAGE_TAG:-the image} ==="
