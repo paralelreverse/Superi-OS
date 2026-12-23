@@ -16,6 +16,8 @@ pub const APP_ID: &str = "org.ultima.Shell.DownloadsStack";
 #[derive(Debug, Clone)]
 pub enum Message {
     TogglePopup,
+    /// Esc closes the window, like every menu.
+    Escape,
     PopupClosed(Id),
     Refresh,
     OpenItem(PathBuf),
@@ -62,6 +64,16 @@ impl cosmic::Application for DownloadsStackApplet {
         Some(Message::PopupClosed(id))
     }
 
+    fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
+        cosmic::iced::event::listen_with(|event, _, _| match event {
+            cosmic::iced::Event::Keyboard(cosmic::iced::keyboard::Event::KeyPressed {
+                key: cosmic::iced::keyboard::Key::Named(cosmic::iced::keyboard::key::Named::Escape),
+                ..
+            }) => Some(Message::Escape),
+            _ => None,
+        })
+    }
+
     fn view(&self) -> Element<'_, Self::Message> {
         self.core
             .applet
@@ -106,6 +118,8 @@ impl cosmic::Application for DownloadsStackApplet {
 
     fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
         match message {
+            Message::Escape if self.popup.is_some() => self.update(Message::TogglePopup),
+            Message::Escape => Task::none(),
             Message::TogglePopup => {
                 if let Some(p) = self.popup.take() {
                     return cosmic::task::message(cosmic::Action::Surface(destroy_popup(p)));

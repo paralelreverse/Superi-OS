@@ -45,6 +45,8 @@ pub struct AppTile {
 #[derive(Debug, Clone)]
 pub enum Message {
     TogglePopup,
+    /// Esc closes the window, like every menu.
+    Escape,
     PopupClosed(Id),
     SearchChanged(String),
     ClearSearch,
@@ -359,6 +361,16 @@ impl cosmic::Application for StartMenuApplet {
         Some(Message::PopupClosed(id))
     }
 
+    fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
+        cosmic::iced::event::listen_with(|event, _, _| match event {
+            cosmic::iced::Event::Keyboard(cosmic::iced::keyboard::Event::KeyPressed {
+                key: cosmic::iced::keyboard::Key::Named(cosmic::iced::keyboard::key::Named::Escape),
+                ..
+            }) => Some(Message::Escape),
+            _ => None,
+        })
+    }
+
     fn view(&self) -> Element<'_, Self::Message> {
         self.core
             .applet
@@ -397,6 +409,8 @@ impl cosmic::Application for StartMenuApplet {
 
     fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
         match message {
+            Message::Escape if self.popup.is_some() => self.update(Message::TogglePopup),
+            Message::Escape => Task::none(),
             Message::TogglePopup => {
                 if self.popup.is_some() {
                     return self.close();

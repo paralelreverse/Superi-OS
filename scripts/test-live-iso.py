@@ -150,9 +150,10 @@ class PC:
 
     def click(self, x, y):
         """Click at a point of the 1280x800 screen."""
-        self.call("input-send-event", events=[{"type": "abs", "data": {"axis": "x", "value": x * 32767 // 1280}},
-                                              {"type": "abs", "data": {"axis": "y", "value": y * 32767 // 800}}])
-        time.sleep(.2)
+        for near in 3, 0:               # twice: the first movement after a rest can get lost
+            self.call("input-send-event", events=[{"type": "abs", "data": {"axis": "x", "value": (x - near) * 32767 // 1280}},
+                                                  {"type": "abs", "data": {"axis": "y", "value": (y - near) * 32767 // 800}}])
+            time.sleep(.2)
         for down in True, False:
             self.call("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": down}}])
             time.sleep(.1)

@@ -62,6 +62,8 @@ pub enum Message {
     Tick,
     Nothing,
     TogglePopup,
+    /// Esc closes the window, like every menu.
+    Escape,
     PopupClosed(Id),
     Symbols(Symbols),
     Details(Details),
@@ -365,7 +367,16 @@ impl cosmic::Application for ControlDashboardApplet {
     }
 
     fn subscription(&self) -> Subscription<Self::Message> {
-        cosmic::iced::time::every(Duration::from_secs(3)).map(|_| Message::Tick)
+        Subscription::batch([
+            cosmic::iced::time::every(Duration::from_secs(3)).map(|_| Message::Tick),
+            cosmic::iced::event::listen_with(|event, _, _| match event {
+                cosmic::iced::Event::Keyboard(cosmic::iced::keyboard::Event::KeyPressed {
+                    key: cosmic::iced::keyboard::Key::Named(cosmic::iced::keyboard::key::Named::Escape),
+                    ..
+                }) => Some(Message::Escape),
+                _ => None,
+            }),
+        ])
     }
 
     fn view(&self) -> Element<'_, Self::Message> {
@@ -452,6 +463,8 @@ impl cosmic::Application for ControlDashboardApplet {
             }
             Message::Nothing => Task::none(),
             Message::Refresh => Task::batch([Self::refresh_symbols(), Self::refresh_details()]),
+            Message::Escape if self.popup.is_some() => self.update(Message::TogglePopup),
+            Message::Escape => Task::none(),
             Message::TogglePopup => {
                 if self.popup.is_some() {
                     return self.close();

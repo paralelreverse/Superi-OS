@@ -104,6 +104,8 @@ pub enum Message {
     /// Draws the panel again, so the time stays right.
     Tick,
     TogglePopup,
+    /// Esc closes the window, like every menu.
+    Escape,
     PopupClosed(Id),
     PrevMonth,
     NextMonth,
@@ -151,7 +153,16 @@ impl cosmic::Application for ClockApplet {
     }
 
     fn subscription(&self) -> Subscription<Self::Message> {
-        cosmic::iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick)
+        Subscription::batch([
+            cosmic::iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
+            cosmic::iced::event::listen_with(|event, _, _| match event {
+                cosmic::iced::Event::Keyboard(cosmic::iced::keyboard::Event::KeyPressed {
+                    key: cosmic::iced::keyboard::Key::Named(cosmic::iced::keyboard::key::Named::Escape),
+                    ..
+                }) => Some(Message::Escape),
+                _ => None,
+            }),
+        ])
     }
 
     fn view(&self) -> Element<'_, Self::Message> {
@@ -239,6 +250,8 @@ impl cosmic::Application for ClockApplet {
     fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
         match message {
             Message::Tick => Task::none(),
+            Message::Escape if self.popup.is_some() => self.update(Message::TogglePopup),
+            Message::Escape => Task::none(),
             Message::TogglePopup => {
                 if let Some(p) = self.popup.take() {
                     return cosmic::task::message(cosmic::Action::Surface(destroy_popup(p)));
