@@ -46,6 +46,10 @@ pub enum Message {
     Select(View),
     Search(String),
     ClearSearch,
+    /// Nothing more was typed for a moment.
+    AskContent(String),
+    /// The file search has looked at what the photos show: the question, the photos, and whether it is still looking.
+    FoundByContent(String, Vec<PathBuf>, bool),
     SetGranularity(Granularity),
     ToggleSection(Section),
     LibraryLoaded(Library),
@@ -72,6 +76,8 @@ pub struct PhotosApp {
     loading: bool,
     view: View,
     query: String,
+    /// Photos that show what is searched for.
+    by_content: HashSet<PathBuf>,
     granularity: Granularity,
     expanded: HashSet<Section>,
     /// Thumbnail per photo; `None` once tried and failed (placeholder tile).
@@ -111,6 +117,40 @@ fn scan_task() -> Task<Message> {
     )
 }
 
+/// Asks the file search a little later, so that not every letter is a question.
+fn ask_later(query: String, milliseconds: u64) -> Task<Message> {
+    if query.trim().chars().count() < 3 {
+        return Task::none();
+    }
+    Task::perform(
+        async move {
+            tokio::time::sleep(std::time::Duration::from_millis(milliseconds)).await;
+            query
+        },
+        |query| cosmic::Action::App(Message::AskContent(query)),
+    )
+}
+
+async fn ask_search(query: &str) -> Option<(Vec<PathBuf>, bool)> {
+    let name = "org.ultima.Search";
+    let reply = zbus::Connection::session()
+        .await
+        .ok()?
+        .call_method(Some(name), "/org/ultima/Search", Some(name), "Search", &(query, "photos", 50u32))
+        .await
+        .ok()?;
+    let text: String = reply.body().deserialize().ok()?;
+    let found: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let photos = found["hits"]
+        .as_array()?
+        .iter()
+        .filter_map(|h| h["path"].as_str())
+        // The home folder can be written in two ways.
+        .flat_map(|p| [PathBuf::from(p), std::fs::canonicalize(p).unwrap_or_default()])
+        .collect();
+    Some((photos, found["more_coming"] == true))
+}
+
 fn thumb_task(mut pending: Vec<PathBuf>) -> Task<Message> {
     if pending.is_empty() {
         return Task::none();
@@ -127,7 +167,14 @@ fn open_with_default_app(path: &Path) -> std::io::Result<()> {
 
 impl PhotosApp {
     fn visible(&self) -> Vec<&Photo> {
-        self.library.filter(&self.view, &self.query)
+        if self.query.trim().is_empty() {
+            return self.library.filter(&self.view, "");
+        }
+        self.library
+            .photos
+            .iter()
+            .filter(|p| self.view.includes(p) && (p.matches_query(&self.query) || self.by_content.contains(&p.path)))
+            .collect()
     }
 
     /// Thumbnails still to resolve, in grid order.
@@ -362,7 +409,7 @@ impl PhotosApp {
 
         items = items
             .push(
-                search_input("Search people, places, tags…", &self.query)
+                search_input("Search what is in them", &self.query)
                     .on_input(Message::Search)
                     .on_clear(Message::ClearSearch),
             )
@@ -441,31 +488,26 @@ impl PhotosApp {
             }
         }
 
-        // Object Tags (YOLO)
+        // Labels other programs have written into photos.
         let objects = lib.object_counts();
         let objects_open = self.expanded.contains(&Section::Objects);
-        items = items
-            .push(Space::new().height(Length::Fixed(6.0)))
-            .push(
-                Row::new()
-                    .align_y(Alignment::Center)
-                    .push(Space::new().width(Length::Fixed(15.0)))
-                    .push(text::caption("OBJECT TAGS").width(Length::Fill))
-                    .push(
-                        button::custom(text::body(if objects_open { "▾" } else { "▸" }))
-                            .class(cosmic::theme::Button::Text)
-                            .padding([4, 6])
-                            .on_press(Message::ToggleSection(Section::Objects)),
-                    ),
-            );
-        if objects_open {
-            if objects.is_empty() {
-                items = items.push(
+        if !objects.is_empty() {
+            items = items
+                .push(Space::new().height(Length::Fixed(6.0)))
+                .push(
                     Row::new()
+                        .align_y(Alignment::Center)
                         .push(Space::new().width(Length::Fixed(15.0)))
-                        .push(text::caption("Appear after Search indexes your photos")),
+                        .push(text::caption("LABELS").width(Length::Fill))
+                        .push(
+                            button::custom(text::body(if objects_open { "▾" } else { "▸" }))
+                                .class(cosmic::theme::Button::Text)
+                                .padding([4, 6])
+                                .on_press(Message::ToggleSection(Section::Objects)),
+                        ),
                 );
-            }
+        }
+        if objects_open {
             for c in objects {
                 let v = View::Object(c.label.clone());
                 let active = self.view == v;
@@ -595,17 +637,19 @@ impl PhotosApp {
         if self.loading && self.library.is_empty() {
             page = page.push(text::body("Scanning your photo folders…"));
         } else if self.library.is_empty() {
-            let roots: Vec<String> = default_roots().iter().map(|r| r.display().to_string()).collect();
+            let roots: Vec<String> = default_roots()
+                .iter()
+                .map(|r| r.file_name().unwrap_or(r.as_os_str()).to_string_lossy().into_owned())
+                .collect();
             page = page.push(text::body(format!(
-                "No photos found in {}. Use Import Photos to copy some in.",
+                "No photos in {} yet. \"Import Photos\" copies some in.",
                 roots.join(", ")
             )));
         } else if shown.is_empty() {
             page = page.push(text::body("No photos here."));
         } else if self.library.indexed_count() == 0 {
             page = page.push(text::caption(
-                "Faces, objects and places appear once Ultima Search has indexed your photos. \
-                 Until then, photos are grouped by EXIF date and folder.",
+                "People and places appear here later, when the PC has had time to look at your photos.",
             ));
         }
 
@@ -663,6 +707,7 @@ impl cosmic::Application for PhotosApp {
             limit: PAGE,
             status: None,
             who: None,
+            by_content: HashSet::new(),
         };
         (app, scan_task())
     }
@@ -721,10 +766,32 @@ impl cosmic::Application for PhotosApp {
             Message::Search(q) => {
                 self.query = q;
                 self.limit = PAGE;
-                thumb_task(self.pending_thumbs())
+                self.by_content.clear();
+                Task::batch([thumb_task(self.pending_thumbs()), ask_later(self.query.clone(), 400)])
+            }
+            Message::AskContent(q) => {
+                if q != self.query {
+                    return Task::none();
+                }
+                Task::perform(
+                    async move {
+                        let (photos, more) = ask_search(&q).await.unwrap_or_default();
+                        (q, photos, more)
+                    },
+                    |(q, photos, more)| cosmic::Action::App(Message::FoundByContent(q, photos, more)),
+                )
+            }
+            Message::FoundByContent(q, photos, more) => {
+                if q != self.query {
+                    return Task::none();
+                }
+                self.by_content = photos.into_iter().collect();
+                let again = if more { ask_later(q, 1500) } else { Task::none() };
+                Task::batch([thumb_task(self.pending_thumbs()), again])
             }
             Message::ClearSearch => {
                 self.query.clear();
+                self.by_content.clear();
                 thumb_task(self.pending_thumbs())
             }
             Message::SetGranularity(g) => {
