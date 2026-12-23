@@ -182,6 +182,10 @@ class PC:
                 return True
             if self.vm.poll() is not None:
                 return marker in open(self.serial, errors="replace").read()
+            state = self.call("query-status").get("return", {}).get("status")
+            if state != "running":
+                need(False, f"PC stays awake (it is '{state}')")
+                return False
             self.shot()
             time.sleep(every)
         return False

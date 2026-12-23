@@ -29,6 +29,13 @@ done
 systemctl --global disable ultima-backup-auto.timer ultima-backup-auto.path 2>/dev/null || true
 rm -f /etc/xdg/autostart/org.ultima.Welcome.desktop
 
+# Never sleep and keep the screen on. COSMIC sends an idle PC to sleep after 30 minutes
+# (15 on battery), which stopped every longer installation in the middle.
+systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+idle=/usr/share/cosmic/com.system76.CosmicIdle/v1
+mkdir -p "$idle"
+for key in screen_off_time suspend_on_battery_time suspend_on_ac_time; do printf None > "$idle/$key"; done
+
 # --- "Install ProtOS" on the panel ---------------------------------------------
 desktop=/usr/share/applications/liveinst.desktop
 sed -i -E -e 's|^Name=.*|Name=Install ProtOS|' -e '/^Name\[/d' -e 's|^Icon=.*|Icon=ultima-start-symbolic|' "$desktop"
