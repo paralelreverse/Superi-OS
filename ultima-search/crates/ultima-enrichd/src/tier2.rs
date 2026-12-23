@@ -125,9 +125,10 @@ pub async fn generate_embedding_256d(endpoint_url: &str, text: &str) -> Option<V
         .ok()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "embeddinggemma-2".into());
-    let clipped: String = text.chars().take(2000).collect();
+    // The words in front are how this model was taught to tell documents from questions.
+    let clipped = format!("title: none | text: {}", text.chars().take(2000).collect::<String>());
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(60))
         .build()
         .ok()?;
     let resp = client

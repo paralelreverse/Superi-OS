@@ -78,8 +78,10 @@ echo "=== [PROOF GATE 2/3] Verifying binaries, desktop assets, wallpaper & .ron 
   test -x /usr/bin/llama-server && /usr/bin/llama-server --version
   test "$(readlink /usr/bin/ultima-settings-app)" = cosmic-settings
   for name in start greeter login; do test -s "/usr/share/sounds/protos/${name}.wav"; done
-  test "$(stat -c %s /usr/share/ultima/ai/model/model.gguf)" = 1099627808
-  test -s /usr/share/ultima/ai/model/LICENSE
+  for f in model/model.gguf model/LICENSE search/model.gguf voice/whisper.bin voice/speech-finder.bin speech/onnx/vocoder.onnx \
+           speech/voice_styles/F1.json speech/LICENSE faces/find.onnx faces/compare.onnx; do
+    test -s "/usr/share/ultima/ai/${f}" || { echo "MISSING AI MODEL: ${f}"; exit 1; }
+  done
   if rpm -q kde-connect scrcpy gnome-system-monitor | grep -v "not installed"; then echo "REPLACED APPS ARE STILL THERE"; exit 1; fi
   test -x /usr/libexec/ultima/ultima-hibernate-setup
   test -x /etc/greenboot/check/required.d/50-ultima-core.sh

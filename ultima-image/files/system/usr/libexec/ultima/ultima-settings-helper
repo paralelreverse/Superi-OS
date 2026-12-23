@@ -49,7 +49,8 @@ case "${1:-}" in
       off)
         rm -f /var/lib/ultima/ai-on
         touch /var/lib/ultima/ai-off
-        systemctl stop ultima-ai.socket ultima-ai-proxy.service ultima-llama-server.service
+        systemctl stop ultima-ai.socket ultima-ai-search.socket ultima-ai-proxy.service ultima-ai-search-proxy.service \
+          ultima-llama-server.service ultima-ai-search.service
         ;;
       *) fail "Unknown choice." ;;
     esac

@@ -151,6 +151,8 @@ pub async fn try_embed_256d(endpoint: &str, text: &str) -> Option<Vec<f32>> {
         .ok()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "embeddinggemma-2".into());
+    // The search model has its own door. Tests and other set-ups name one address for everything.
+    let endpoint = if endpoint.ends_with(":11435") { "http://127.0.0.1:11437" } else { endpoint };
     let client = reqwest::Client::builder()
         .timeout(Duration::from_millis(400))
         .build()

@@ -5,6 +5,7 @@
 # anyway; that choice is kept in the two files.
 [Unit]
 Description=ProtOS: door to the AI on this PC
+Wants=ultima-ai-search.socket
 ConditionPathExists=!/var/lib/ultima/ai-off
 ConditionPathExists=|/var/lib/ultima/ai-on
 ConditionMemory=|>=6656M

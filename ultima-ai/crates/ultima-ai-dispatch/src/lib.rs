@@ -34,6 +34,15 @@ pub fn base_llama_server_args(model_path: &Path, pictures: Option<&Path>, port: 
     args
 }
 
+/// Arguments for the small model that turns texts into meaning (EmbeddingGemma 2). It is fast enough on
+/// the processor, and leaves the graphics card to the assistant.
+pub fn search_server_args(model_path: &Path, port: u16) -> Vec<String> {
+    ["--host", "127.0.0.1", "--port", &port.to_string(), "--model", &model_path.to_string_lossy(), "--alias", "embeddinggemma-2",
+        "--embeddings", "--ctx-size", "2048", "--parallel", "1", "-ngl", "0"]
+        .map(str::to_string)
+        .to_vec()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

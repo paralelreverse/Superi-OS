@@ -53,6 +53,11 @@ pub enum Message {
     ThumbnailsReady(Vec<(PathBuf, Option<PathBuf>)>, Vec<PathBuf>),
     ClickPhoto(PathBuf),
     ToggleFavorite,
+    /// "Who is this?"
+    AskWho,
+    WhoChanged(String),
+    SaveWho,
+    WhoSaved(Result<String, String>),
     OpenSelected,
     ShowInFolder,
     ShowMore,
@@ -75,6 +80,24 @@ pub struct PhotosApp {
     favorites: FavoritesStore,
     limit: usize,
     status: Option<String>,
+    /// Name being typed for the person in the chosen photo.
+    who: Option<String>,
+}
+
+/// Tells the face finder who is in a photo. It gives the name to the same face in the other photos too.
+fn name_person(name: &str, photo: &Path) -> Result<String, String> {
+    let out = std::process::Command::new("ultima-vision-worker")
+        .args(["--name", name])
+        .arg(photo)
+        .output()
+        .map_err(|_| "The part that recognises faces is missing.".to_string())?;
+    if !out.status.success() {
+        let said = String::from_utf8_lossy(&out.stderr);
+        return Err(said.lines().last().unwrap_or("No face was found in this photo.").to_string());
+    }
+    let answer = String::from_utf8_lossy(&out.stdout);
+    let photos: u32 = answer.chars().filter(char::is_ascii_digit).collect::<String>().parse().unwrap_or(1);
+    Ok(if photos == 1 { format!("{name} is in this photo.") } else { format!("{name} was found in {photos} photos.") })
 }
 
 fn scan_task() -> Task<Message> {
@@ -479,6 +502,7 @@ impl PhotosApp {
                     button::standard(if fav { "★ Favorite" } else { "☆ Favorite" })
                         .on_press(Message::ToggleFavorite),
                 )
+                .push(button::standard("Who is this?").on_press(Message::AskWho))
                 .push(button::standard("Open").on_press(Message::OpenSelected))
                 .push(button::standard("Show in Folder").on_press(Message::ShowInFolder))
                 .push(Space::new().width(Length::Fixed(12.0)));
@@ -638,6 +662,7 @@ impl cosmic::Application for PhotosApp {
             favorites: FavoritesStore::load_default(),
             limit: PAGE,
             status: None,
+            who: None,
         };
         (app, scan_task())
     }
@@ -653,6 +678,26 @@ impl cosmic::Application for PhotosApp {
             .width(Length::Fill)
             .height(Length::Fill)
             .push(container(self.header(count)).padding([12, 18, 0, 18]));
+        if let Some(who) = &self.who {
+            content = content.push(
+                container(
+                    Row::new()
+                        .spacing(8)
+                        .align_y(Alignment::Center)
+                        .push(text::body("Name of the person"))
+                        .push(
+                            cosmic::widget::text_input::text_input("Name", who)
+                                .on_input(Message::WhoChanged)
+                                .on_submit(|_| Message::SaveWho)
+                                .width(Length::Fixed(260.0)),
+                        )
+                        .push(button::suggested("Save").on_press(Message::SaveWho))
+                        .push(button::standard("Cancel").on_press(Message::AskWho))
+                        .push(text::caption("All photos with the same face get this name. It stays on this PC.")),
+                )
+                .padding([0, 18]),
+            );
+        }
         if let Some(status) = &self.status {
             content = content.push(container(text::caption(status.clone())).padding([0, 18]));
         }
@@ -737,6 +782,40 @@ impl cosmic::Application for PhotosApp {
                 }
                 Task::none()
             }
+            Message::AskWho => {
+                self.who = if self.who.is_some() { None } else { Some(String::new()) };
+                self.status = None;
+                Task::none()
+            }
+            Message::WhoChanged(name) => {
+                self.who = Some(name);
+                Task::none()
+            }
+            Message::SaveWho => {
+                let (Some(name), Some(path)) = (self.who.take(), self.selected.clone()) else {
+                    return Task::none();
+                };
+                if name.trim().is_empty() {
+                    return Task::none();
+                }
+                self.status = Some("Looking for the same face in your photos…".into());
+                Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || name_person(name.trim(), &path)).await.unwrap_or_else(|e| Err(e.to_string()))
+                    },
+                    |r| cosmic::Action::App(Message::WhoSaved(r)),
+                )
+            }
+            Message::WhoSaved(result) => match result {
+                Ok(text) => {
+                    self.status = Some(text);
+                    scan_task()
+                }
+                Err(text) => {
+                    self.status = Some(text);
+                    Task::none()
+                }
+            },
             Message::OpenSelected => {
                 if let Some(path) = &self.selected {
                     if let Err(e) = open_with_default_app(path) {

@@ -12,6 +12,8 @@ use ultima_security_core::validate::{is_safe_cgroup_rel_path, is_valid_policy_ap
 pub const ASSISTANT_APP_ID: &str = "org.ultima.Assistant";
 pub const ASSISTANT_SCOPE_SUFFIX: &str = "/app-ultima-assistant.scope";
 pub const DEFAULT_LLAMA_PORT: u16 = 11435;
+/// The model behind the assistant's memory (ultima-ai-search.socket).
+pub const SEARCH_MODEL_PORT: u16 = 11437;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockedCgroupScope {
@@ -111,8 +113,8 @@ pub fn render_nft_kill_script_with_llama_port(
         if level > 0 {
             if entry.is_assistant_scope() {
                 script.push_str(&format!(
-                    "        socket cgroupv2 level {} \"{}\" oifname \"lo\" tcp dport {} accept comment \"allow-llama:{}\"\n",
-                    level, entry.cgroup_rel_path, llama_port, entry.app_id
+                    "        socket cgroupv2 level {} \"{}\" oifname \"lo\" tcp dport {{ {}, {} }} accept comment \"allow-llama:{}\"\n",
+                    level, entry.cgroup_rel_path, llama_port, SEARCH_MODEL_PORT, entry.app_id
                 ));
             }
             script.push_str(&format!(
@@ -186,7 +188,7 @@ mod tests {
         assert!(!nft.contains("        oifname \"lo\" accept\n"));
 
         // Assistant scope gets scoped loopback accept to llama-server port BEFORE its drop rule
-        let allow_rule = "socket cgroupv2 level 5 \"user.slice/user-1000.slice/user@1000.service/app.slice/app-ultima-assistant.scope\" oifname \"lo\" tcp dport 11435 accept";
+        let allow_rule = "socket cgroupv2 level 5 \"user.slice/user-1000.slice/user@1000.service/app.slice/app-ultima-assistant.scope\" oifname \"lo\" tcp dport { 11435, 11437 } accept";
         let lo_pos = nft.find(allow_rule).expect("scoped assistant loopback accept rule");
         let drop_pos = nft
             .find("app-ultima-assistant.scope\" drop")

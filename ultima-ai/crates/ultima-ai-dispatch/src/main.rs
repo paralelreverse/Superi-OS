@@ -1,5 +1,6 @@
 //! `ultima-ai-dispatch` starts `llama-server` with the model of the system, in the way that suits this
 //! PC's graphics card and processor. Runs as `ultima-llama-server.service`, only while it is needed.
+//! `--search` starts the search model instead (`ultima-ai-search.service`).
 
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -30,6 +31,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
         println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(());
+    }
+
+    if std::env::args().any(|a| a == "--search") {
+        let mut cmd = Command::new("/usr/bin/llama-server");
+        cmd.args(ultima_ai_dispatch::search_server_args(Path::new("/usr/share/ultima/ai/search/model.gguf"), port));
+        cmd.env("GGML_VK_VISIBLE_DEVICES", "");
+        return Err(cmd.exec().into());
     }
 
     let Some(model) = model else {

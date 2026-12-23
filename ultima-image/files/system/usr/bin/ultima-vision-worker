@@ -1,0 +1,170 @@
+#!/usr/bin/python3
+"""Finds the people in photos, only on this PC.
+
+ultima-vision-worker <photo>                 the faces in it as JSON, for the file search
+ultima-vision-worker --name "Ana" <photo>    says who is in it: the largest face nobody has named yet.
+                                             All photos seen so far with the same face get the name too.
+
+Finding faces: YuNet (MIT). Telling them apart: SFace (Apache-2.0). Both from the OpenCV model zoo. A face
+is kept as 128 numbers in ~/.local/share/ultima/faces.sqlite, names in ultima/contacts/face_embeddings.json.
+"""
+import json, os, sqlite3, sys
+
+import numpy as np
+import onnxruntime as ort
+from PIL import Image, ImageOps
+
+MODEL = "/usr/share/ultima/ai/faces"
+SIZE, SURE, SAME = 640, 0.80, 0.42
+# Where eyes, nose and mouth corners are in the 112 x 112 picture SFace expects.
+PLACES = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]])
+DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ultima")
+NAMES = os.path.join(DATA, "contacts/face_embeddings.json")
+LABEL = "user.ultima.people"
+
+
+def session(name):
+    o = ort.SessionOptions()
+    o.intra_op_num_threads, o.log_severity_level = 2, 3
+    return ort.InferenceSession(f"{MODEL}/{name}.onnx", o, providers=["CPUExecutionProvider"])
+
+
+def find(photo):
+    """[(sure, x, y, w, h, 5 points)] in pixels of the photo, the largest first."""
+    scale = SIZE / max(photo.size)
+    small = photo.resize([max(1, round(s * scale)) for s in photo.size], Image.BILINEAR)
+    canvas = Image.new("RGB", (SIZE, SIZE))
+    canvas.paste(small, (0, 0))
+    blob = np.asarray(canvas, np.float32)[:, :, ::-1].transpose(2, 0, 1)[None]
+    net = session("find")
+    names = [o.name for o in net.get_outputs()]
+    out = dict(zip(names, net.run(None, {net.get_inputs()[0].name: np.ascontiguousarray(blob)})))
+    found = []
+    for step in (8, 16, 32):
+        cls, obj, box, points = (out[f"{k}_{step}"][0] for k in ("cls", "obj", "bbox", "kps"))
+        sure = np.sqrt(np.clip(cls[:, 0], 0, 1) * np.clip(obj[:, 0], 0, 1))
+        for i in np.nonzero(sure > SURE)[0]:
+            row, col = divmod(int(i), SIZE // step)
+            cx, cy = (col + box[i, 0]) * step, (row + box[i, 1]) * step
+            w, h = np.exp(box[i, 2]) * step, np.exp(box[i, 3]) * step
+            p = (points[i].reshape(5, 2) + [col, row]) * step
+            found.append((float(sure[i]), (cx - w / 2) / scale, (cy - h / 2) / scale, w / scale, h / scale, p / scale))
+    found.sort(key=lambda f: -f[0])
+    kept = []
+    for f in found:
+        if all(overlap(f, k) < 0.3 for k in kept):
+            kept.append(f)
+    return sorted(kept, key=lambda f: -f[3] * f[4])
+
+
+def overlap(a, b):
+    w = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    h = min(a[2] + a[4], b[2] + b[4]) - max(a[2], b[2])
+    both = max(w, 0) * max(h, 0)
+    return both / (a[3] * a[4] + b[3] * b[4] - both)
+
+
+def straight(photo, points):
+    """The face turned and scaled so that eyes, nose and mouth are where the model wants them."""
+    a, b = PLACES - PLACES.mean(0), points - points.mean(0)
+    u, s, vt = np.linalg.svd(b.T @ a)            # from the 112 x 112 picture back to the photo
+    d = np.array([1, np.sign(np.linalg.det(u @ vt))])
+    turn = (u * d) @ vt * (s @ d) / (a ** 2).sum()
+    move = points.mean(0) - turn @ PLACES.mean(0)
+    return photo.transform((112, 112), Image.AFFINE, (*turn[0], move[0], *turn[1], move[1]), Image.BILINEAR)
+
+
+def analyse(path):
+    with Image.open(path) as im:
+        im.draft("RGB", (2048, 2048))
+        photo = ImageOps.exif_transpose(im).convert("RGB")
+    faces = [f for f in find(photo) if min(f[3], f[4]) > 36]
+    if not faces:
+        return []
+    net = session("compare")
+    result = []
+    for f in faces[:30]:
+        blob = np.asarray(straight(photo, f[5]), np.float32).transpose(2, 0, 1)[None]
+        v = net.run(None, {net.get_inputs()[0].name: np.ascontiguousarray(blob)})[0].reshape(-1)
+        result.append((f[0], (v / np.linalg.norm(v)).astype(np.float32)))
+    return result
+
+
+def store():
+    os.makedirs(DATA, mode=0o700, exist_ok=True)
+    db = sqlite3.connect(os.path.join(DATA, "faces.sqlite"), timeout=20)
+    os.chmod(os.path.join(DATA, "faces.sqlite"), 0o600)
+    db.execute("CREATE TABLE IF NOT EXISTS faces(path TEXT, time REAL, sure REAL, numbers BLOB, name TEXT)")
+    db.execute("CREATE INDEX IF NOT EXISTS by_path ON faces(path)")
+    return db
+
+
+def look(db, path):
+    """Faces of one photo, from the store if it was seen before: [(rowid, sure, numbers, name)]"""
+    time = os.stat(path).st_mtime
+    known = db.execute("SELECT time FROM faces WHERE path=?", (path,)).fetchone()
+    if not known or known[0] != time:
+        faces = analyse(path)
+        with db:
+            db.execute("DELETE FROM faces WHERE path=?", (path,))
+            # A photo without faces is remembered too, with an empty entry.
+            db.executemany("INSERT INTO faces VALUES(?,?,?,?,NULL)",
+                           [(path, time, s, v.tobytes()) for s, v in faces] or [(path, time, 0, b"")])
+    rows = db.execute("SELECT rowid, sure, numbers, name FROM faces WHERE path=? AND sure>0 ORDER BY rowid", (path,))
+    return [(i, s, np.frombuffer(v, np.float32), n) for i, s, v, n in rows]
+
+
+def label(path, name):
+    """Writes the name to the photo itself, next to names that are already there."""
+    try:
+        now = [p.strip() for p in os.getxattr(path, LABEL).decode().split(",") if p.strip()]
+    except OSError:
+        now = []
+    if name in now:
+        return
+    try:
+        os.setxattr(path, LABEL, ", ".join([*now, name]).encode())
+    except OSError:
+        pass  # a drive that cannot keep labels, or a photo of somebody else
+
+
+def give_name(name, path):
+    db = store()
+    faces = [f for f in look(db, path) if f[3] is None]
+    if not faces:
+        sys.exit("No face without a name was found in this photo.")
+    face = faces[0][2]
+    try:
+        with open(NAMES, encoding="utf-8") as f:
+            people = json.load(f)
+    except (OSError, ValueError):
+        people = []
+    people.append({"contact_name": name, "embedding": [round(float(x), 5) for x in face]})
+    os.makedirs(os.path.dirname(NAMES), exist_ok=True)
+    with open(NAMES + ".new", "w", encoding="utf-8") as f:
+        json.dump(people, f)
+    os.replace(NAMES + ".new", NAMES)
+    tagged = set()
+    with db:
+        for i, p, v in db.execute("SELECT rowid, path, numbers FROM faces WHERE name IS NULL AND sure>0").fetchall():
+            if i == faces[0][0] or float(np.frombuffer(v, np.float32) @ face) >= SAME:
+                db.execute("UPDATE faces SET name=? WHERE rowid=?", (name, i))
+                if os.path.exists(p):
+                    label(p, name)
+                    tagged.add(p)
+    print(json.dumps({"photos": len(tagged)}))
+
+
+def main():
+    if len(sys.argv) == 4 and sys.argv[1] == "--name" and sys.argv[2].strip():
+        give_name(sys.argv[2].strip().replace(",", " "), os.path.abspath(sys.argv[3]))
+    elif len(sys.argv) == 2 and not sys.argv[1].startswith("-"):
+        faces = look(store(), os.path.abspath(sys.argv[1]))
+        print(json.dumps({"objects": [], "faces": [
+            {"confidence": round(s, 3), "embedding": [round(float(x), 5) for x in v], **({"name": n} if n else {})} for _, s, v, n in faces]}))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

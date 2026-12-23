@@ -1,6 +1,5 @@
 //! Shared push-to-talk voice dictation & live captions pipeline:
-//! - Hold `Space` / mic button -> `pw-record` (or `parecord`) 16 kHz mono WAV ->
-//!   Silero VAD + `Parakeet TDT 0.6B v3` INT8 transcription (~100-200 ms)
+//! - Hold `Space` / mic button -> `pw-record` -> `ultima-transcribe` (Whisper, any language)
 //! - Accessibility injection (`wtype` -> `wl-copy` fallback)
 //! - Sliding `LiveCaptionBuffer` and `org.ultima.Accessibility.Voice` D-Bus service.
 
@@ -8,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use zbus::interface;
 
@@ -19,27 +18,6 @@ pub enum VoiceState {
     Idle,
     Listening,
     Transcribing,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct VoicePipelineConfig {
-    pub sample_rate_hz: u32,
-    pub silero_vad_onnx: PathBuf,
-    pub parakeet_tdt_v3_dir: PathBuf,
-    pub silence_endpoint_ms: u32,
-}
-
-impl Default for VoicePipelineConfig {
-    fn default() -> Self {
-        Self {
-            sample_rate_hz: 16_000,
-            silero_vad_onnx: PathBuf::from("/usr/share/ultima/models/tier1/silero_vad.onnx"),
-            parakeet_tdt_v3_dir: PathBuf::from(
-                "/usr/share/ultima/models/tier1/parakeet-tdt-0.6b-v3-int8",
-            ),
-            silence_endpoint_ms: 450,
-        }
-    }
 }
 
 /// Persisted user config for Accessibility push-to-talk dictation & Live Captions
@@ -153,27 +131,6 @@ pub fn is_speech_frame(pcm_i16: &[i16], rms_threshold: f32) -> bool {
     rms >= rms_threshold
 }
 
-/// Record up to `max_secs` of 16 kHz mono WAV audio using `pw-record` (with `parecord` fallback).
-pub fn record_wav_16k(output_path: &Path, max_secs: u32) -> bool {
-    let pw = Command::new("timeout")
-        .arg(max_secs.to_string())
-        .args(["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16"])
-        .arg(output_path)
-        .status();
-    if pw.map(|s| s.code() == Some(0) || s.code() == Some(124)).unwrap_or(false)
-        && output_path.is_file()
-    {
-        return true;
-    }
-    let pa = Command::new("timeout")
-        .arg(max_secs.to_string())
-        .args(["parecord", "--rate=16000", "--channels=1", "--format=s16le", "--file-format=wav"])
-        .arg(output_path)
-        .status();
-    pa.map(|s| s.code() == Some(0) || s.code() == Some(124)).unwrap_or(false)
-        && output_path.is_file()
-}
-
 /// Inject transcribed dictation text into the active Wayland window (`wtype` -> `wl-copy`).
 pub fn inject_dictation_text(text: &str, method: &str) -> &'static str {
     if text.trim().is_empty() {
@@ -206,53 +163,41 @@ pub fn probe_voice_backends() -> serde_json::Value {
         "pw_record": has_binary("pw-record"),
         "wtype": has_binary("wtype"),
         "wl_copy": has_binary("wl-copy"),
-        "sherpa_onnx_offline": has_binary("sherpa-onnx-offline"),
-        "whisper_cli": has_binary("whisper-cli"),
+        "transcribe": has_binary("ultima-transcribe") && has_binary("whisper-cli"),
     })
 }
 
-/// Transcribe a recorded 16 kHz mono WAV file using `sherpa-onnx-offline`
-/// (with `--silero-vad-model` when present), falling back to `whisper-cli`.
-pub fn transcribe_wav_local(wav_path: &Path, cfg: &VoicePipelineConfig) -> Option<String> {
-    if cfg.parakeet_tdt_v3_dir.exists() {
-        let mut cmd = Command::new("sherpa-onnx-offline");
-        cmd.arg(format!("--tokens={}/tokens.txt", cfg.parakeet_tdt_v3_dir.display()));
-        if cfg.silero_vad_onnx.exists() {
-            cmd.arg(format!("--silero-vad-model={}", cfg.silero_vad_onnx.display()));
-        }
-        cmd.arg(wav_path);
-        if let Ok(out) = cmd.output() {
-            if out.status.success() {
-                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                if !text.is_empty() {
-                    return Some(text);
-                }
-            }
-        }
-    }
-    if let Ok(out) = Command::new("whisper-cli")
-        .args(["-nt", "-f"])
-        .arg(wav_path)
-        .output()
-    {
-        if out.status.success() {
-            let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !text.is_empty() {
-                return Some(text);
-            }
-        }
-    }
-    None
+/// Text of a recorded 16 kHz mono WAV file, in whatever language was spoken.
+pub fn transcribe_wav_local(wav_path: &Path) -> Option<String> {
+    let out = Command::new("ultima-transcribe").arg(wav_path).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !text.is_empty()).then_some(text)
+}
+
+/// Records from the microphone until it is stopped, at most two minutes.
+fn start_recording(wav: &Path) -> Option<Child> {
+    let _ = fs::remove_file(wav);
+    Command::new("timeout")
+        .args(["--signal=INT", "120", "pw-record", "--rate", "16000", "--channels", "1", "--format", "s16"])
+        .arg(wav)
+        .stdin(Stdio::null())
+        .spawn()
+        .ok()
+}
+
+/// Ends it the way Ctrl+C would, so that the file is complete.
+fn stop_recording(mut child: Child) {
+    let _ = Command::new("kill").args(["-INT", &child.id().to_string()]).status();
+    let _ = child.wait();
 }
 
 struct VoiceServiceState {
     config: AccessibilityVoiceConfig,
     config_path: PathBuf,
-    pipeline: VoicePipelineConfig,
     state: VoiceState,
     captions: LiveCaptionBuffer,
     last_transcript: String,
-    recording_wav: Option<PathBuf>,
+    recording: Option<(Child, PathBuf)>,
 }
 
 /// D-Bus service exposing `org.ultima.Accessibility.Voice` at `/org/ultima/Accessibility/Voice`.
@@ -267,46 +212,32 @@ impl VoiceAccessibilityService {
             inner: Arc::new(Mutex::new(VoiceServiceState {
                 config,
                 config_path,
-                pipeline: VoicePipelineConfig::default(),
                 state: VoiceState::Idle,
                 captions: LiveCaptionBuffer::new(),
                 last_transcript: String::new(),
-                recording_wav: None,
+                recording: None,
             })),
         }
     }
-}
 
-#[interface(name = "org.ultima.Accessibility.Voice")]
-impl VoiceAccessibilityService {
-    fn start_dictation(&self) -> bool {
-        let wav = std::env::temp_dir().join(format!("ultima_dictation_{}.wav", std::process::id()));
-        let mut guard = self.inner.lock().expect("voice service lock");
-        guard.state = VoiceState::Listening;
-        guard.recording_wav = Some(wav);
-        true
-    }
-
-    fn stop_dictation(&self) -> String {
-        let (wav_opt, pipeline, inject_method) = {
+    /// Ends the recording and gives back what was said. `type_it` also types it into the active window.
+    fn finish_dictation(&self, type_it: bool) -> String {
+        let (recording, inject_method) = {
             let mut guard = self.inner.lock().expect("voice service lock");
             guard.state = VoiceState::Transcribing;
-            (
-                guard.recording_wav.take(),
-                guard.pipeline.clone(),
-                guard.config.inject_method.clone(),
-            )
+            (guard.recording.take(), guard.config.inject_method.clone())
         };
 
-        let transcript = wav_opt
-            .and_then(|wav| {
-                let text = transcribe_wav_local(&wav, &pipeline);
+        let transcript = recording
+            .and_then(|(child, wav)| {
+                stop_recording(child);
+                let text = transcribe_wav_local(&wav);
                 let _ = fs::remove_file(&wav);
                 text
             })
             .unwrap_or_default();
 
-        if !transcript.is_empty() {
+        if type_it && !transcript.is_empty() {
             let _ = inject_dictation_text(&transcript, &inject_method);
         }
 
@@ -318,6 +249,36 @@ impl VoiceAccessibilityService {
             guard.captions.push(transcript.clone(), now_ms, true);
         }
         transcript
+    }
+}
+
+#[interface(name = "org.ultima.Accessibility.Voice")]
+impl VoiceAccessibilityService {
+    /// False when AI is off on this PC, or there is no microphone.
+    fn start_dictation(&self) -> bool {
+        if !Command::new("ultima-ai-allowed").status().is_ok_and(|s| s.success()) {
+            return false;
+        }
+        let dir = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        let wav = dir.join(format!("ultima_dictation_{}.wav", std::process::id()));
+        let mut guard = self.inner.lock().expect("voice service lock");
+        if let Some((child, _)) = guard.recording.take() {
+            stop_recording(child);
+        }
+        guard.recording = start_recording(&wav).map(|child| (child, wav));
+        let started = guard.recording.is_some();
+        guard.state = if started { VoiceState::Listening } else { VoiceState::Idle };
+        started
+    }
+
+    /// Types what was said into the active window, and returns it.
+    fn stop_dictation(&self) -> String {
+        self.finish_dictation(true)
+    }
+
+    /// Only returns what was said, for apps that put it into their own field.
+    fn stop_and_return(&self) -> String {
+        self.finish_dictation(false)
     }
 
     fn set_live_captions_enabled(&self, enabled: bool) -> bool {
@@ -356,7 +317,6 @@ impl VoiceAccessibilityService {
             "live_captions_enabled": guard.config.live_captions_enabled,
             "inject_method": guard.config.inject_method,
             "last_transcript": guard.last_transcript,
-            "parakeet_present": guard.pipeline.parakeet_tdt_v3_dir.exists(),
             "backends": probe_voice_backends(),
         })
         .to_string()

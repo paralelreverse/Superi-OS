@@ -54,6 +54,6 @@ pub async fn load() -> Values {
     v.insert("phone", phone.into_iter().find(|d| d.through.is_none()).map_or("Not connected".into(), |d| d.name));
     v.insert("assistant", on_off(super::pages::ai::is_on()));
     v.insert("ai-internet", on_off(shared::flag("assistant_internet_enabled", false)));
-    v.insert("file-search", if shared::flag("tier2_multimodal_search", false) { "Names, texts and pictures" } else { "Names and texts" }.into());
+    v.insert("file-search", if super::pages::ai::deep_search() { "Names, texts and pictures" } else { "Names and texts" }.into());
     v
 }

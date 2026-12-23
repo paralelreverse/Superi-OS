@@ -23,24 +23,30 @@ pub enum DesktopLayout {
 #[serde(default)]
 pub struct UltimaUserSettings {
     pub clear_wall_start_menu: bool,
-    pub tier2_multimodal_search: bool,
+    /// Also search inside pictures and recordings. `None`: where the PC can handle it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tier2_multimodal_search: Option<bool>,
     pub start_menu_categories: Vec<AppCategory>,
     pub desktop_layout: DesktopLayout,
     /// Cloud providers the user wants to sync (e.g. "google-drive"), set in Welcome.
     pub cloud_providers: Vec<String>,
     /// App IDs pinned to the front of the Start Menu grid (`policy_app_id`).
     pub pinned_apps: Vec<String>,
+    /// What Settings and the assistant keep in the same file. Saving a pinned app must not lose it.
+    #[serde(flatten)]
+    pub others: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Default for UltimaUserSettings {
     fn default() -> Self {
         Self {
             clear_wall_start_menu: false,
-            tier2_multimodal_search: false,
+            tier2_multimodal_search: None,
             start_menu_categories: StartMenuConfig::default().categories,
             desktop_layout: DesktopLayout::Ultima,
             cloud_providers: Vec::new(),
             pinned_apps: Vec::new(),
+            others: serde_json::Map::new(),
         }
     }
 }
@@ -92,17 +98,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn settings_of_other_programs_survive() {
+        let mut s: UltimaUserSettings = serde_json::from_str(r#"{"pinned_apps":["a"],"assistant_internet_enabled":true}"#).unwrap();
+        s.pinned_apps.push("b".into());
+        let back: serde_json::Value = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back["assistant_internet_enabled"], true);
+        assert_eq!(back["pinned_apps"], serde_json::json!(["a", "b"]));
+        assert!(back.get("tier2_multimodal_search").is_none());
+    }
+
+    #[test]
     fn roundtrips_shared_user_settings() {
         let tmp = std::env::temp_dir().join("ultima_user_settings_test.json");
         let _ = fs::remove_file(&tmp);
         let mut s = UltimaUserSettings::default();
         s.clear_wall_start_menu = true;
-        s.tier2_multimodal_search = true;
+        s.tier2_multimodal_search = Some(true);
         s.save_to(&tmp).unwrap();
 
         let loaded = UltimaUserSettings::load_from(&tmp);
         assert_eq!(loaded.start_menu_mode(), StartMenuMode::ClearWall);
-        assert!(loaded.tier2_multimodal_search);
+        assert_eq!(loaded.tier2_multimodal_search, Some(true));
         let _ = fs::remove_file(&tmp);
     }
 

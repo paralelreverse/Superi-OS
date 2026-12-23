@@ -99,7 +99,7 @@ fn read_system_power_state() -> SystemPowerState {
     let tier2_enabled = settings_json
         .as_ref()
         .and_then(|v| v.get("tier2_multimodal_search")?.as_bool())
-        .unwrap_or(false);
+        .unwrap_or(true); // the service only runs where the PC can handle it
     let ai_master_enabled = settings_json
         .as_ref()
         .and_then(|v| v.get("ai_master_enabled")?.as_bool())
@@ -136,6 +136,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tier1_models = Tier1ModelPaths::default();
     let ai_endpoint = std::env::var("ULTIMA_AI_ENDPOINT")
         .unwrap_or_else(|_| "http://127.0.0.1:11435".to_string());
+    let search_endpoint = std::env::var("ULTIMA_AI_SEARCH_ENDPOINT")
+        .unwrap_or_else(|_| "http://127.0.0.1:11437".to_string());
 
     // 1. Startup bounded directory walk to seed the index immediately.
     let watch_roots = watched_user_dirs();
@@ -301,7 +303,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if let Some((file_id, searchable)) =
                         search_db.get_searchable_text_for_file(&path_str)
                     {
-                        if let Some(vec256) = generate_embedding_256d(&ai_endpoint, &searchable).await
+                        if let Some(vec256) = generate_embedding_256d(&search_endpoint, &searchable).await
                         {
                             let _ = search_db.upsert_embedding(file_id, file_id, &vec256);
                         }

@@ -205,6 +205,8 @@ impl Tree {
         take::<accessibility::magnifier::Page>(pages, s, "Magnifier");
         take::<accessibility::osk::Page>(pages, s, "Screen keyboard");
 
+        own(pages, s, "reading-aloud");
+
         let s = at("system-section");
         add::<power::Page>(pages, s, "Power and sleep");
         own(pages, s, "storage");

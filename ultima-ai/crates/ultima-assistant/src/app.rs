@@ -48,9 +48,7 @@ use ultima_ai_harness::thinking::{
     resume_after_confirmation, run_tool_calling_loop, AgentLoopOutcome, ChatMessage,
     HarnessToolRunner, LocalInferenceClient,
 };
-use ultima_ai_harness::voice::{
-    record_wav_16k, transcribe_wav_local, VoicePipelineConfig, VoiceState,
-};
+use ultima_ai_harness::voice::VoiceState;
 use ultima_ai_harness::web_search::WebSource;
 
 pub const APP_ID: &str = "org.ultima.Assistant";
@@ -100,7 +98,10 @@ pub enum Message {
     OpenWebSource(String),
     PollExternalPrompt,
     ToggleVoice,
+    VoiceStarted(bool),
     VoiceTranscribed(String),
+    ReadAloud(usize),
+    StopReading,
     ToggleTrace(usize),
     ToggleToolDomain(ToolDomain),
     ApproveMcpServer(String),
@@ -126,6 +127,8 @@ pub struct UltimaAssistantApp {
     mcp_config: McpServersConfig,
     status_notice: Option<String>,
     ai_endpoint: String,
+    /// The answer that is being read aloud.
+    reading: Option<usize>,
 }
 
 impl UltimaAssistantApp {
@@ -437,6 +440,12 @@ impl UltimaAssistantApp {
 
             block = block.push(text(msg.text.clone()).size(13));
 
+            block = block.push(if self.reading == Some(idx) {
+                button::text("Stop reading").on_press(Message::StopReading)
+            } else {
+                button::text("Read aloud").on_press(Message::ReadAloud(idx))
+            });
+
             if !msg.images.is_empty() {
                 for img_path in &msg.images {
                     if img_path.is_file() {
@@ -607,6 +616,7 @@ impl cosmic::Application for UltimaAssistantApp {
             mcp_config,
             status_notice: None,
             ai_endpoint,
+            reading: None,
         };
 
         let task = match initial_prompt {
@@ -855,19 +865,17 @@ impl cosmic::Application for UltimaAssistantApp {
                     self.voice_state = VoiceState::Listening;
                     Task::perform(
                         async move {
-                            if let Ok(conn) = zbus::Connection::session().await {
-                                let _ = conn
-                                    .call_method(
-                                        Some("org.ultima.Accessibility.Voice"),
-                                        "/org/ultima/Accessibility/Voice",
-                                        Some("org.ultima.Accessibility.Voice"),
-                                        "StartDictation",
-                                        &(),
-                                    )
-                                    .await;
+                            let Ok(conn) = zbus::Connection::session().await else {
+                                return false;
+                            };
+                            let name = "org.ultima.Accessibility.Voice";
+                            let path = "/org/ultima/Accessibility/Voice";
+                            match conn.call_method(Some(name), path, Some(name), "StartDictation", &()).await {
+                                Ok(reply) => reply.body().deserialize::<bool>().unwrap_or(false),
+                                Err(_) => false,
                             }
                         },
-                        |_| cosmic::Action::App(Message::VoiceTranscribed(String::new())),
+                        |started| cosmic::Action::App(Message::VoiceStarted(started)),
                     )
                 }
                 VoiceState::Listening => {
@@ -880,7 +888,7 @@ impl cosmic::Application for UltimaAssistantApp {
                                         Some("org.ultima.Accessibility.Voice"),
                                         "/org/ultima/Accessibility/Voice",
                                         Some("org.ultima.Accessibility.Voice"),
-                                        "StopDictation",
+                                        "StopAndReturn",
                                         &(),
                                     )
                                     .await
@@ -892,17 +900,7 @@ impl cosmic::Application for UltimaAssistantApp {
                                     }
                                 }
                             }
-                            let wav = std::env::temp_dir().join(format!(
-                                "ultima_assistant_ptt_{}.wav",
-                                std::process::id()
-                            ));
-                            let mut text = String::new();
-                            if record_wav_16k(&wav, 6) {
-                                let cfg = VoicePipelineConfig::default();
-                                text = transcribe_wav_local(&wav, &cfg).unwrap_or_default();
-                                let _ = std::fs::remove_file(&wav);
-                            }
-                            text
+                            String::new()
                         },
                         |text| cosmic::Action::App(Message::VoiceTranscribed(text)),
                     )
@@ -912,6 +910,36 @@ impl cosmic::Application for UltimaAssistantApp {
                     Task::none()
                 }
             },
+            Message::VoiceStarted(started) => {
+                if !started {
+                    self.voice_state = VoiceState::Idle;
+                    self.status_notice = Some("Voice typing needs a microphone and AI switched on (Settings, AI and search).".into());
+                }
+                Task::none()
+            }
+            Message::ReadAloud(idx) => {
+                let text = self.threads[self.active_thread].messages.get(idx).map(|m| m.text.clone()).unwrap_or_default();
+                self.reading = Some(idx);
+                Task::perform(
+                    async move {
+                        use tokio::io::AsyncWriteExt;
+                        let child = tokio::process::Command::new("ultima-speak").stdin(std::process::Stdio::piped()).spawn();
+                        if let Ok(mut child) = child {
+                            if let Some(mut input) = child.stdin.take() {
+                                let _ = input.write_all(text.as_bytes()).await;
+                            }
+                            let _ = child.wait().await;
+                        }
+                    },
+                    |()| cosmic::Action::App(Message::StopReading),
+                )
+            }
+            Message::StopReading => {
+                if self.reading.take().is_some() {
+                    let _ = std::process::Command::new("ultima-speak").arg("--stop").spawn();
+                }
+                Task::none()
+            }
             Message::VoiceTranscribed(transcript) => {
                 if self.voice_state == VoiceState::Transcribing {
                     self.voice_state = VoiceState::Idle;

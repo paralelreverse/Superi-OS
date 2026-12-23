@@ -1,0 +1,15 @@
+# The small model that turns texts into meaning, for the file search and the assistant's memory.
+# On and off together with ultima-ai.socket.
+[Unit]
+Description=ProtOS: door to the search model
+PartOf=ultima-ai.socket
+ConditionPathExists=!/var/lib/ultima/ai-off
+ConditionPathExists=|/var/lib/ultima/ai-on
+ConditionMemory=|>=6656M
+
+[Socket]
+ListenStream=127.0.0.1:11437
+Service=ultima-ai-search-proxy.service
+
+[Install]
+WantedBy=sockets.target

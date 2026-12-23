@@ -61,7 +61,8 @@ static PAGES: &[Def] = &[
     // AI and search
     page!("assistant", "user-available-symbolic", "Assistant", "Switch the AI on or off, and what it may do", "ai artificial intelligence memory chat confirm model", false, ai::assistant, ai::assistant_act),
     page!("ai-internet", "network-workgroup-symbolic", "Internet use", "Whether the assistant may look things up", "web search key provider", false, ai::internet, ai::internet_act),
-    page!("file-search", "system-search-symbolic", "File search", "How well files can be found", "index pictures content", false, ai::file_search, ai::file_search_act),
+    page!("reading-aloud", "audio-speakers-symbolic", "Reading aloud", "Texts and answers read to you, in 31 languages", "speech voice tts speak listen", false, ai::reading, ai::reading_act),
+    page!("file-search", "system-search-symbolic", "File search", "How well files can be found", "index pictures faces people content", false, ai::file_search, ai::file_search_act),
     // System
     page!("storage", "drive-harddisk-symbolic", "Storage", "What takes up space", "disk full free clean trash", true, system::storage, system::storage_act),
     page!("update", "software-update-available-symbolic", "Software update", "New versions of ProtOS", "upgrade version", false, system::update, system::update_act),

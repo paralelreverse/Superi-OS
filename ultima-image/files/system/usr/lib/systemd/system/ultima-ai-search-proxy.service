@@ -1,0 +1,12 @@
+[Unit]
+Description=ProtOS: starts the search model when it is used and stops it ten minutes later
+Requires=ultima-ai-search.service ultima-ai-search.socket
+After=ultima-ai-search.service ultima-ai-search.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=10min 127.0.0.1:11438
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

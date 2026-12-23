@@ -19,8 +19,8 @@ pub struct SearchService {
 
 impl SearchService {
     pub fn new(db: Arc<Mutex<SearchDb>>, fallback_db: Arc<Mutex<MetadataFallbackDb>>) -> Self {
-        let ai_endpoint = std::env::var("ULTIMA_AI_ENDPOINT")
-            .unwrap_or_else(|_| "http://127.0.0.1:11435".to_string());
+        let ai_endpoint = std::env::var("ULTIMA_AI_SEARCH_ENDPOINT")
+            .unwrap_or_else(|_| "http://127.0.0.1:11437".to_string());
         Self {
             db,
             fallback_db,
@@ -37,7 +37,7 @@ fn read_search_ai_flags() -> (bool, bool) {
     let tier2 = json
         .as_ref()
         .and_then(|v| v.get("tier2_multimodal_search")?.as_bool())
-        .unwrap_or(false);
+        .unwrap_or(true);
     let ai_master = json
         .as_ref()
         .and_then(|v| v.get("ai_master_enabled")?.as_bool())
@@ -109,7 +109,7 @@ async fn fetch_query_embedding_256d(endpoint: &str, query: &str) -> Option<Vec<f
         .post(format!("{endpoint}/v1/embeddings"))
         .json(&QueryEmbedRequest {
             model: &model,
-            input: query,
+            input: &format!("task: search result | query: {query}"),
         })
         .send()
         .await

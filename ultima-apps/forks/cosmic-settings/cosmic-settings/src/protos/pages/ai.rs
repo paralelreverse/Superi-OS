@@ -187,17 +187,74 @@ async fn store_key(provider: &str, key: &str) -> Result<String, String> {
 
 // ------------------------------------------------------------------------- file search
 
+/// Also inside pictures and recordings: as chosen, or else where the PC can handle it.
+pub fn deep_search() -> bool {
+    is_on() && shared::flag("tier2_multimodal_search", true)
+}
+
 pub async fn file_search(_: String) -> Vec<Group> {
-    vec![group("", vec![
-        note("Names and texts", "Always on. Files are found by their name and by the words in them."),
-        item("tier2_multimodal_search", "Also what is in pictures, music and videos", "Reads them slowly while you don't use the PC, and needs much space and memory. Not for PCs with 4 GB.", Control::Toggle(shared::flag("tier2_multimodal_search", false))),
-    ])]
+    let detail = "People you named in Photos, spoken words in videos and recordings, and meaning instead of only words. Files are read while you don't use the PC, and nothing leaves it.";
+    let deep = if is_on() {
+        item("tier2_multimodal_search", "Also what is in pictures, music and videos", detail, Control::Toggle(deep_search()))
+    } else {
+        item("ai", "Also what is in pictures, music and videos", "Needs AI, which is switched off on this PC", Control::Go("assistant"))
+    };
+    vec![group("", vec![note("Names and texts", "Always on. Files are found by their name and by the words in them."), deep])]
 }
 
 pub async fn file_search_act(_: String, id: String, value: Value) -> Result<String, String> {
     shared::write(&id, json!(on(&value)))?;
     let what = if on(&value) { "start" } else { "stop" };
     run("systemctl", &["--user", what, "ultima-enrichd.service"]).await
+}
+
+// ----------------------------------------------------------------------- reading aloud
+
+#[rustfmt::skip]
+const LANGUAGES: [(&str, &str); 32] = [
+    ("auto", "Find out by itself"), ("ar", "Arabic"), ("bg", "Bulgarian"), ("hr", "Croatian"), ("cs", "Czech"), ("da", "Danish"),
+    ("nl", "Dutch"), ("en", "English"), ("et", "Estonian"), ("fi", "Finnish"), ("fr", "French"), ("de", "German"), ("el", "Greek"),
+    ("hi", "Hindi"), ("hu", "Hungarian"), ("id", "Indonesian"), ("it", "Italian"), ("ja", "Japanese"), ("ko", "Korean"),
+    ("lv", "Latvian"), ("lt", "Lithuanian"), ("pl", "Polish"), ("pt", "Portuguese"), ("ro", "Romanian"), ("ru", "Russian"),
+    ("sk", "Slovak"), ("sl", "Slovenian"), ("es", "Spanish"), ("sv", "Swedish"), ("tr", "Turkish"), ("uk", "Ukrainian"), ("vi", "Vietnamese"),
+];
+const VOICES: [(&str, &str); 10] = [
+    ("F1", "Woman 1"), ("F2", "Woman 2"), ("F3", "Woman 3"), ("F4", "Woman 4"), ("F5", "Woman 5"),
+    ("M1", "Man 1"), ("M2", "Man 2"), ("M3", "Man 3"), ("M4", "Man 4"), ("M5", "Man 5"),
+];
+
+fn pick(list: &[(&str, &str)], now: &str) -> Control {
+    Control::Choice {
+        options: list.iter().map(|(_, n)| (*n).to_string()).collect(),
+        selected: Some(list.iter().position(|(id, _)| *id == now).unwrap_or(0)),
+    }
+}
+
+pub async fn reading(_: String) -> Vec<Group> {
+    if !is_on() {
+        return vec![group("", vec![item("ai", "AI is switched off on this PC", "Reading aloud needs it", Control::Go("assistant"))])];
+    }
+    let speed = shared::read()["speech_speed"].as_f64().unwrap_or(1.05) as f32;
+    vec![group("", vec![
+        item("speech_voice", "Voice", "", pick(&VOICES, &shared::text("speech_voice"))),
+        item("speech_language", "Language", "", pick(&LANGUAGES, &shared::text("speech_language"))),
+        item("speech_speed", "Speed", "", Control::Slider { min: 60.0, max: 200.0, value: speed * 100.0, unit: "%" }),
+        item("try", "Try it", "", Control::Text { value: String::new(), hint: "Write something".into(), secret: false }),
+        note("Where it is used", "Under each answer of the assistant there is a button \"Read aloud\"."),
+    ])]
+}
+
+pub async fn reading_act(_: String, id: String, value: Value) -> Result<String, String> {
+    match id.as_str() {
+        "speech_voice" => shared::write(&id, json!(VOICES[index(&value).min(9)].0)),
+        "speech_language" => shared::write(&id, json!(LANGUAGES[index(&value).min(31)].0)),
+        "speech_speed" => shared::write(&id, json!((number(&value) / 100.0).clamp(0.6, 2.0))),
+        _ => {
+            let text = typed(value);
+            start("ultima-speak", &["--", if text.is_empty() { "Hello, this is your PC." } else { &text }]);
+            Ok(String::new())
+        }
+    }
 }
 
 #[cfg(test)]

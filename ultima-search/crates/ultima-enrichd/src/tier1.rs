@@ -1,10 +1,7 @@
-//! Tier 1 Ultra-Light Vision, OCR & Timestamped Audio/Video ASR runner (~80-120 MB RAM):
-//! - Faces: `YuNet` (~230 KB) + `EdgeFace-XXS` (~4.9 MB) matched against local Contacts templates
-//! - Objects: `YOLO11n` / `YOLOv8n` (~6.5 MB ONNX) via `ultima-vision-worker`
-//! - OCR: `oar-ocr` / `ppocr-cli` / `tesseract` on photos & scanned PDFs (`pdftoppm`)
-//! - Audio/Video ASR: sidecar `.lrc`/`.srt`/`.vtt` parsing + `ffmpeg` 16 kHz mono WAV ->
-//!   `ultima-parakeet-asr` / `sherpa-onnx-offline` (with Silero VAD) / `whisper-cli`
-//! - Video thumbnails & keyframe scene tags via `ffmpeg`
+//! Looks into pictures, recordings and scanned pages, one file after the other:
+//! - Faces: `ultima-vision-worker` (YuNet and SFace), compared with the names given in Photos
+//! - Speech: `ultima-transcribe` (Whisper large-v3 turbo, any language) or a subtitle file next to it
+//! - Text in pictures and scanned PDFs: Tesseract
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -17,28 +14,13 @@ pub const SCANNED_PDF_MIN_CHARS: usize = 20;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Tier1ModelPaths {
-    pub yunet_onnx: PathBuf,
-    pub edgeface_xxs_onnx: PathBuf,
-    pub yolo_onnx: PathBuf,
-    pub ppocr_v6_tiny_det: PathBuf,
-    pub ppocr_v6_tiny_rec: PathBuf,
-    pub silero_vad_onnx: PathBuf,
-    pub parakeet_tdt_v3_dir: PathBuf,
     pub thumbnails_dir: PathBuf,
 }
 
 impl Default for Tier1ModelPaths {
     fn default() -> Self {
         let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("/usr/share"));
-        let root = base.join("ultima/models/tier1");
         Self {
-            yunet_onnx: root.join("face_detection_yunet_2023mar.onnx"),
-            edgeface_xxs_onnx: root.join("edgeface_xxs.onnx"),
-            yolo_onnx: root.join("yolo11n_coco_hardware_int8.onnx"),
-            ppocr_v6_tiny_det: root.join("ppocr_v6_tiny_det.onnx"),
-            ppocr_v6_tiny_rec: root.join("ppocr_v6_tiny_rec.onnx"),
-            silero_vad_onnx: root.join("silero_vad.onnx"),
-            parakeet_tdt_v3_dir: root.join("parakeet-tdt-0.6b-v3-int8"),
             thumbnails_dir: base.join("ultima/search/thumbnails"),
         }
     }
@@ -319,21 +301,11 @@ fn load_sidecar_transcript(path: &Path) -> Vec<ChunkRecord> {
 
 fn run_vision_worker(
     path: &Path,
-    models: &Tier1ModelPaths,
     templates: &[FaceTemplate],
     timestamp_sec: Option<i64>,
 ) -> Tier1EnrichmentOutput {
     let mut cmd = Command::new("ultima-vision-worker");
     cmd.arg(path);
-    if models.yolo_onnx.exists() {
-        cmd.args(["--yolo", &models.yolo_onnx.to_string_lossy()]);
-    }
-    if models.yunet_onnx.exists() {
-        cmd.args(["--yunet", &models.yunet_onnx.to_string_lossy()]);
-    }
-    if models.edgeface_xxs_onnx.exists() {
-        cmd.args(["--edgeface", &models.edgeface_xxs_onnx.to_string_lossy()]);
-    }
     if let Ok(out) = cmd.output() {
         if out.status.success() {
             return parse_vision_worker_json(
@@ -426,7 +398,7 @@ fn transcode_to_wav_16k(path: &Path) -> Option<PathBuf> {
     }
 }
 
-fn run_audio_asr(path: &Path, models: &Tier1ModelPaths) -> Vec<ChunkRecord> {
+fn run_audio_asr(path: &Path) -> Vec<ChunkRecord> {
     let sidecar = load_sidecar_transcript(path);
     if !sidecar.is_empty() {
         return sidecar;
@@ -436,25 +408,9 @@ fn run_audio_asr(path: &Path, models: &Tier1ModelPaths) -> Vec<ChunkRecord> {
     let input = wav_opt.as_deref().unwrap_or(path);
     let mut result = Vec::new();
 
-    if models.parakeet_tdt_v3_dir.exists() {
-        let mut cmd = Command::new("sherpa-onnx-offline");
-        cmd.arg(format!("--tokens={}/tokens.txt", models.parakeet_tdt_v3_dir.display()));
-        if models.silero_vad_onnx.exists() {
-            cmd.arg(format!("--silero-vad-model={}", models.silero_vad_onnx.display()));
-        }
-        cmd.arg(input);
-        if let Ok(out) = cmd.output() {
-            if out.status.success() {
-                result = parse_timestamped_transcript(&String::from_utf8_lossy(&out.stdout));
-            }
-        }
-    }
-
-    if result.is_empty() {
-        if let Ok(out) = Command::new("whisper-cli").arg("-f").arg(input).output() {
-            if out.status.success() {
-                result = parse_timestamped_transcript(&String::from_utf8_lossy(&out.stdout));
-            }
+    if let Ok(out) = Command::new("ultima-transcribe").arg("--times").arg(input).output() {
+        if out.status.success() {
+            result = parse_timestamped_transcript(&String::from_utf8_lossy(&out.stdout));
         }
     }
 
@@ -512,7 +468,7 @@ pub fn run_tier1_for_file(
                 });
                 out.ocr_snippet = Some(ocr.chars().take(1024).collect());
             }
-            let vis = run_vision_worker(path, models, &templates, None);
+            let vis = run_vision_worker(path, &templates, None);
             out.people.extend(vis.people);
             out.objects.extend(vis.objects);
             out.faces.extend(vis.faces);
@@ -542,13 +498,13 @@ pub fn run_tier1_for_file(
             }
         }
         "audio" => {
-            out.chunks.extend(run_audio_asr(path, models));
+            out.chunks.extend(run_audio_asr(path));
         }
         "videos" => {
-            out.chunks.extend(run_audio_asr(path, models));
+            out.chunks.extend(run_audio_asr(path));
             if let Some(thumb) = extract_video_thumbnail(path, blake3_hash, &models.thumbnails_dir)
             {
-                let vis = run_vision_worker(&thumb, models, &templates, Some(2));
+                let vis = run_vision_worker(&thumb, &templates, Some(2));
                 out.people.extend(vis.people);
                 out.objects.extend(vis.objects);
                 out.faces.extend(vis.faces);
@@ -568,6 +524,8 @@ mod tests {
 
     #[test]
     fn parses_timestamped_asr_lyrics_into_chunks() {
+        let whisper = parse_timestamped_transcript("[00:00:14.120 - 00:01:26.000] Yesterday");
+        assert_eq!((whisper[0].start_sec, whisper[0].end_sec), (Some(14), Some(86)));
         let raw = "[00:14 - 00:26] Yesterday, all my troubles seemed so far away\n[00:28 - 00:34] Happy 30th birthday!\n";
         let chunks = parse_timestamped_transcript(raw);
         assert_eq!(chunks.len(), 2);
