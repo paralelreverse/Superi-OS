@@ -350,6 +350,8 @@ pub const WHITELISTED_TOOLS: &[McpToolSpec] = &[
     },
 ];
 
+const ALWAYS_OFFERED: &[&str] = &["files_search", "calculator", "app_open", "web_search"];
+
 pub fn tools_in_domain(domain: ToolDomain) -> Vec<&'static McpToolSpec> {
     WHITELISTED_TOOLS
         .iter()
@@ -590,6 +592,9 @@ pub fn to_openai_tool_schema(spec: &McpToolSpec) -> Value {
 /// - `code_enabled`: when false, `run_code` is NEVER sent!
 /// - `enabled_domains`: sidebar group toggles.
 /// NEVER executes any tool.
+///
+/// The words are English and a question often has none of them ("How much is my electricity bill?"), so the
+/// tools that are needed most are always there.
 pub fn search_tools_for_turn(
     query: &str,
     enabled_domains: &[ToolDomain],
@@ -619,7 +624,7 @@ pub fn search_tools_for_turn(
             {
                 score += 5;
             }
-            if score > 0 {
+            if score > 0 || ALWAYS_OFFERED.contains(&tool.name) {
                 Some((score, tool))
             } else {
                 None

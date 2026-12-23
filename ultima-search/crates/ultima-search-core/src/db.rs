@@ -373,12 +373,13 @@ impl SearchDb {
         let rows = stmt.query_map(params![file_id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).ok()?;
         let mut out: Vec<(i64, String)> = Vec::new();
         for (id, text) in rows.flatten().filter(|(_, t)| !t.trim().is_empty()) {
+            let full = out.len() == MOST;
             match out.last_mut() {
                 Some((_, last)) if last.len() + text.len() <= LONG => {
                     last.push(' ');
                     last.push_str(text.trim());
                 }
-                _ if out.len() == MOST => break,
+                _ if full => break,
                 _ => out.push((id, text.trim().to_string())),
             }
         }
