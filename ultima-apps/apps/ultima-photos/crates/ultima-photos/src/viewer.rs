@@ -163,7 +163,7 @@ pub fn keys() -> Subscription<Message> {
     event::listen_with(|event, status, _| match event {
         Event::Keyboard(KeyEvent::KeyPressed { key: Key::Named(named), .. }) if status == event::Status::Ignored => {
             match named {
-                Named::ArrowRight | Named::ArrowDown | Named::PageDown | Named::Space => Some(Message::StepViewer(1)),
+                Named::ArrowRight | Named::ArrowDown | Named::PageDown => Some(Message::StepViewer(1)),
                 Named::ArrowLeft | Named::ArrowUp | Named::PageUp => Some(Message::StepViewer(-1)),
                 Named::Escape => Some(Message::EscapeViewer),
                 _ => None,
