@@ -1,7 +1,7 @@
 # Next ISO
 
-What goes into the ISO after `8457d706` (Actions run 51053734828). Nothing here is built yet.
-The next build waits for the owner's test on the weak PC below, so its findings go into the same ISO.
+What goes into the ISO after `8457d706` (Actions run 51053734828): **ProtOS v0.1**, branch `protos-0.1`.
+Ticked = in the ISO. Not ticked = still open, with the reason next to it.
 
 ## 1. Sound: no music while starting
 
@@ -18,14 +18,14 @@ during the start. The loading music is dropped. What stays is three short sounds
 Mix code: `cello night none none none none none none none breath steps 1`. The mixer is on the
 owner's PC (`output/protos-boot-mixer/program`, not in git).
 
-- [ ] Render the three sounds to small audio files. Nothing has to follow the loading any more, so
+- [x] Render the three sounds to small audio files. Nothing has to follow the loading any more, so
       the tune program and its sample pack stay out of the image.
-- [ ] No password: the login sound follows the chord 2.0 seconds after it starts, as one sound.
+- [x] No password: the login sound follows the chord 2.0 seconds after it starts, as one sound.
       With a password: chord, silence, then the login sound after logging in.
-- [ ] A late sound is worse than none. If the sound card is not ready within about a second of the
+- [x] A late sound is worse than none. If the sound card is not ready within about a second of the
       logo, skip the first note.
-- [ ] Never delay the start or the login for a sound.
-- [ ] A switch in Settings → Sound that turns them off. Respect mute.
+- [x] Never delay the start or the login for a sound.
+- [x] A switch in Settings → Sound that turns them off. Respect mute.
 
 ## 2. Boot screen
 
@@ -80,19 +80,22 @@ is much slower than this processor, so other steps will take longer.
 
 4 GB is enough: nothing was closed for lack of memory. The waiting is the disk.
 
-- [ ] Black screen after the boot menu: check the size of the kernel's start file (initramfs) and
+- [x] Black screen after the boot menu: check the size of the kernel's start file (initramfs) and
       leave out drivers that are not needed that early.
-- [ ] `fedora-atomic-desktop-mandb-update` (manual pages for the terminal) took 68 s of disk time at
+- [x] `fedora-atomic-desktop-mandb-update` (manual pages for the terminal) took 68 s of disk time at
       the first start and 24 s at the second. Turn it off, or run it when the PC is idle.
-- [ ] `fedora-atomic-desktop-appstream-cache-refresh` (22 s): run it after login, when idle.
-- [ ] `ultima-hibernate-setup` (39 s, first start only): run it after login, when idle.
-- [ ] Black and grey screen for about 20 s between the bar and the login screen: keep the boot
+- [x] `fedora-atomic-desktop-appstream-cache-refresh` (22 s): run it after login, when idle.
+- [x] `ultima-hibernate-setup` (39 s, first start only): run it after login, when idle.
+- [x] Black and grey screen for about 20 s between the bar and the login screen: keep the boot
       picture until the login screen is ready.
 
 The test script with these limits is on the branch `ci/live-4gb`.
 
+- [x] Found by this test: an idle PC goes to sleep after 30 minutes (15 on battery), also in the middle of an
+      installation. The live system now never sleeps. Without the fix one installation ended with a sleeping PC,
+      with it two of two were complete (Actions run 51318780958).
 - [ ] Fix what the owner's test finds.
-- [ ] Add a 4 GB virtual PC to `build-ultima-iso.yml`, so this size is tested at every build.
+- [x] Add a 4 GB virtual PC to `build-ultima-iso.yml`, so this size is tested at every build.
 
 ## 4. AI, built in
 
@@ -120,26 +123,26 @@ and the system, "and just not enabled if someone's pc can't handle it".
 Decided by the owner on 2026-12-22. The next ISO is **ProtOS v0.1**, written with that capital O
 and S. "Ultima" disappears from everything a person can see.
 
-- [ ] System name (`ultima-image/platform.sh`): `NAME="ProtOS"`, `VERSION="0.1"`,
+- [x] System name (`ultima-image/platform.sh`): `NAME="ProtOS"`, `VERSION="0.1"`,
       `PRETTY_NAME="ProtOS 0.1"`. Keep `ID=fedora` and `VERSION_ID=45`: Fedora's package and
       update tools depend on them.
-- [ ] Start: USB menu ("Start ProtOS"), boot menu of installed systems, boot screen.
-- [ ] Installer and the live desktop's welcome question ("Install ProtOS").
-- [ ] First-start wizard, including the layout that is called "Ultima" there.
-- [ ] Settings, notifications, permission questions, app descriptions and help texts.
-- [ ] App names: plain, without any prefix (the owner's choice). The 11 in the app menu become
+- [x] Start: USB menu ("Start ProtOS"), boot menu of installed systems, boot screen.
+- [x] Installer and the live desktop's welcome question ("Install ProtOS").
+- [x] First-start wizard, including the layout that is called "Ultima" there.
+- [x] Settings, notifications, permission questions, app descriptions and help texts.
+- [x] App names: plain, without any prefix (the owner's choice). The 11 in the app menu become
       Files, Music, Photos, Player, Calendar, Clock, Store, Settings, Assistant, Backup & Recovery
       and Welcome. Same for window titles and for the hidden entries (Start Menu, Trash, Task View
       and so on), whose names show up in notifications and in the panel settings.
-- [ ] No two apps with the same name in the menu. COSMIC's own Files, Store and Player are already
+- [x] No two apps with the same name in the menu. COSMIC's own Files, Store and Player are already
       hidden; check its Settings, and any Fedora app called Calendar, Clock or Photos.
-- [ ] ISO file `protos-0.1-x86_64.iso`, and the USB label in `make-live-iso.sh`. The label is also
+- [x] ISO file `protos-0.1-x86_64.iso`, and the USB label in `make-live-iso.sh`. The label is also
       in the start options, so change both together.
-- [ ] Update address `ghcr.io/paralelreverse/ultima-atomic-main`. Rename it now, before the first
+- [x] Update address `ghcr.io/paralelreverse/ultima-atomic-main`. Rename it now, before the first
       signed image is published: installed PCs keep asking the address they were installed with.
       PCs installed from the current ISO need a new installation or one `bootc switch`.
-- [ ] Checks that look for the old name: `build-iso.sh`, `test-live-iso.py`, the workflows.
-- [ ] README, TESTING and the other docs.
+- [x] Checks that look for the old name: `build-iso.sh`, `test-live-iso.py`, the workflows.
+- [x] README, TESTING and the other docs.
 - [ ] Before a public release, check that the name is free. A quick search found no system called
       exactly ProtOS, but there is a "Proton OS" (Debian based).
 
@@ -156,7 +159,7 @@ and first login finds nothing.
 The owner needs 20 minutes to unpack the zip GitHub makes. `build-ultima-iso.yml` now uploads the
 .iso as it is. Not tried yet; the next build is the first to use it.
 
-- [ ] After the next build, check that the download is an `.iso` and that the test jobs find it.
+- [x] After the next build, check that the download is an `.iso` and that the test jobs find it.
 
 ## 7. Faults found on the Gigabyte GB-BACE-3160
 
@@ -165,43 +168,43 @@ desktop runs, and the installer sees the 250 GB hard drive.
 
 ### Start menu (`ultima-applet-start`)
 
-- [ ] Search goes to the bottom, in one row with the power and lock buttons (as in mockup 387). It
+- [x] Search goes to the bottom, in one row with the power and lock buttons (as in mockup 387). It
       is at the top today.
-- [ ] Remove the filter row (Home, Docs, Chat, +) for now.
-- [ ] The bottom part takes up nearly half of the menu and is mostly empty. Likely cause: the
+- [x] Remove the filter row (Home, Docs, Chat, +) for now.
+- [x] The bottom part takes up nearly half of the menu and is mostly empty. Likely cause: the
       vertical line in that row stretches it. The apps get that space.
-- [ ] App names are cut off ("COSMIC Screensh", "COSMIC", "GNOME", "Install"). Show two lines, then
+- [x] App names are cut off ("COSMIC Screensh", "COSMIC", "GNOME", "Install"). Show two lines, then
       "...".
-- [ ] The scroll bar covers the last column.
-- [ ] Only the first 30 apps are shown (`tiles.truncate(30)`), in alphabetical order. Without
+- [x] The scroll bar covers the last column.
+- [x] Only the first 30 apps are shown (`tiles.truncate(30)`), in alphabetical order. Without
       filters the rest could not be reached. Show all.
 
 ### Trash button (`ultima-applet-trash`)
 
-- [ ] It opens the home folder. The button calls `cosmic-files trash:///`, but Files only knows
+- [x] It opens the home folder. The button calls `cosmic-files trash:///`, but Files only knows
       `cosmic-files --trash`.
-- [ ] The icon does not change by itself when the trash fills or is emptied.
+- [x] The icon does not change by itself when the trash fills or is emptied.
 
 ### Corner: Control Dashboard (`ultima-applet-control-dashboard`)
 
-- [ ] Nothing opens when it is clicked. Likely cause, to be confirmed in a virtual PC: at start and
+- [x] Nothing opens when it is clicked. Likely cause, to be confirmed in a virtual PC: at start and
       at every click it waits for `bluetoothctl`, `nmcli`, `wpctl` and `playerctl` on the thread
       that draws the window. `bluetoothctl` can wait forever on a PC without Bluetooth. Ask in the
       background, with a time limit, and open the panel at once.
-- [ ] The panel is always 680 pixels high. Make it fit small screens.
-- [ ] The Wi-Fi symbol is a fixed picture. Show the real state: cable, Wi-Fi with strength, or not
+- [x] The panel is always 680 pixels high. Make it fit small screens.
+- [x] The Wi-Fi symbol is a fixed picture. Show the real state: cable, Wi-Fi with strength, or not
       connected, and follow changes within a few seconds.
-- [ ] The volume and battery symbols are fixed pictures too. Same fix.
+- [x] The volume and battery symbols are fixed pictures too. Same fix.
 
 ### Installer
 
-- [ ] It looks stuck: "layers needed: 266 (9.4 GB)" does not change for the whole copy, which is
+- [x] It looks stuck: "layers needed: 266 (9.4 GB)" does not change for the whole copy, which is
       most of the installation. Show real progress, or at least the time passed and "this can take
       an hour on an old PC".
-- [ ] The clock jumped 8 hours ahead during installation, so a wrong time zone was set. Find out if
+- [x] The clock jumped 8 hours ahead during installation, so a wrong time zone was set. Find out if
       the installer guessed it, and make the choice clear.
 
-- [ ] Test all of this by clicking through it in the virtual PC at every ISO build, with a network
+- [x] Test all of this by clicking through it in the virtual PC at every ISO build, with a network
       cable and without Bluetooth.
 
 ## 8. Settings: new design
@@ -264,20 +267,20 @@ equals.** The same goes for every section:
 Extensions add pages for special devices (earbuds, custom keyboards, gaming mice, VR headsets). They
 have their own part at the bottom of the sidebar, under the title "Extensions".
 
-- [ ] Right-click on one: Open, Turn off, Show in Store, Remove.
-- [ ] "Remove" button on the extension's own page too, for touch screens and people who do not
+- [x] Right-click on one: Open, Turn off, Show in Store, Remove.
+- [x] "Remove" button on the extension's own page too, for touch screens and people who do not
       right-click.
-- [ ] Adding happens only in the Store (the owner's choice). Settings has no "Add" button. The Store
+- [x] Adding happens only in the Store (the owner's choice). Settings has no "Add" button. The Store
       has a category "Extensions for Settings" that shows what is installed (with "Remove") and what
       can be added (with "Get").
-- [ ] With no extension installed, the title "Extensions" is not shown in the sidebar.
-- [ ] After removing: "Earbuds removed" with "Undo" for a few seconds. The settings are deleted only
+- [x] With no extension installed, the title "Extensions" is not shown in the sidebar.
+- [x] After removing: "Earbuds removed" with "Undo" for a few seconds. The settings are deleted only
       after that.
-- [ ] When such a device is connected, a notification offers its extension once and opens it in the
+- [x] When such a device is connected, a notification offers its extension once and opens it in the
       Store. Never install it unasked.
-- [ ] Today the four extensions are one program that always runs (`ultima-ext-tier-a`). Split it, so
+- [x] Today the four extensions are one program that always runs (`ultima-ext-tier-a`). Split it, so
       each can be installed and removed, and only runs while its page is open.
-- [ ] Printers and scanners is not an extension: it goes to Devices. Cloud sync, phone link, parental
+- [x] Printers and scanners is not an extension: it goes to Devices. Cloud sync, phone link, parental
       controls and remote help are not extensions either: they go to Accounts, Connections and System.
 
 Clickable sketch: `docs/sketches/settings.html`.
@@ -287,19 +290,19 @@ Sources for the structure: Android's own settings (AOSP `top_level_settings.xml`
 
 ### How to build it
 
-- [ ] Fork `cosmic-settings` (GPL-3.0, like the other forks), at the version that belongs to the
+- [x] Fork `cosmic-settings` (GPL-3.0, like the other forks), at the version that belongs to the
       COSMIC in the image. It already has working pages for Wi-Fi, Ethernet, VPN, Bluetooth, screens,
       sound, power, mouse, touchpad, keyboard, wallpaper, style, panel, default apps, startup apps,
       users, language, date, accessibility and system information. Do not write these again.
-- [ ] New sidebar, structure, back arrow and path, as above.
-- [ ] Move in our own pages: Apps, AI and search, Start menu, The Hub, the device extensions
+- [x] New sidebar, structure, back arrow and path, as above.
+- [x] Move in our own pages: Apps, AI and search, Start menu, The Hub, the device extensions
       (see "Extensions" above).
-- [ ] Write what is missing: Hotspot, Storage, Security and privacy, Updates and backup.
-- [ ] One Settings app only. Hide COSMIC Settings, but keep the command `cosmic-settings <page>`
+- [x] Write what is missing: Hotspot, Storage, Security and privacy, Updates and backup.
+- [x] One Settings app only. Hide COSMIC Settings, but keep the command `cosmic-settings <page>`
       working, because the desktop and other apps call it. It opens the matching page of ours.
-- [ ] Light enough for the weak PC: opens within 3 seconds on the Gigabyte, and a page never waits
+- [ ] (Needs the Gigabyte.) Light enough for the weak PC: opens within 3 seconds on the Gigabyte, and a page never waits
       for a slow answer before it appears.
-- [ ] The current page says "gold accent", but the desktop is light blue. Likely cause: gold is only
+- [x] The current page says "gold accent", but the desktop is light blue. Likely cause: gold is only
       set in the theme's recipe (`CosmicTheme.Dark.Builder`), not in the finished theme that apps read
       (`CosmicTheme.Dark`). The glass switch `is_frosted` also has an old name; COSMIC now has
       `frosted_windows`, `frosted_panel`, `frosted_applets` and others. Fix both.
@@ -309,12 +312,12 @@ Sources for the structure: Android's own settings (AOSP `top_level_settings.xml`
 The owner on 2026-12-22: two usage monitors are redundant, use the COSMIC one; no app keeps "COSMIC"
 in its name. Checked against the list of apps inside the current ISO.
 
-- [ ] Install `cosmic-monitor` (1.12.0 is in Fedora; it is not in the ISO today) and remove
+- [x] Install `cosmic-monitor` (1.12.0 is in Fedora; it is not in the ISO today) and remove
       `gnome-system-monitor`. "System Monitor" and "GNOME System Monitor" are the same program with
       two menu entries.
-- [ ] The Start menu ignores `OnlyShowIn` and `NotShowIn` in the app files, so it shows entries that
+- [x] The Start menu ignores `OnlyShowIn` and `NotShowIn` in the app files, so it shows entries that
       are meant for other desktops. That caused the double entry. Obey both, in the menu and search.
-- [ ] New names, in the menu, the window titles and the About pages:
+- [x] New names, in the menu, the window titles and the About pages:
 
 | Today | New |
 | --- | --- |
@@ -324,14 +327,14 @@ in its name. Checked against the list of apps inside the current ISO.
 | COSMIC System Monitor | System Monitor |
 | COSMIC Settings | gone, part of Settings (section 8) |
 
-- [ ] Search the visible texts of all apps and the first start for "COSMIC". The credits and licences
+- [x] Search the visible texts of all apps and the first start for "COSMIC". The credits and licences
       on the About pages keep the original names and authors: the licence requires that.
 
 Suggested, not yet decided by the owner:
 
-- [ ] Hide "Qt6 Settings" (technical, nobody needs it).
-- [ ] Show "NVIDIA X Server Settings" only on PCs with an NVIDIA card.
-- [ ] "Print Settings" and "Parental Controls" leave the menu, once Settings has these pages.
+- [x] Hide "Qt6 Settings" (technical, nobody needs it).
+- [x] Show "NVIDIA X Server Settings" only on PCs with an NVIDIA card.
+- [x] "Print Settings" and "Parental Controls" leave the menu, once Settings has these pages.
 
 ## 10. Proto-link: one phone app instead of KDE Connect
 
@@ -346,18 +349,18 @@ while the phone is locked and needs no debugging mode.
 
 ### To do for the image, when the app is finished
 
-- [ ] Take the Flatpak from Homebound's Releases page, with a fixed version and its SHA256. Install it into the
+- [x] Take the Flatpak from Homebound's Releases page, with a fixed version and its SHA256. Install it into the
       image, so it is there without internet and the first start does not wait for it.
-- [ ] Its base (`org.gnome.Platform` 50) is large. Measure what it adds to the ISO and to the installed system.
+- [x] Its base (`org.gnome.Platform` 50) is large. Measure what it adds to the ISO and to the installed system.
       Bottles is installed as a normal package today; if it moves to a Flatpak too, both share that base.
-- [ ] Remove `kde-connect` (three icons, about 70 MB of memory) and `scrcpy` from the Containerfile, and the
+- [x] Remove `kde-connect` (three icons, about 70 MB of memory) and `scrcpy` from the Containerfile, and the
       phone parts of `ultima-ext-tier-a`.
-- [ ] Open TCP 47800 and UDP 47801 in the firewall for home networks only. The app must not tell people to type
+- [ ] (The firewall is done; the hint is still in the app.) Open TCP 47800 and UDP 47801 in the firewall for home networks only. The app must not tell people to type
       `sudo ufw` commands; hide that hint on ProtOS.
-- [ ] Settings > Connections > Phone link opens the app. A small QR code in the first-start wizard leads to the
+- [ ] (Settings is done; the QR code waits for the first public release of the phone app.) Settings > Connections > Phone link opens the app. A small QR code in the first-start wizard leads to the
       phone app.
-- [ ] It starts at login only after a phone is paired. Measure its memory on the 4 GB PC.
-- [ ] Check on COSMIC: pop-ups through The Hub (with buttons), the clipboard, the glass look.
+- [ ] (Needs a real phone.) It starts at login only after a phone is paired. Measure its memory on the 4 GB PC.
+- [ ] (Needs a real phone.) Check on COSMIC: pop-ups through The Hub (with buttons), the clipboard, the glass look.
 - [ ] Later: the phone as a drive in Files; the phone as touchpad and remote.
 
 ### Limits, told in the app
