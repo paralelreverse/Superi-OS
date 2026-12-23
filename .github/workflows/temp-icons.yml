@@ -6,12 +6,4 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - run: |
-          curl -sSfL https://dl.flathub.org/repo/appstream/x86_64/appstream.xml.gz | gunzip > a.xml; ls -l a.xml
-          cat > a.py <<'P'
-          import re
-          t = open("a.xml").read(); all = re.findall(r"<component.*?</component>", t, re.S); print(len(all), t[:300])
-          for app in "org.mozilla.firefox", "org.gimp.GIMP", "org.kde.kcalc", "org.gnome.Calculator", "com.slack.Slack", "org.telegram.desktop", "com.discordapp.Discord", "com.github.finefindus.eyedropper":
-              for c in all:
-                  if re.search("<id>" + re.escape(app) + r"(\.desktop)?</id>", c): print(app, c[:120].replace("\n", " "), re.findall(r"<icon.*?</icon>", c), re.findall(r"<launchable.*?</launchable>|<bundle.*?</bundle>", c))
-          P
-          python3 a.py
+          sudo podman run --rm --network=host registry.fedoraproject.org/fedora:45 bash -c 'dnf5 download -y -q flatpak >/dev/null 2>&1 || (dnf5 install -y -q dnf5-plugins >/dev/null; dnf5 download -y -q flatpak >/dev/null 2>&1); ls *.rpm; rpm -qlp flatpak*.rpm | grep -iE "fedora|preset|remote|systemd"; rpm -qp --scripts flatpak*.rpm | head -40; dnf5 install -y -q cpio >/dev/null 2>&1; rpm2cpio flatpak-1*.x86_64.rpm | cpio -idm --quiet; cat usr/lib/systemd/system/flatpak-add-fedora-repos.service'
