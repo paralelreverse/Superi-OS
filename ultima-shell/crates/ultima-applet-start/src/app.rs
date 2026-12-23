@@ -581,7 +581,7 @@ impl cosmic::Application for StartMenuApplet {
             }
             Message::OpenAppSettings(app_id) => {
                 let _ = Command::new("ultima-settings-app")
-                    .args(["--app", &app_id])
+                    .args(["open", "all-apps", &app_id, &app_id])
                     .spawn();
                 self.context_target = None;
                 self.confirm_uninstall = false;

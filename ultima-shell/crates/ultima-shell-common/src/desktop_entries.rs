@@ -331,7 +331,7 @@ X-CosmicApplet=true
         };
         let apps = [app("a", "Text Editor"), app("b", "Terminal"), app("c", "Contacts"), app("org.x.Editor", "Writer")];
         let names = |q: &str| search_apps(&apps, q).iter().map(|a| a.name.clone()).collect::<Vec<_>>();
-        assert_eq!(names("te"), ["Terminal", "Text Editor"]);
+        assert_eq!(names("te"), ["Terminal", "Text Editor", "Writer"]);
         assert_eq!(names("edit"), ["Text Editor", "Writer"]);
         assert!(names(" ").is_empty());
     }

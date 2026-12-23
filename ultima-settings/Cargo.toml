@@ -2,7 +2,6 @@
 resolver = "2"
 members = [
     "crates/ultima-settings-ext-protocol",
-    "crates/ultima-settings-app",
     "crates/ultima-hid-helper",
     "crates/ultima-ext-tier-a",
     "crates/ultima-themer",

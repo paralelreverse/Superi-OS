@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+<defs>
+<linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f2ec"/><stop offset="1" stop-color="#bdb9ae"/></linearGradient>
+<linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8f8b7d"/><stop offset="1" stop-color="#4d4a40"/></linearGradient>
+<linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a8676"/><stop offset="1" stop-color="#35332c"/></linearGradient>
+</defs>
+<path d="M20 20a13 13 0 0 1 24 7c0 8-6 13-9 15v30a6 6 0 0 1-12 0V42c-6-3-9-14-3-22z" fill="url(#b)"/>
+<path d="M76 20a13 13 0 0 0-24 7c0 8 6 13 9 15v30a6 6 0 0 0 12 0V42c6-3 9-14 3-22z" fill="url(#b)"/>
+<ellipse cx="38" cy="26" rx="4" ry="6" fill="url(#d)"/><ellipse cx="58" cy="26" rx="4" ry="6" fill="url(#d)"/>
+<rect x="26" y="70" width="6" height="3" rx="1.5" fill="#d4a853"/><rect x="64" y="70" width="6" height="3" rx="1.5" fill="#d4a853"/>
+</svg>
