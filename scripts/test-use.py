@@ -243,21 +243,22 @@ def plan():
 def store():
     began = time.time()
     u = window("store", "ultima-store")
-    for s in 15, 30, 60, 90, 150, 210:
+    for s in 10, 30:
         while time.time() - began < s:
             time.sleep(1)
         shot(f"store-{s:03d}")
-    say("  ", ask("org.ultima.Store", "store.search", query="calculator"))
+    say("  ", ask("org.ultima.AppAutomation.Store", "store.search", query="calculator"))
     time.sleep(6)
     shot("store-search")
-    say("  ", ask("org.ultima.Store", "store.list_updates"))
-    say("  ", ask("org.ultima.Store", "store.open_page", page="installed"))
+    say("  ", ask("org.ultima.AppAutomation.Store", "store.list_updates"))
+    say("  ", ask("org.ultima.AppAutomation.Store", "store.open_page", page="installed"))
     time.sleep(4)
     shot("store-installed")
-    say("  ", ask("org.ultima.Store", "store.show_app", app_id="com.github.finefindus.eyedropper"))
+    say("  ", ask("org.ultima.AppAutomation.Store", "store.show_app", app_id="com.github.finefindus.eyedropper"))
     time.sleep(4)
     shot("store-app")
-    click(1010, 250)      # Install
+    click(390, 248)      # Install
+    time.sleep(3)
     shot("store-installing")
     for _ in range(60):
         time.sleep(5)
@@ -265,6 +266,17 @@ def store():
         if "eyedropper" in there:
             break
     shot("store-after-install")
+    click(390, 248)      # Open
+    time.sleep(6)
+    shot("store-opened")
+    say(root("""python3 - <<'P'
+import glob, gzip, re
+for f in glob.glob("/var/lib/flatpak/appstream/flathub/*/active/appstream.xml.gz") + glob.glob("/home/*/.local/share/flatpak/appstream/flathub/*/active/appstream.xml.gz"):
+    text = gzip.open(f, "rt").read()
+    for app in "org.mozilla.firefox", "org.gimp.GIMP", "com.slack.Slack":
+        m = re.search("<id>" + re.escape(app) + "</id>.*?</component>", text, re.S)
+        print(app, re.findall("<icon.*?</icon>", m[0]) if m else "is not in the list", glob.glob(f.rsplit("/", 1)[0] + "/icons/*/*" + app + "*"))
+P"""))
     check("eyedropper" in there, f"Store: installs an app {there.split()}")
     close(u)
 

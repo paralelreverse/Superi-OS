@@ -239,7 +239,7 @@ impl SandboxPill {
             Self::DeveloperSandbox => "A development tool. It runs in a sandbox without access to \
                 the rest of the system; Ultima removes its host access."
                 .into(),
-            Self::HomeFolderBlocked => "It asks for your whole home folder. Ultima blocks that; \
+            Self::HomeFolderBlocked => "It asks for your whole home folder. ProtOS blocks that; \
                 you can allow single folders in Settings › Apps & Permissions."
                 .into(),
             Self::Scoped(folders) => {
