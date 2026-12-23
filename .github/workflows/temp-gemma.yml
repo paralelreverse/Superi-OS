@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           git config --global --add safe.directory "*"
-          gh run download 51319050773 -n part-llama -R "$GITHUB_REPOSITORY" -D l; mkdir r; tar --zstd -xf l/*.zst -C r; cp -a r/usr/. /usr/
+          gh run download 51319050773 -n part-llama -R "$GITHUB_REPOSITORY" -D l; mkdir r; tar --zstd -xf l/*.zst -C r; ls r; cp -a r/out/usr/. /usr/
           llama-server --version
           B=https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/main
           curl -sSfL -o m.gguf $B/embeddinggemma-2-Q8_0.gguf & curl -sSfL -o eyes.gguf $B/mmproj-embeddinggemma-2-Q8_0.gguf & wait
