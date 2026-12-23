@@ -95,8 +95,8 @@ jobs:
           - {firmware: bios, install: text}
           - {firmware: uefi, install: look}
           # File search, photos by what they show, the assistant, speech; and what is left without AI.
-          - {firmware: uefi, install: ai, memory: 10240}
-          - {firmware: uefi, install: ai, memory: 4096}
+          - {firmware: uefi, install: ai, memory: 10240, screen: VGA}
+          - {firmware: uefi, install: ai, memory: 4096, screen: VGA}
           # The owner's test PC: 4 GB of memory and a hard disk.
           - {firmware: uefi, install: text, pc: " 4 GB", memory: 4096, slow: 2, disk: ",throttling.bps-total=90000000,throttling.iops-total=150", stick: ",throttling.bps-total=40000000"}
     steps:
@@ -114,6 +114,7 @@ jobs:
         env:
           MEMORY: ${{ matrix.memory || 8192 }}
           SLOW: ${{ matrix.slow || 1 }}
+          SCREEN: ${{ matrix.screen || 'virtio-vga' }}  # which stays black after sleep; the ai test sleeps
           DISK_OPTS: ${{ matrix.disk }}
           STICK_OPTS: ${{ matrix.stick }}
       - uses: actions/upload-artifact@v4

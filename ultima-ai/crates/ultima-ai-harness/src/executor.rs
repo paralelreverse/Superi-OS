@@ -797,6 +797,47 @@ async fn search_files(conn: &zbus::Connection, plan: &SearchDbusPlan) -> Result<
     }
 }
 
+/// "15. 1. 2027" becomes "15. 1. 2027 (15 January 2027)": the small model reads the short form wrongly.
+pub fn spell_out_dates(text: &str) -> String {
+    const MONTHS: [&str; 12] = [
+        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+    ];
+    // Digits at the start of `s` and what follows them, after a full stop and at most one space.
+    fn number(s: &str, stop: bool) -> Option<(u32, &str)> {
+        let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+        let n = s.get(..end).filter(|d| !d.is_empty() && d.len() <= 4)?.parse().ok()?;
+        let rest = &s[end..];
+        if !stop {
+            return Some((n, rest));
+        }
+        let rest = rest.strip_prefix('.')?;
+        Some((n, rest.strip_prefix([' ', '\u{a0}']).unwrap_or(rest)))
+    }
+    let mut out = String::new();
+    let mut rest = text;
+    let mut before = ' ';
+    while let Some(c) = rest.chars().next() {
+        if c.is_ascii_digit() && !before.is_ascii_digit() && before != '.' {
+            let date = number(rest, true).and_then(|(d, r)| {
+                let (m, r) = number(r, true)?;
+                let (y, r) = number(r, false)?;
+                ((1..=31).contains(&d) && (1..=12).contains(&m) && (1900..=2100).contains(&y)).then_some((d, m, y, r))
+            });
+            if let Some((d, m, y, after)) = date {
+                let written = &rest[..rest.len() - after.len()];
+                out.push_str(&format!("{written} ({d} {} {y})", MONTHS[m as usize - 1]));
+                rest = after;
+                before = '0';
+                continue;
+            }
+        }
+        out.push(c);
+        before = c;
+        rest = &rest[c.len_utf8()..];
+    }
+    out
+}
+
 /// The results in a few words each: the model can only keep 4096 of them in mind.
 fn describe_hits(found: &Value, text_of_first: &str) -> String {
     let hits = found["hits"].as_array().map(Vec::as_slice).unwrap_or_default();
@@ -807,7 +848,11 @@ fn describe_hits(found: &Value, text_of_first: &str) -> String {
     for (n, hit) in hits.iter().take(6).enumerate() {
         let part = |key: &str| hit[key].as_str().map(str::trim).filter(|s| !s.is_empty());
         out.push_str(&format!("{}. {}", n + 1, part("path").unwrap_or_default()));
-        out.push_str(&format!(" ({}, {})", part("match_label").unwrap_or("file"), part("modified_display").unwrap_or("no date")));
+        let kind = match part("match_label") {
+            Some("What it shows") => "this photo shows what you searched for",
+            other => other.unwrap_or("file"),
+        };
+        out.push_str(&format!(" ({kind}, {})", part("modified_display").unwrap_or("no date")));
         let people: Vec<&str> = hit["people"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         if !people.is_empty() {
             out.push_str(&format!(" with {}", people.join(", ")));
@@ -823,7 +868,7 @@ fn describe_hits(found: &Value, text_of_first: &str) -> String {
     if !text_of_first.trim().is_empty() {
         out.push_str(&format!("\nText of the first file:\n{}\n", text_of_first.trim()));
     }
-    out
+    spell_out_dates(&out)
 }
 
 /// When a photo fits best, the answer shows it, and the next ones too.
@@ -2017,9 +2062,14 @@ mod tests {
         ]});
         let said = describe_hits(&found, "Invoice\nTotal 84,20 EUR\nPay until 15. 1.");
         assert!(said.contains("1. /home/a/Documents/scan-0412.txt (Document, Today, 10:00): Invoice Total 84,20 EUR\n"));
-        assert!(said.contains("2. /home/a/Pictures/IMG_1.jpg (What it shows, Jun 01, 2025) with Ana in Prague\n"));
+        assert!(said.contains("2. /home/a/Pictures/IMG_1.jpg (this photo shows what you searched for, Jun 01, 2025) with Ana in Prague\n"));
         assert!(said.ends_with("Pay until 15. 1.\n"));
         assert_eq!(describe_hits(&json!({"hits": []}), ""), "No files found.");
+        assert_eq!(spell_out_dates("Splatnosť: 15. 1. 2027\n"), "Splatnosť: 15. 1. 2027 (15 January 2027)\n");
+        assert_eq!(spell_out_dates("od 1.12.2026 do 31.12.2026."), "od 1.12.2026 (1 December 2026) do 31.12.2026 (31 December 2026).");
+        for same in ["84,20 EUR", "192.168.1.20", "1.2.3", "č. 7203311", "40. 13. 2027", "ďakujem 5."] {
+            assert_eq!(spell_out_dates(same), same);
+        }
     }
 
     #[test]

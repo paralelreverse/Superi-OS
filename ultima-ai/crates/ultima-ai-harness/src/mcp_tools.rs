@@ -424,7 +424,7 @@ pub fn tool_parameters_schema(tool_name: &str) -> Value {
             "type": "object",
             "properties": {
                 "target": { "type": "string", "enum": ["wifi", "bluetooth", "dnd", "brightness"] },
-                "state": { "type": "string", "enum": ["on", "off"] },
+                "state": { "type": "string", "enum": ["on", "off"], "description": "Needed for wifi, bluetooth and dnd" },
                 "brightness_percent": { "type": "integer", "minimum": 1, "maximum": 100 },
                 "brightness_delta_percent": { "type": "integer", "minimum": -100, "maximum": 100 }
             },

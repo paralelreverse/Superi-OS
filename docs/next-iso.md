@@ -56,7 +56,7 @@ Look at first if it is slow or fails:
   moves the installer's unpacking to the disk, but only on Btrfs.
 - Background services. 12 user services start at every login, whether used or not. Candidates to
   start on demand or later: voice typing, computer use, notification ranking, search indexing
-  (`ultima-enrichd` may use up to 768 MB, `ultima-searchd` 384 MB).
+  (`ultima-enrichd` may use up to 2 GB while it looks at new files and photos, `ultima-searchd` 384 MB).
 - Hard drive. Everything above reads the disk at the same moment, right after login.
 - An owner of the same model reported trouble with Fedora and Ubuntu when a 2.5" drive was attached
   (AnandTech forum). Cause not known. If it hangs, try the live USB with the drive unplugged.
