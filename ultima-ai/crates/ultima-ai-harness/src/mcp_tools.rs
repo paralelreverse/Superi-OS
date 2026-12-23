@@ -450,11 +450,11 @@ pub fn tool_parameters_schema(tool_name: &str) -> Value {
             "type": "object",
             "properties": {
                 "action": { "type": "string", "enum": ["list_alarms", "add_alarm", "remove_alarm", "start_timer", "list_timers", "cancel_timer"] },
-                "time": { "type": "string", "description": "24-hour HH:MM" },
+                "time": { "type": "string", "description": "Only for add_alarm: 24-hour HH:MM" },
                 "hour": { "type": "integer", "minimum": 0, "maximum": 23 },
                 "minute": { "type": "integer", "minimum": 0, "maximum": 59 },
                 "repeat_weekdays": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 7 } },
-                "seconds": { "type": "integer", "minimum": 1, "maximum": 604800 },
+                "seconds": { "type": "integer", "minimum": 1, "maximum": 604800, "description": "Only for start_timer: how long, 600 is ten minutes" },
                 "label": { "type": "string" },
                 "id": { "type": "string" }
             },
