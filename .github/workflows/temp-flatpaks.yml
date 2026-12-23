@@ -1,0 +1,15 @@
+name: Temporary - flatpaks in the image
+on:
+  push:
+    branches: [ci/flatpaks]
+permissions:
+  contents: read
+jobs:
+  f:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -o pipefail
+          sudo podman build --cap-add sys_admin --security-opt label=disable --target flatpaks -t f -f ultima-image/Containerfile . 2>&1 | tail -60
+          sudo podman run --rm f bash -c 'flatpak list; ls -la /var/lib/flatpak; ls /var/lib/flatpak/exports/share/applications; du -sh /var/lib/flatpak/runtime/*'
