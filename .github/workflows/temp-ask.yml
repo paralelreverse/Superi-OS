@@ -1,0 +1,22 @@
+name: Temporary - ask the assistant
+on: {push: {branches: [ci/ask]}}
+permissions: {contents: read, actions: read}
+jobs:
+  ask:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - run: dnf5 install -y git zstd vulkan-loader openssl-libs openssl-devel pkgconf-pkg-config gcc cargo rust libgomp gh > /dev/null
+      - uses: actions/checkout@v4
+      - run: |
+          git config --global --add safe.directory "*"
+          gh run download 51319050773 -n part-llama -R "$GITHUB_REPOSITORY" -D l; mkdir r; tar --zstd -xf l/*.zst -C r; cp -a r/out/usr/. /usr/
+          curl -sSfL -o /tmp/m.gguf https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/main/LFM3-VL-2B-Q4_K_M.gguf &
+          (cd ultima-ai && cargo build -q --release -p ultima-ai-harness --example ask)
+          wait; ls -l /tmp/m.gguf
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - run: |
+          llama-server --host 127.0.0.1 --port 11436 --model /tmp/m.gguf --alias lfm3-vl --ctx-size 4096 --jinja --reasoning off --parallel 1 > /tmp/s.log 2>&1 &
+          for i in {1..120}; do curl -sf -o /dev/null http://127.0.0.1:11436/health && break; sleep 1; done
+          ultima-ai/target/release/examples/ask || tail -40 /tmp/s.log
