@@ -1,5 +1,5 @@
 name: Temporary - every app
-on: {push: {branches: [ci/beside]}}
+on: {push: {branches: [ci/crypt]}}
 permissions: {contents: read, actions: read}
 jobs:
   test:
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["beside-clicks"]
+        part: ["encrypted-clicks"]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with: {name: protos-0.1-x86_64.iso, run-id: "51496256834", github-token: "${{ github.token }}"}
       - run: mkdir -p www
-      - run: LIVE_PATCH=patch.sh python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "${{ matrix.part }}"
+      - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "${{ matrix.part }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "${{ env.tag }}", path: "shots\nserial-*.log"}
