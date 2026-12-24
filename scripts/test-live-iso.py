@@ -396,7 +396,15 @@ def into_windows(pc):
     """Windows is in the start menu, and "Restart into Windows" works, with and without the help of the firmware."""
     head = "exec > /dev/ttyS0 2>&1; "
     look = head + "cat /proc/cmdline /boot/grub2/custom.cfg; grub2-editenv /boot/grub2/grubenv list; efibootmgr; ls -l /run/ultima/; systemctl --no-pager status ultima-start-menu | head -20; pgrep -a cosmic-panel; lsmod | grep '^wl ' && echo '@@ wl without a chip'; modprobe wl && echo '@@ wl loads'; modprobe -r wl; "
-    open("www/menu.sh", "w").write(look + 'echo "@@ MENU-DONE"\n')
+    # The virtual PC has no Broadcom chip, so its network card plays one.
+    chip = r"""
+card=$(readlink -f /sys/class/net/e*/device | head -1); while [ ! -e $card/vendor ]; do card=${card%/*}; done
+sed "s/0x14e4/$(cat $card/vendor)/; s/0x43a0/$(cat $card/device)/" /usr/lib/udev/rules.d/81-ultima-broadcom.rules > /run/udev/rules.d/81-ultima-broadcom.rules
+udevadm control --reload; echo "@@ chip: $(udevadm test --action=add $card 2>&1 | grep -E "^ *(RUN|.*modprobe wl|.*kmod load)" | tr '\n' ' ')"
+rm /run/udev/rules.d/81-ultima-broadcom.rules; udevadm control --reload
+echo "@@ no chip: $(udevadm test --action=add $card 2>&1 | grep -E "modprobe wl|kmod load" | tr '\n' ' ')"
+"""
+    open("www/menu.sh", "w").write(look + chip + 'echo "@@ MENU-DONE"\n')
     open("www/entry.sh", "w").write(look + "d=$(blkid -L SYSTEM); efibootmgr --create-only -d ${d%[0-9]} -p ${d: -1} -L 'Windows Boot Manager' -l '\\EFI\\Microsoft\\Boot\\bootmgfw.efi'; /usr/libexec/ultima/ultima-start-menu windows-next; efibootmgr; echo \"@@ ENTRY-DONE\"\n")
 
     def in_menu(*keys):
@@ -427,6 +435,9 @@ def into_windows(pc):
     need("--id windows" in read(pc), "Windows is in the start menu")
     need("--id protos-basic" in read(pc), "basic graphics is in the start menu")
     need("@@ wl loads" in read(pc) and "@@ wl without" not in read(pc), "Broadcom's Wi-Fi driver fits the kernel and only runs when needed")
+    said = dict(re.findall(r"@@ (chip|no chip): (.*)", read(pc)))
+    need("modprobe wl" in said.get("chip", "") and "kmod load" not in said.get("chip", ""), "a Broadcom chip gets Broadcom's driver and no other")
+    need("modprobe wl" not in said.get("no chip", "modprobe wl"), "other cards keep their driver")
     pc.key("ctrl", "alt", "f1")
     time.sleep(4)
     pc.key("esc")
