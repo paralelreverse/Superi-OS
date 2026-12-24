@@ -681,7 +681,7 @@ def saving():
 
 def new_password():
     """A new login password in Settings: the wrong old one is refused, and the kept passwords follow the new one."""
-    wrong = run("restorecon -nvR /etc; restorecon -nv /var/home /var/home/*").stdout
+    wrong = subprocess.run("restorecon -nvR /etc; restorecon -nv /var/home /var/home/*", shell=True, capture_output=True, text=True).stdout
     check("Would relabel" not in wrong, "Installer: the account files and the home folder have their security labels " + wrong[:900])
     u = window("users", "cosmic-settings users", settle=5)
     click(1068, 204, 3)
