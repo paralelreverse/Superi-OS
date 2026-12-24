@@ -17,8 +17,9 @@ import http.server, json, os, re, socket, subprocess, sys, threading, time, urll
 ISO, FIRMWARE = sys.argv[1:3]
 INSTALL = sys.argv[3] if len(sys.argv) > 3 else ""
 BASIC = INSTALL.startswith("basic-")            # basic-apps-use:panel: starts with "basic graphics" from the menu
-OLD_WINDOWS = INSTALL.startswith("windows-")    # windows-clicks: the disk is full of an old Windows
-INSTALL = INSTALL.removeprefix("basic-").removeprefix("windows-")
+BESIDE = INSTALL.startswith("beside-")          # beside-clicks: Windows gets smaller and stays
+OLD_WINDOWS = INSTALL.startswith("windows-") or BESIDE    # windows-clicks: the disk is full of an old Windows, which goes away
+INSTALL = INSTALL.removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
 PASSWORD = "protostest1"
 SLOW = float(os.environ.get("SLOW", "1"))      # stretches every wait
 os.makedirs("shots", exist_ok=True)
@@ -28,6 +29,7 @@ DIAG = """exec > /dev/ttyS0 2>&1
 export SYSTEMD_PAGER=cat SYSTEMD_COLORS=0
 echo; echo "@@ $1"; cat /etc/os-release /proc/cmdline; uname -r
 echo "@@ failed units"; systemctl --failed --no-legend --plain
+echo "@@ start check"; systemctl show -p LoadState,ActiveState,SubState,Result,UnitFileState,ExecMainStatus greenboot-healthcheck; journalctl -b --no-pager -u "greenboot*" | tail -40
 echo "@@ time"; systemd-analyze; systemctl get-default; systemctl is-active graphical.target
 echo "@@ gpu"; lsmod | grep -E '^(nvidia|nouveau|amdgpu|i915|xe|virtio_gpu)'
 echo "@@ disks"; lsblk -o NAME,SIZE,TYPE,FSTYPE,TRAN,MOUNTPOINTS; df -h / /var/tmp; findmnt -no OPTIONS /sysroot
@@ -469,6 +471,7 @@ if INSTALL == "look":
     need(pc.run("liveuser", "", "after.sh", "@@ AFTER-DONE", 60), "desktop is still alive after clicking around")
     need("@@ CRASHED" not in read(pc), "nothing crashed")
 if INSTALL == "clicks":
+    BESIDE_CLICKS = [(790, 520), (173, 565)]
     NEXT = 405, 702                     # stays in place on every page
     pc.click(764, 343)                  # "Install ProtOS" in the welcome question
     time.sleep(5)
@@ -479,7 +482,25 @@ if INSTALL == "clicks":
     pc.key("ret")
     pc.watch(60, 10)
     for page in "2-date", "3-method", "4-storage", "5-account":
-        pc.click(*NEXT)
+        if page == "4-storage" and BESIDE:
+            pc.click(*NEXT)             # opens "Reclaim space"
+            time.sleep(8)
+            pc.shot("-reclaim")
+            pc.click(1105, 469)         # make the large partition smaller
+            time.sleep(4)
+            pc.shot("-shrink")
+            for at in BESIDE_CLICKS:
+                pc.click(*at)
+                time.sleep(4)
+                pc.shot("-shrunk")
+            time.sleep(8)
+        elif page == "4-storage" and OLD_WINDOWS:
+            pc.click(283, 417)          # "Use entire disk"
+            time.sleep(3)
+            pc.shot("-entire-disk")
+            pc.click(*NEXT)
+        else:
+            pc.click(*NEXT)
         time.sleep(12)
         pc.shot(f"-page{page}")
     for at, text in ((642, 288), "tester"), ((616, 357), PASSWORD), ((616, 462), PASSWORD):

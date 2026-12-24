@@ -351,6 +351,31 @@ def panel():
             user("kill", pid)
         time.sleep(1)
 
+def overview():
+    """The overview again and again, with windows that open and close meanwhile: nothing may crash."""
+    desktop = lambda: user("pgrep", "-x", "cosmic-comp")[1].split()
+    first, end, n = desktop(), time.time() + 420, 0
+    say("  the desktop runs with:", subprocess.run("tr \"\\\\0\" \"\\\\n\" < /proc/$(pgrep -ox cosmic-comp)/environ | grep -E \"^(LP_|GALLIUM|COSMIC_DISABLE)\"", shell=True, capture_output=True, text=True).stdout)
+    while time.time() < end and desktop() == first:
+        how = n % 4
+        opened = [begin("cosmic-edit"), begin("ultima-clock")]
+        time.sleep(.3 if how == 3 else 3)
+        click(100, 771, .4 if how == 2 else 2)
+        if how == 1:
+            for p in opened:
+                close(p)
+        keys("esc", .2 if how == 2 else 1)
+        for p in opened:
+            close(p)
+        n += 1
+    alive = desktop() == first
+    say("  rounds:", n, "last kind:", (n - 1) % 4)
+    if not alive:
+        time.sleep(8)
+        say(subprocess.run("coredumpctl info --no-pager cosmic-comp | cut -c1-160 | head -150; journalctl -b --no-pager -o short-monotonic _COMM=cosmic-comp | tail -25", shell=True, capture_output=True, text=True).stdout)
+    check(alive, f"the desktop survives {n} rounds of the overview")
+
+
 def saving():
     """On the installed system: a real backup to a USB drive, and a deleted file comes back out of it."""
     put(HOME + "/Documents/important.txt", "keep me\n")
@@ -365,6 +390,8 @@ def saving():
     ask("org.ultima.Backup", "open_page", page="backups")
     time.sleep(3)
     shot("saving-set-up")
+    click(*SAVING["open"], 6)
+    shot("saving-opened")
     for x, y in SAVING["passwords"]:
         click(x, y)
         write("backup-secret-1")
@@ -393,7 +420,7 @@ def saving():
 
 
 # Where to click in the full window of Backup & Recovery.
-SAVING = {"choose": [(1180, 170)], "passwords": [(700, 500), (700, 545)], "go": (400, 590), "browse": (560, 330)}
+SAVING = {"choose": [(1167, 165)], "open": (314, 415), "passwords": [(600, 440), (600, 480)], "go": (340, 522), "browse": (480, 278)}
 
 
 def windows():
@@ -472,7 +499,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")

@@ -328,7 +328,7 @@ RUN dnf5 install -y \
         wtype wl-clipboard rclone fuse3 malcontent-control \
         libratbag-ratbagd wayvnc efibootmgr grim || true) && \
     dnf5 install -y --setopt=install_weak_deps=False gnome-calculator evince gnome-font-viewer && \
-    dnf5 install -y --setopt=install_weak_deps=False wine-core.x86_64 wine-mono wine-pulseaudio.x86_64 mingw32-wine-gecko mingw64-wine-gecko binutils && \
+    dnf5 install -y --setopt=install_weak_deps=False wine-core.x86_64 wine-mono wine-pulseaudio.x86_64 wine-winefonts mingw32-wine-gecko mingw64-wine-gecko binutils && \
     find /usr/lib64/wine-wow64 -path '*-windows/*' -type f ! -name '*.a' -print0 | { xargs -0 -P4 -n40 strip --strip-debug 2>/dev/null || true; } && \
     dnf5 remove -y gnome-system-monitor kde-connect scrcpy && \
     if [ -x /usr/bin/cosmic-notifications ] && [ ! -e /usr/libexec/ultima/cosmic-notifications.upstream ]; then \

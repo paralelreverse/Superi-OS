@@ -348,8 +348,10 @@ impl BackupApp {
         if self.config.drive_uuid().is_none() {
             return ("Not set up".into(), false);
         }
-        if self.drive().map(|d| d.mountpoint.is_none()).unwrap_or(true) {
-            return ("Drive unplugged".into(), false);
+        match self.drive() {
+            None => return ("Drive unplugged".into(), false),
+            Some(d) if d.mountpoint.is_none() => return ("Drive not opened".into(), false),
+            Some(_) => {}
         }
         if !self.repo_present() {
             return ("Needs set-up".into(), false);
@@ -924,6 +926,12 @@ impl BackupApp {
                     .as_ref()
                     .and_then(|s| s.drives.iter().find(|d| d.uuid.as_deref() == Some(uuid.as_str())))
                     .map(Drive::display_name);
+                let closed = self
+                    .system
+                    .as_ref()
+                    .and_then(|s| s.drives.iter().find(|d| d.uuid.as_deref() == Some(uuid.as_str())))
+                    .filter(|d| d.mountpoint.is_none())
+                    .map(|d| d.device.clone());
                 self.config.drive_uuid = Some(uuid);
                 self.config.drive_label = label;
                 self.config.last_success_unix = None;
@@ -932,7 +940,10 @@ impl BackupApp {
                 ops::save_config(&self.config);
                 self.archives = None;
                 self.page = Page::Backups;
-                self.refresh()
+                match closed {
+                    Some(device) => perform(move || ops::mount_drive(&device), Message::MountFinished),
+                    None => self.refresh(),
+                }
             }
             Message::MountDrive(device) => perform(move || ops::mount_drive(&device), Message::MountFinished),
             Message::MountFinished(r) => {

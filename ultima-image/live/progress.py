@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Runs in the live image build: makes the installer show how much has been copied.
+"""Runs in the live image build: makes the installer show how much has been copied, and ask for enough space.
 
 Copying is only the first half: then the installer puts the files in their places, which takes about
 as long and does not make the disk fuller, so that half is counted by time.
@@ -78,3 +78,12 @@ once('            raise PayloadInstallationError(error_message) from e\n\n      
 open(path, "w", encoding="utf-8").write(code)
 py_compile.compile(path, doraise=True)
 print("the installer shows its progress")
+
+# It takes every system of this kind for 500 MB. Whoever makes room next to Windows would be told that 626 MB are
+# enough, and be left with half a system. ProtOS takes 13 GB, and an update needs room for the next one beside it.
+path = importlib.util.find_spec("pyanaconda.modules.payloads.source.bootc.bootc").origin
+code = open(path, encoding="utf-8").read()
+once('return Size("500 MB").get_bytes()', 'return Size("22 GB").get_bytes()')
+open(path, "w", encoding="utf-8").write(code)
+py_compile.compile(path, doraise=True)
+print("the installer asks for enough space")
