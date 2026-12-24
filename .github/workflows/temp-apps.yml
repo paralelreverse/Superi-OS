@@ -1,15 +1,16 @@
 name: Temporary - every app
-on: {push: {branches: [ci/people]}}
+on: {push: {branches: [ci/round3]}}
 permissions: {contents: read, actions: read}
 jobs:
   test:
     name: ${{ matrix.part }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 170
     strategy:
       fail-fast: false
+      max-parallel: 9
       matrix:
-        part: ["installed-use:people"]
+        part: ["installed-use:saving", "installed-update", "encrypted-clicks", "beside-clicks", "apps-use:media", "apps-use:helping", "apps-use:overview", "basic-apps-use:overview", "apps-settings"]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -20,7 +21,7 @@ jobs:
         run: bash scripts/make-samples.sh
         if: contains(matrix.part, 'files') || contains(matrix.part, 'use:windows') || contains(matrix.part, 'media') || contains(matrix.part, 'others')
       - uses: actions/download-artifact@v8
-        with: {name: protos-0.1-x86_64.iso, run-id: "51512867988", github-token: "${{ github.token }}"}
+        with: {name: protos-0.1-x86_64.iso, run-id: "51561088096", github-token: "${{ github.token }}"}
       - run: mkdir -p www
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "${{ matrix.part }}"
       - uses: actions/upload-artifact@v4
