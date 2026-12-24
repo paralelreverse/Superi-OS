@@ -213,6 +213,20 @@ RUN set -euxo pipefail && \
     modinfo -k "${KV}" nvidia | grep -E '^(version|license)' && \
     cp /var/cache/akmods/nvidia/kmod-nvidia-*.rpm /rpms/
 
+# Broadcom's own Wi-Fi driver, for the chips of many older laptops that the kernel cannot use by itself.
+FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS wl-kmod
+RUN set -euxo pipefail && \
+    mkdir -p "$(realpath /root)" /var/tmp /wl && \
+    KV=$(rpm -q kernel-core --qf '%{version}-%{release}.%{arch}') && \
+    dnf5 install -y \
+        "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" \
+        "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm" && \
+    dnf5 install -y akmods "kernel-devel-${KV}" && \
+    dnf5 install -y --setopt=tsflags=noscripts akmod-wl && \
+    { akmods --force --kernels "${KV}" || { cat /var/cache/akmods/wl/*.log; exit 1; }; } && \
+    modinfo -k "${KV}" wl | grep -E '^(version|license|alias)' && \
+    cp /var/cache/akmods/wl/kmod-wl-*.rpm /wl/
+
 # COSMIC's panel, the version that belongs to the base image, with one fault repaired (build/panel-focus.py).
 FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS panel
 COPY ultima-image/build/panel-focus.py /tmp/
@@ -225,11 +239,36 @@ RUN set -euxo pipefail && mkdir -p "$(realpath /root)" /var/tmp && \
     CARGO_PROFILE_RELEASE_STRIP=symbols "$HOME/.cargo/bin/cargo" build --release --locked && \
     install -D target/release/cosmic-panel /out/usr/bin/cosmic-panel && ls -l /out/usr/bin
 
+# COSMIC's window manager, repaired the same way (build/comp-blur.py).
+FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS comp
+COPY ultima-image/build/comp-blur.py /tmp/
+RUN set -euxo pipefail && mkdir -p "$(realpath /root)" /var/tmp && \
+    dnf5 install -y git-core rustup gcc gcc-c++ clang cmake pkgconf-pkg-config libxkbcommon-devel wayland-devel mesa-libEGL-devel \
+        mesa-libgbm-devel libinput-devel systemd-devel libseat-devel libdisplay-info-devel pixman-devel fontconfig-devel libxcb-devel && \
+    git -c advice.detachedHead=false clone -q --depth 1 --branch "epoch-$(rpm -q cosmic-comp --qf '%{version}')" https://github.com/pop-os/cosmic-comp /src && \
+    python3 /tmp/comp-blur.py /src && cd /src && \
+    rustup-init -y --profile minimal --no-modify-path --default-toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" > /dev/null && \
+    CARGO_PROFILE_RELEASE_STRIP=symbols "$HOME/.cargo/bin/cargo" build --release --locked && \
+    install -D target/release/cosmic-comp /out/usr/bin/cosmic-comp && ls -l /out/usr/bin
+
+# COSMIC's Terminal, repaired the same way (build/term-close.py).
+FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS terminal
+COPY ultima-image/build/term-close.py /tmp/
+RUN set -euxo pipefail && mkdir -p "$(realpath /root)" /var/tmp && \
+    dnf5 install -y git-core rustup gcc gcc-c++ clang cmake pkgconf-pkg-config libxkbcommon-devel wayland-devel mesa-libEGL-devel \
+        fontconfig-devel freetype-devel openssl-devel dbus-devel && \
+    git -c advice.detachedHead=false clone -q --depth 1 --branch "epoch-$(rpm -q cosmic-term --qf '%{version}')" https://github.com/pop-os/cosmic-term /src && \
+    python3 /tmp/term-close.py /src && cd /src && \
+    rustup-init -y --profile minimal --no-modify-path --default-toolchain stable > /dev/null && \
+    CARGO_PROFILE_RELEASE_STRIP=symbols "$HOME/.cargo/bin/cargo" build --release --locked && \
+    install -D target/release/cosmic-term /out/usr/bin/cosmic-term && ls -l /out/usr/bin
+
 # Stage 3: the platform. Fedora COSMIC Atomic with every graphics driver (AMD, Intel and
 # NVIDIA in one image), our name and our boot screen. The live USB test builds
 # only this far, without the Rust stages.
 FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS ultima-platform
 COPY --from=nvidia-kmod /rpms/ /tmp/rpms/
+COPY --from=wl-kmod /wl/ /tmp/rpms/
 COPY ultima-image/files/platform/ /
 COPY ultima-image/platform.sh /tmp/platform.sh
 RUN bash /tmp/platform.sh && rm -rf /tmp/platform.sh /tmp/rpms
@@ -245,6 +284,8 @@ COPY --from=flatpaks /var/lib/flatpak/ /usr/lib/protos/flatpak/
 # Install our compiled programs and the Phase 2 apps' files under /usr
 COPY --from=rust-builder /out/usr/ /usr/
 COPY --from=panel /out/usr/ /usr/
+COPY --from=comp /out/usr/ /usr/
+COPY --from=terminal /out/usr/ /usr/
 COPY --from=llama /out/usr/ /usr/
 
 # The Hub replaces COSMIC's notification daemon: cosmic-session keeps starting
@@ -311,9 +352,12 @@ RUN dnf5 install -y \
         gstreamer1-plugins-bad-free && \
     (dnf5 install -y --skip-unavailable playerctl umu-launcher wl-clip-persist \
         mesa-va-drivers intel-media-driver libva-utils python3-pyfuse3 \
-        tesseract ffmpeg-free \
+        tesseract ffmpeg-free libheif-tools \
         wtype wl-clipboard rclone fuse3 malcontent-control \
         libratbag-ratbagd wayvnc efibootmgr grim || true) && \
+    dnf5 install -y --setopt=install_weak_deps=False gnome-calculator evince gnome-font-viewer && \
+    dnf5 install -y --setopt=install_weak_deps=False wine-core.x86_64 wine-mono wine-pulseaudio.x86_64 wine-winefonts mingw32-wine-gecko mingw64-wine-gecko binutils && \
+    find /usr/lib64/wine-wow64 -path '*-windows/*' -type f ! -name '*.a' -print0 | { xargs -0 -P4 -n40 strip --strip-debug 2>/dev/null || true; } && \
     dnf5 remove -y gnome-system-monitor kde-connect scrcpy && \
     if [ -x /usr/bin/cosmic-notifications ] && [ ! -e /usr/libexec/ultima/cosmic-notifications.upstream ]; then \
         mv /usr/bin/cosmic-notifications /usr/libexec/ultima/cosmic-notifications.upstream; fi && \
@@ -323,21 +367,25 @@ RUN dnf5 install -y \
         if [ -f "$f" ] && ! grep -q '^NoDisplay=true' "$f"; then sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; fi; \
     done && \
     rm -f /etc/xdg/autostart/com.system76.CosmicInitialSetup*.desktop /etc/xdg/autostart/nvidia-settings*.desktop && \
-    { echo '[Default Applications]'; \
-      for app in org.ultima.Files org.ultima.Player org.ultima.Music org.ultima.WinHandler; do \
+    { echo '[Default Applications]'; echo 'application/pdf=org.gnome.Evince.desktop'; cat /tmp/build/standard-apps.list; \
+      for app in org.ultima.Files org.ultima.Player org.ultima.Music org.ultima.Photos org.ultima.Calendar org.ultima.WinHandler; do \
           sed -n 's/^MimeType=//p' "/usr/share/applications/${app}.desktop" | tr ';' '\n' | sed '/^$/d' | sed "s|\$|=${app}.desktop|" || exit 1; \
       done; } > /etc/xdg/mimeapps.list && \
     dnf5 clean all && \
     rm -rf /var/cache/libdnf5 /var/cache/dnf /var/log/dnf* && \
-    python3 /tmp/build/names.py && python3 /tmp/build/themes.py && python3 /tmp/build/greeter.py && \
+    python3 /tmp/build/names.py && python3 /tmp/build/themes.py && python3 /tmp/build/greeter.py && python3 /tmp/build/keys.py && \
     ln -sf ultima-store /usr/bin/cosmic-store && \
+    keys=/usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions && \
+    sed -i 's#Launcher: "cosmic-launcher"#Launcher: "busctl --user call org.ultima.Shell.StartMenu /org/ultima/Shell/StartMenu org.ultima.Shell.StartMenu Toggle || cosmic-launcher"#' $keys && \
+    grep -q 'Launcher: "busctl' $keys && \
     tar -C /usr/lib/protos/flatpak/exports/share -ch --exclude='*.cache' --exclude=index.theme . | tar -C /usr/share -x --no-overwrite-dir --no-same-owner && \
     { gtk-update-icon-cache -qf /usr/share/icons/hicolor || true; } && update-desktop-database /usr/share/applications && \
+    systemctl mask flatpak-add-fedora-repos.service && \
     mkdir -p /etc/flatpak/remotes.d && \
     curl -sSfL --retry 5 -o /etc/flatpak/remotes.d/flathub.flatpakrepo https://dl.flathub.org/repo/flathub.flatpakrepo && \
     semanage boolean -N -m --on systemd_socket_proxyd_bind_any && \
     semanage boolean -N -m --on systemd_socket_proxyd_connect_any && \
-    semodule -N -i /tmp/build/door.cil && \
+    semodule -N -i /tmp/build/door.cil /tmp/build/protoswine.cil && \
     for entry in qt6ct cosmic-initial-setup nvidia-settings org.freedesktop.MalcontentControl system-config-printer; do \
         f="/usr/share/applications/${entry}.desktop"; \
         if [ -f "$f" ] && ! grep -q '^NoDisplay=true' "$f"; then sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; fi; \
@@ -351,6 +399,7 @@ RUN dnf5 install -y \
         /usr/libexec/ultima/ultima-settings-helper \
         /usr/libexec/ultima/ultima-startup-sound \
         /usr/libexec/ultima/ultima-search-deep \
+        /usr/libexec/ultima/ultima-windows-run \
         /usr/bin/ultima-ai-allowed /usr/bin/ultima-transcribe /usr/bin/ultima-speak /usr/bin/ultima-vision-worker \
         /usr/libexec/ultima/ultima-flatpak-theme-sync \
         /etc/greenboot/check/required.d/50-ultima-core.sh \
@@ -367,6 +416,7 @@ RUN dnf5 install -y \
         if [ -e "/usr/lib/systemd/system/${unit}" ]; then systemctl enable "${unit}"; fi; \
     done && \
     systemctl --global enable \
+        oo7-daemon.service \
         ultima-backup-auto.timer \
         ultima-backup-auto.path \
         ultima-secpakd.service \
