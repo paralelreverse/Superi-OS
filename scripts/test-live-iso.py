@@ -399,7 +399,7 @@ def into_windows(pc):
     # The virtual PC has no Broadcom chip, so its network card plays one.
     chip = r"""
 card=$(readlink -f /sys/class/net/e*/device | head -1); while [ "$card" ] && [ "$(basename "$(readlink -f $card/subsystem)")" != pci ]; do card=${card%/*}; done
-sed "s/0x14e4/$(cat $card/vendor)/; s/0x43a0/$(cat $card/device)/" /usr/lib/udev/rules.d/81-ultima-broadcom.rules > /run/udev/rules.d/81-ultima-broadcom.rules
+mkdir -p /run/udev/rules.d; sed "s/0x14e4/$(cat $card/vendor)/; s/0x43a0/$(cat $card/device)/" /usr/lib/udev/rules.d/81-ultima-broadcom.rules > /run/udev/rules.d/81-ultima-broadcom.rules
 udevadm control --reload; echo "@@ chip: $(udevadm test --action=add $card 2>&1 | grep -E "^ *(RUN|.*modprobe wl|.*kmod load)" | tr '\n' ' ')"
 rm /run/udev/rules.d/81-ultima-broadcom.rules; udevadm control --reload
 echo "@@ no chip: $(udevadm test --action=add $card 2>&1 | grep -E "modprobe wl|kmod load" | tr '\n' ' ')"
