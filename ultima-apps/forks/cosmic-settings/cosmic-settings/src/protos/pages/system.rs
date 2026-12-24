@@ -266,11 +266,15 @@ pub async fn remote_help(_: String) -> Vec<Group> {
         } else {
             item("start", "Let somebody help you", "Shows an address and a password that work for 15 minutes. Only tell them to somebody you trust.", Control::Button("Start".into()))
         },
-        note("Only in your own network", "The other person needs a VNC program, for example TigerVNC. ProtOS never opens this to the whole internet."),
+        note("Only in your own network", "The other person needs the program TigerVNC (1.13 or newer) or RealVNC Viewer. ProtOS never opens this to the whole internet."),
     ])]
 }
 
 pub async fn remote_help_act(_: String, id: String, _: Value) -> Result<String, String> {
+    if id == "start" && out("firewall-cmd", &["--state"]).await.is_some() {
+        // The firewall lets the helper in, and closes the door again by itself.
+        run("firewall-cmd", &["--add-service=vnc-server", "--timeout=15m"]).await?;
+    }
     ask_service(HELP.0, HELP.1, "TriggerAction", Some(if id == "start" { "remote_help_start" } else { "remote_help_revoke" })).await
 }
 

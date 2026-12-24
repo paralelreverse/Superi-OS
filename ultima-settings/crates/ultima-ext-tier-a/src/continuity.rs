@@ -202,7 +202,7 @@ const PASSWORD_ALPHABET: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
 /// not set it, so a client without RSA-AES (or TLS) support cannot connect at all.
 pub fn render_wayvnc_ephemeral_config(password: &str, rsa_key_path: &std::path::Path) -> String {
     format!(
-        "enable_auth=true\nusername=ultima-help\npassword={password}\nrsa_private_key_file={}\n",
+        "enable_auth=true\nusername=helper\npassword={password}\nrsa_private_key_file={}\n",
         rsa_key_path.display()
     )
 }
@@ -249,12 +249,12 @@ pub fn parse_route_src(output: &str) -> Option<std::net::Ipv4Addr> {
 fn pick_remote_help_address() -> Result<std::net::Ipv4Addr, String> {
     let out = run_tool_checked("ip", &["-4", "route", "get", "192.0.2.1"], "Network lookup")?;
     let addr = parse_route_src(&out)
-        .ok_or_else(|| "Remote Help could not find this PC's local network address.".to_string())?;
+        .ok_or_else(|| "This PC is not connected to a network.".to_string())?;
     if is_remote_help_address_allowed(addr) {
         Ok(addr)
     } else {
         Err(format!(
-            "Remote Help only listens on a local network or VPN address, and this PC's address ({addr}) is not one. Connect to your home or office network, or a VPN such as Tailscale, and try again."
+            "This PC is connected to the internet directly ({addr}), and remote help only works in a home or office network."
         ))
     }
 }
@@ -342,7 +342,7 @@ fn stop_remote_help(dir: &std::path::Path) -> bool {
 
 fn start_remote_help() -> String {
     if !probe_tool_in_path("wayvnc") {
-        return "Remote Help is not installed (`wayvnc` not found).".into();
+        return "This copy of ProtOS has no remote help.".into();
     }
     let dir = match remote_help_runtime_dir() {
         Ok(d) => d,
@@ -369,7 +369,8 @@ fn start_remote_help() -> String {
         "Session key generation",
     ) {
         remove_remote_help_files(&dir);
-        return format!("Remote Help could not create its encryption key, so it did not start. {e}");
+        eprintln!("remote help: {e}");
+        return "Remote help did not start, because no key could be made for it.".into();
     }
 
     let conf_path = dir.join("wayvnc.conf");
@@ -383,7 +384,8 @@ fn start_remote_help() -> String {
         Ok(f) => f,
         Err(e) => {
             remove_remote_help_files(&dir);
-            return format!("Failed to create Remote Help log: {e}");
+            eprintln!("remote help: {e}");
+            return "Remote help did not start. Restart the PC and try again.".into();
         }
     };
     let args = build_wayvnc_timeout_args(&conf_path, address, REMOTE_HELP_TTL_SECS);
@@ -396,7 +398,8 @@ fn start_remote_help() -> String {
         Ok(c) => c,
         Err(e) => {
             remove_remote_help_files(&dir);
-            return format!("Failed to launch `wayvnc`: {e}");
+            eprintln!("remote help: {e}");
+            return "Remote help did not start. Restart the PC and try again.".into();
         }
     };
 
@@ -409,17 +412,15 @@ fn start_remote_help() -> String {
                 let detail = fs::read_to_string(&log_path).unwrap_or_default();
                 let detail = detail.trim();
                 remove_remote_help_files(&dir);
-                return if detail.is_empty() {
-                    format!("Remote Help is not available on this desktop (`wayvnc` exited with {status}).")
-                } else {
-                    format!("Remote Help is not available on this desktop (`wayvnc` exited with {status}): {detail}")
-                };
+                eprintln!("remote help: wayvnc ended with {status}: {detail}");
+                return "Remote help did not start. Restart the PC and try again.".into();
             }
             Ok(None) => {}
             Err(e) => {
                 let _ = child.kill();
                 remove_remote_help_files(&dir);
-                return format!("Could not check that `wayvnc` started: {e}");
+                eprintln!("remote help: {e}");
+                return "Remote help did not start. Restart the PC and try again.".into();
             }
         }
     }
@@ -429,8 +430,7 @@ fn start_remote_help() -> String {
         return e;
     }
     format!(
-        "Remote Help is on for 15 minutes at {address}:{port}. Give your helper the user name `ultima-help` and the password `{password}`. Their VNC viewer must support RSA-AES encryption (TigerVNC 1.13 or later, or RealVNC Viewer); older viewers cannot connect. Choose Revoke when you're done.",
-        port = REMOTE_HELP_PORT
+        "On for 15 minutes. Tell your helper: address {address}, user name helper, password {password}"
     )
 }
 
@@ -709,9 +709,9 @@ pub fn handle_continuity_action(action_id: &str) -> Option<String> {
         "remote_help_revoke" => match remote_help_runtime_dir() {
             Ok(dir) => {
                 if stop_remote_help(&dir) {
-                    "Remote Help session ended. Its password and encryption key are deleted.".into()
+                    "Ended. The password no longer works.".into()
                 } else {
-                    "No Remote Help session was running.".into()
+                    "Remote help was already off.".into()
                 }
             }
             Err(e) => e,

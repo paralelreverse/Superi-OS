@@ -113,7 +113,7 @@ async fn allow_internet(allowed: bool) -> Result<String, String> {
     let uid = rustix::process::getuid().as_raw();
     let place = format!("user.slice/user-{uid}.slice/user@{uid}.service/app.slice/app-ultima-assistant.scope");
     let service = "org.ultima.PermGuard";
-    call::<_, bool>(service, "/org/ultima/PermGuard", "SetNetworkEnabled", &("org.ultima.Assistant", place.as_str(), allowed))
+    call::<_, String>(service, "/org/ultima/PermGuard", "SetNetworkEnabled", &("org.ultima.Assistant", place.as_str(), allowed))
         .await
         .map(|_| String::new())
 }

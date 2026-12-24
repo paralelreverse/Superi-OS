@@ -565,23 +565,6 @@ impl PhotosApp {
             )
             .push(Space::new().width(Length::Fill));
 
-        if let Some(sel) = &self.selected {
-            let fav = self
-                .library
-                .find(sel)
-                .map(|p| p.meta.favorite)
-                .unwrap_or(false);
-            row = row
-                .push(
-                    button::standard(if fav { "★ Favorite" } else { "☆ Favorite" })
-                        .on_press(Message::ToggleFavorite),
-                )
-                .push(button::standard("Who is this?").on_press(Message::AskWho))
-                .push(button::standard("Open").on_press(Message::OpenSelected))
-                .push(button::standard("Show in Folder").on_press(Message::ShowInFolder))
-                .push(Space::new().width(Length::Fixed(12.0)));
-        }
-
         for g in Granularity::ALL {
             let label = if g == self.granularity {
                 format!("{} ✓", g.label())
@@ -596,6 +579,31 @@ impl PhotosApp {
             row = row.push(b.on_press(Message::SetGranularity(g)));
         }
         row.push(button::suggested("Import Photos").on_press(Message::Import))
+            .into()
+    }
+
+    /// What can be done with the chosen photo. It is at the bottom, so that the photos do not move away from the pointer.
+    fn chosen(&self, path: &Path) -> Element<'_, Message> {
+        let photo = self.library.find(path);
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let date = photo.map(|p| p.taken.format("%-d %B %Y").to_string()).unwrap_or_default();
+        let favorite = photo.is_some_and(|p| p.meta.favorite);
+        let one_line = |t: Element<'static, Message>| container(t).width(Length::Fill).clip(true);
+        Row::new()
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .push(
+                Column::new()
+                    .width(Length::Fill)
+                    .push(one_line(text::body(name).wrapping(cosmic::iced::core::text::Wrapping::None).into()))
+                    .push(one_line(text::caption(date).into())),
+            )
+            .push(
+                button::standard(if favorite { "★ Favorite" } else { "☆ Favorite" }).on_press(Message::ToggleFavorite),
+            )
+            .push(button::standard("Who is this?").on_press(Message::AskWho))
+            .push(button::standard("Show in Folder").on_press(Message::ShowInFolder))
+            .push(button::suggested("Open").on_press(Message::OpenSelected))
             .into()
     }
 
@@ -797,6 +805,9 @@ impl cosmic::Application for PhotosApp {
             content = content.push(container(text::caption(status.clone())).padding([0, 18]));
         }
         content = content.push(self.grid());
+        if let Some(path) = &self.selected {
+            content = content.push(container(self.chosen(path)).padding([0, 18, 12, 18]));
+        }
 
         Row::new()
             .width(Length::Fill)

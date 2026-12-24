@@ -240,6 +240,7 @@ impl SettingsApp {
         use protos::Message as M;
         let entity = match &message {
             M::Go(id) => return self.go(&id.clone()),
+            M::Surface(action) => return cosmic::task::message(Message::Surface(action.clone())),
             M::Values(values) => {
                 self.values.clone_from(values);
                 return Task::none();
@@ -281,6 +282,11 @@ impl SettingsApp {
         let cur_page_name = self.pages.info[self.active_page].id.as_ref();
         cosmic::iced::id::Id::new(cur_page_name.to_owned())
     }
+}
+
+/// The search field above a list at the side, for example of time zones.
+pub fn drawer_search() -> cosmic::widget::Id {
+    cosmic::widget::Id::new("drawer-search")
 }
 
 #[derive(Clone, Debug)]
@@ -526,6 +532,10 @@ impl cosmic::Application for SettingsApp {
             Message::SearchActivate => return self.on_search(),
 
             Message::SearchActivateWith(phrase) => {
+                // A list at the side has a search of its own.
+                if self.core.window.show_context {
+                    return cosmic::widget::text_input::focus(drawer_search());
+                }
                 return self.on_search().chain(self.search_changed(phrase));
             }
 
@@ -1032,6 +1042,7 @@ impl cosmic::Application for SettingsApp {
             Message::OpenContextDrawer(page) => {
                 self.core.window.show_context = true;
                 self.active_context_page = Some(page);
+                return cosmic::widget::text_input::focus(drawer_search());
             }
             Message::WallpaperPage(mode) => {
                 if let Some(page) = self.pages.page_mut::<wallpaper::Page>() {
@@ -1288,11 +1299,11 @@ impl SettingsApp {
 
         let mut tasks = Vec::new();
 
-        // Create a case-insensitive regular expression for the search function.
-        let search_expression = regex::RegexBuilder::new(&phrase)
+        // What was typed, also with spaces and signs in it.
+        let words: Vec<_> = phrase.split_whitespace().map(regex::escape).collect();
+        let search_expression = regex::RegexBuilder::new(&words.join(r"\s+"))
             .case_insensitive(true)
             .unicode(true)
-            .ignore_whitespace(true)
             .size_limit(16 * 1024)
             .build();
 

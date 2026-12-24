@@ -117,6 +117,8 @@ pub enum Message {
     Extension(extensions::Action, &'static str),
     ExtensionGone(&'static str, u64),
     Undo,
+    /// A menu opens or closes.
+    Surface(cosmic::surface::Action<crate::app::Message>),
 }
 
 impl From<Message> for crate::pages::Message {
@@ -258,10 +260,13 @@ impl Page {
             Control::Danger { button: t, question } => {
                 b.control(button::destructive(t.as_str()).on_press(Message::Ask(e, id, question.clone(), t.clone())))
             }
-            Control::Choice { options, selected } => b.control(cosmic::widget::dropdown(
+            Control::Choice { options, selected } => b.control(cosmic::widget::dropdown::popup_dropdown(
                 options.as_slice(),
                 *selected,
                 move |n| Message::Act(e, id.clone(), Value::Index(n)),
+                cosmic::iced::window::Id::RESERVED,
+                Message::Surface,
+                crate::app::Message::from,
             )),
             Control::Slider { min, max, value, unit } => {
                 let now = self.moving.get(&i.id).copied().unwrap_or(*value);
