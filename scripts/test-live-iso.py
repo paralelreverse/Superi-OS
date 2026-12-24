@@ -596,10 +596,8 @@ if INSTALL == "clicks":
             pc.click(281, 232)          # "Encrypt my data"
             time.sleep(2)
             pc.shot("-encrypt")
-            for keys in ("tab",), ("tab", "tab"):       # behind the first field is the eye that shows the password
-                for k in keys:
-                    pc.key(k)
-                time.sleep(.5)
+            for y in 416, 528:
+                pc.click(500, y)
                 pc.type(PASSWORD)
                 time.sleep(1)
             pc.shot("-encrypt-typed")
