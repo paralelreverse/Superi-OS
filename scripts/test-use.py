@@ -520,10 +520,15 @@ def helping():
     shot("remote-help-on")
     door = subprocess.run("ss -ltn | grep 5900; firewall-cmd --list-services", shell=True, capture_output=True, text=True).stdout
     check(":5900" in door and "vnc-server" in door, f"Remote help: it is on and the firewall lets the helper in {door!r}")
-    click(1043, 210, 4)
+    # The sentence with the password is above it now.
+    for y in 272, 293, 314, 336:
+        if user("pgrep", "-x", "wayvnc")[0] == 0:
+            click(1043, y, 4)
     shot("remote-help-off")
     check(user("pgrep", "-x", "wayvnc")[0] != 0, "Remote help: Stop ends it")
     close(u)
+    subprocess.run("pkill -x wayvnc", shell=True)
+    time.sleep(1)
     v = begin("wayvnc 127.0.0.1 5901 2> ~/wayvnc.txt")
     time.sleep(3)
     try:
