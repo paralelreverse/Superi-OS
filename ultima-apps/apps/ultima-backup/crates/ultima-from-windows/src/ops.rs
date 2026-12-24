@@ -132,6 +132,7 @@ pub struct Look {
     pub helpers: Vec<Part>,
     pub stays: Vec<Part>,
     pub joins: bool,
+    pub encrypted: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

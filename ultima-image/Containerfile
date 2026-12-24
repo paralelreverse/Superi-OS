@@ -400,6 +400,7 @@ RUN dnf5 install -y \
         /usr/libexec/ultima/ultima-hibernate-setup \
         /usr/libexec/ultima/ultima-settings-helper \
         /usr/libexec/ultima/ultima-start-menu \
+        /usr/libexec/ultima/ultima-setup-cleanup \
         /usr/lib/systemd/system-sleep/80-ultima-start-menu \
         /usr/libexec/ultima/ultima-startup-sound \
         /usr/libexec/ultima/ultima-search-deep \
@@ -412,7 +413,7 @@ RUN dnf5 install -y \
     systemctl enable cups.socket ipp-usb.service podman.socket pcscd.socket \
         ultima-hibernate-setup.timer ultima-store-list.timer ultima-flatpak-theme-sync.service \
         ultima-ai.socket ultima-sound-start.service ultima-sound-greeter.service firewalld.service \
-        ultima-start-menu.service ultima-emergency-restart.service && \
+        ultima-start-menu.service ultima-emergency-restart.service ultima-setup-cleanup.service && \
     systemctl disable fedora-atomic-desktop-mandb-update.service fedora-atomic-desktop-appstream-cache-refresh.service && \
     for unit in greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
                 greenboot-task-runner.service greenboot-grub2-set-counter.service \

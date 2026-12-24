@@ -1,0 +1,36 @@
+#!/usr/bin/bash
+# ProtOS Setup, the Windows program, puts the installer into a partition of its own, right behind the room for
+# ProtOS. Once ProtOS runs from the disk nobody needs it any more: it goes, and ProtOS grows into its place.
+set -uo pipefail
+export PATH=/usr/bin:/usr/sbin LC_ALL=C
+kind=50726f74-4f53-4e65-7874-536574757001
+later=/var/lib/ultima/grow-at-next-start
+say() { echo "ultima-setup-cleanup: $*"; }
+sys() { cat "/sys/class/block/${1##*/}/$2"; }
+
+# An encrypted disk only gets its new size when it is opened, which was at this start.
+if [ -e "$later" ]; then btrfs filesystem resize max /var && rm "$later"; fi
+
+root=$(findmnt -nvo SOURCE /sysroot) || exit 0
+part=$(lsblk -snrpo NAME,TYPE "$root" | awk '$2 == "part" { print $1; exit }')
+disk=$(lsblk -dnrpo PKNAME "$part")
+setup=$(lsblk -nrpo NAME,PARTTYPE "$disk" | awk -v kind="$kind" 'tolower($2) == kind { print $1; exit }')
+[ -n "$setup" ] || exit 0
+if findmnt -S "$setup" > /dev/null; then say "$setup is in use"; exit 0; fi
+
+say "taking away the installer in $setup"
+old=$(sys "$setup" partition)
+wipefs --quiet --all --force "$setup" && sfdisk --quiet --no-reread --force --delete "$disk" "$old" || exit 1
+# The kernel usually knows by now.
+if [ -e "/sys/class/block/${setup##*/}" ]; then partx --delete --nr "$old" "$disk"; fi
+
+# Is the room behind ProtOS free now? Then ProtOS takes it, up to the next partition.
+before=$(sys "$part" size); number=$(sys "$part" partition)
+if echo ', +' | sfdisk --quiet --no-reread --force -N "$number" "$disk" && { partx --update --nr "$number" "$disk"; [ "$(sys "$part" size)" -gt "$before" ]; }; then
+  if [ "$root" = "$part" ]; then btrfs filesystem resize max /var; else mkdir -p "${later%/*}"; touch "$later"; fi
+fi
+
+# The first step on the start partition, and the entry in the PC's own start list.
+for esp in /boot/efi /efi; do rm -rf "$esp/EFI/ProtOS-Setup" 2> /dev/null; done
+efibootmgr 2> /dev/null | sed -nE 's/^Boot([0-9A-F]{4})\*? ProtOS Setup.*/\1/p' | while read -r n; do efibootmgr --quiet --delete-bootnum --bootnum "$n"; done
+exit 0

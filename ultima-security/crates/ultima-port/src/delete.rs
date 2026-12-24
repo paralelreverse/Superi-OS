@@ -34,6 +34,8 @@ pub struct Plan {
     pub stays: Vec<Part>,
     /// ProtOS is on the same disk: the room becomes a part of it. Otherwise it becomes a drive of its own.
     pub joins: bool,
+    /// ProtOS is encrypted, so that drive is too. It does not join then: a mistake there could keep ProtOS from starting.
+    pub encrypted: bool,
 }
 
 // ----------------------------------------------------------------- what the tools say
@@ -74,6 +76,7 @@ pub fn plan(table: &str, windows: &str, ours: &[String], contents: Contents<'_>)
         helpers: Vec::new(),
         stays: Vec::new(),
         joins: t.partitions.iter().any(|p| ours.contains(&p.node)),
+        encrypted: false,
     };
     for row in &t.partitions {
         let number = row.node.trim_start_matches(&t.device).trim_start_matches('p').parse().map_err(|_| format!("{} has a strange name.", row.node))?;
@@ -176,6 +179,10 @@ pub struct Asked<'a> {
     pub target: &'a str,
     pub orders: &'a [Order],
     pub known_lost: usize,
+    /// Whose drive it becomes, if it becomes one.
+    pub owner: (u32, u32),
+    /// The folder with `fstab` and `crypttab`: `/etc`.
+    pub etc: &'a Path,
 }
 
 pub fn look(windows: &str, target: &str) -> Result<Plan, String> {
@@ -188,7 +195,64 @@ pub fn look(windows: &str, target: &str) -> Result<Plan, String> {
     }
     let mut ours = partitions_of(target);
     ours.extend(["/boot", "/boot/efi", "/sysroot"].iter().filter(|f| Path::new(f).is_dir()).flat_map(|f| partitions_of(f)));
-    plan(&tool("sfdisk", &["--json", &disk])?, windows, &ours, &contents)
+    let mut found = plan(&tool("sfdisk", &["--json", &disk])?, windows, &ours, &contents)?;
+    let device = tool("findmnt", &["-nvo", "SOURCE", "-T", target])?;
+    found.encrypted = tool("lsblk", &["-snro", "TYPE", device.lines().next().unwrap_or_default()])?.lines().any(|l| l.trim() == "crypt");
+    found.joins &= !found.encrypted;
+    Ok(found)
+}
+
+/// The room as a drive called Storage that is there after every start.
+fn storage(device: &str, asked: &Asked<'_>, encrypted: bool) -> Result<(), String> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, chown};
+    let text = |e: std::io::Error| e.to_string();
+    // There can be one already, from a Windows on another disk.
+    let fstab = fs::read_to_string(asked.etc.join("fstab")).unwrap_or_default();
+    let name = std::iter::once("storage".to_string()).chain((2..).map(|n| format!("storage-{n}"))).find(|n| !fstab.contains(&format!("/var/mnt/{n} "))).unwrap_or_default();
+    let mut from = device.to_string();
+    if encrypted {
+        // The key is on the encrypted disk of ProtOS: whoever can start ProtOS can read the drive, and nobody else.
+        let keys = asked.etc.join("cryptsetup-keys.d");
+        if !keys.is_dir() {
+            fs::DirBuilder::new().mode(0o700).create(&keys).map_err(text)?;
+        }
+        let key = keys.join(format!("{name}.key"));
+        let mut secret = [0u8; 64];
+        std::io::Read::read_exact(&mut fs::File::open("/dev/urandom").map_err(text)?, &mut secret).map_err(text)?;
+        let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o400).open(&key).map_err(text)?;
+        std::io::Write::write_all(&mut file, &secret).and_then(|()| file.sync_all()).map_err(text)?;
+        let key = key.to_string_lossy().into_owned();
+        tool("cryptsetup", &["luksFormat", "--batch-mode", "--type", "luks2", device, &key])?;
+        tool("cryptsetup", &["open", "--key-file", &key, device, &name])?;
+        let uuid = tool("cryptsetup", &["luksUUID", device])?;
+        add_line(&asked.etc.join("crypttab"), &format!("{name} UUID={uuid} {key} luks,discard,nofail"))?;
+        from = format!("/dev/mapper/{name}");
+    }
+    tool("mkfs.btrfs", &["--force", "--quiet", "--label", "Storage", &from])?;
+    {
+        let new = Mounted::new(&from, "btrfs", "rw")?;
+        chown(&new.0, Some(asked.owner.0), Some(asked.owner.1)).map_err(text)?;
+    }
+    let uuid = tool("blkid", &["-c", "/dev/null", "-o", "value", "-s", "UUID", &from])?;
+    let at = format!("/var/mnt/{name}");
+    fs::create_dir_all(&at).map_err(text)?;
+    add_line(&asked.etc.join("fstab"), &format!("UUID={uuid} {at} btrfs compress=zstd:1,nofail,x-systemd.device-timeout=30,x-gvfs-show,x-gvfs-name=Storage 0 0"))?;
+    let _ = tool("restorecon", &["-R", &at, &asked.etc.join("cryptsetup-keys.d").to_string_lossy()]);
+    let _ = tool("systemctl", &["daemon-reload"]);
+    // If this does not work now, it does at the next start.
+    let _ = tool("mount", &["-t", "btrfs", &from, &at]);
+    let _ = tool("restorecon", &[&at]);
+    Ok(())
+}
+
+fn add_line(file: &Path, line: &str) -> Result<(), String> {
+    let mut all = fs::read_to_string(file).unwrap_or_default();
+    if !all.is_empty() && !all.ends_with('\n') {
+        all.push('\n');
+    }
+    all.push_str(line);
+    all.push('\n');
+    fs::write(file, all).map_err(|e| format!("{}: {e}", file.display()))
 }
 
 /// Mounted for a moment, only for reading.
@@ -224,10 +288,6 @@ fn same_place(orders: &[Order], old: &Path, new: &Path) -> Vec<Order> {
 
 pub fn run(asked: &Asked<'_>, say: &mut dyn FnMut(&str)) -> Result<Plan, String> {
     let found = look(asked.windows, asked.target)?;
-    let encrypted = tool("lsblk", &["-snro", "TYPE", &tool("findmnt", &["-nvo", "SOURCE", "-T", asked.target])?])?.lines().any(|l| l.trim() == "crypt");
-    if encrypted && found.joins {
-        return Err("ProtOS is encrypted on this PC. It cannot take over the room of Windows yet without leaving a part unprotected.".into());
-    }
     {
         say("Checking that everything is in ProtOS");
         let places = tool("findmnt", &["-nro", "TARGET", "-S", asked.windows]).unwrap_or_default();
@@ -280,7 +340,7 @@ pub fn run(asked: &Asked<'_>, say: &mut dyn FnMut(&str)) -> Result<Plan, String>
     if found.joins {
         tool("btrfs", &["device", "add", "--force", &found.windows.device, asked.target])?;
     } else {
-        tool("mkfs.btrfs", &["--force", "--quiet", "--label", "Storage", &found.windows.device])?;
+        storage(&found.windows.device, asked, found.encrypted)?;
     }
     let _ = tool("sync", &[]);
     let menu = "/usr/libexec/ultima/ultima-start-menu";

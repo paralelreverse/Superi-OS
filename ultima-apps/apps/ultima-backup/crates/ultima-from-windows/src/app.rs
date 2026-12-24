@@ -479,7 +479,11 @@ impl FromWindows {
                 for p in &look.stays {
                     col = col.push(row(p.what.clone(), ops::size(p.bytes), Some(text("Stays").size(12).into())));
                 }
-                let after = if look.joins { "ProtOS gets the room of Windows." } else { "The room of Windows becomes a drive called Storage." };
+                let after = match (look.joins, look.encrypted) {
+                    (true, _) => "ProtOS gets the room of Windows.",
+                    (_, true) => "The room of Windows becomes a drive called Storage. It is encrypted like ProtOS and opens by itself.",
+                    _ => "The room of Windows becomes a drive called Storage.",
+                };
                 let lost = self.lost();
                 let mut warning = "This cannot be undone.".to_string();
                 if lost > 0 {

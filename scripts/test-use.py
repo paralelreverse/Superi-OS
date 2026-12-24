@@ -875,6 +875,47 @@ def from_windows():
     open_from_menu("notepad", "without-disk", 4)
 
 
+def windows_window():
+    """The window "From Windows" on an installed system, from the first look to deleting Windows."""
+    run = lambda c: (lambda r: (r.stdout + r.stderr).strip())(subprocess.run(c, shell=True, capture_output=True, text=True))
+    if not os.path.exists("/usr/bin/ultima-from-windows"):
+        # Not in this ISO yet: put on top until the next restart.
+        say(run(r"""bootc usr-overlay || { mkdir -p /run/ov/u /run/ov/w; mount -t overlay overlay -o lowerdir=/usr,upperdir=/run/ov/u,workdir=/run/ov/w /usr; }
+U=http://10.0.2.2:8000
+get() { curl -s "$U/${1##*/}" > "$1.new" && chmod "$2" "$1.new" && chcon --reference="$3" "$1.new"; mv "$1.new" "$1"; ls -laZ "$1"; }
+for b in ultima-port ultima-winbox ultima-from-windows; do get /usr/bin/$b 755 /usr/bin/ultima-backup; done
+for b in ultima-port-helper ultima-windows-run; do get /usr/libexec/ultima/$b 755 /usr/libexec/ultima/ultima-start-menu; done
+get /usr/share/polkit-1/actions/org.ultima.port.policy 644 /usr/share/polkit-1/actions/org.ultima.windows-next.policy
+[ -e /usr/share/polkit-1/actions/org.ultima.windows-next.policy ] || chcon --reference=/usr/share/polkit-1/actions/org.freedesktop.policykit.policy /usr/share/polkit-1/actions/org.ultima.port.policy
+get /usr/share/applications/org.ultima.FromWindows.desktop 644 /usr/share/applications/org.ultima.Backup.desktop
+get /usr/share/icons/hicolor/scalable/apps/org.ultima.FromWindows.svg 644 /usr/share/icons/hicolor/scalable/apps/org.ultima.Backup.svg
+systemctl restart polkit"""))
+    status = lambda: json.loads(user("ultima-port", "status")[1] or "{}")
+    say(json.dumps(status())[:600], run("lsblk -o NAME,FSTYPE,LABEL,SIZE,TRAN,RM,PARTUUID,START; cat /etc/fstab"))
+    u = window("fw-start", "ultima-from-windows", settle=4)
+    click(*FROM_WINDOWS["look"], 5)
+    shot("fw-password")
+    write("protostest1\n", 8)
+    shot("fw-files")
+    say(run("cat /etc/fstab; findmnt /var/mnt/windows; journalctl -b --no-pager -o cat -u polkit | tail -5; ausearch -m avc -ts recent 2>/dev/null | tail -5"))
+    check(status().get("attached"), "From Windows: the Windows disk is open")
+    click(*FROM_WINDOWS["links"], 4)
+    shot("fw-links")
+    check(status().get("links"), "From Windows: the shortcuts are made")
+    for page in "programs", "move", "delete":
+        click(*FROM_WINDOWS[page], 3)
+        shot("fw-" + page)
+        do("wheel", by=15)
+        time.sleep(1)
+        shot("fw-" + page + "-more")
+    say(json.dumps(status())[:1500])
+    close(u)
+
+
+# Where the buttons are in that window.
+FROM_WINDOWS = {"look": (470, 330), "links": (470, 260), "programs": (240, 215), "move": (240, 250), "delete": (240, 285)}
+
+
 def lock():
     """On the installed system: the live one has no password and does not lock."""
     keys("meta_l l", 5)
@@ -961,7 +1002,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "overview", "closing", "settings", "helping", "people"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")

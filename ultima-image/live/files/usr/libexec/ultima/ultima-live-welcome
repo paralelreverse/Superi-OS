@@ -3,8 +3,13 @@
 # starts it with "install".
 if [ "${1:-}" != install ]; then
   sleep 3
+  from="You are running ProtOS from the USB stick. Nothing on this PC has been changed."
+  # ProtOS Setup, the Windows program, has made room on the disk and put the installer there.
+  if grep -qw protos.setup=1 /proc/cmdline; then
+    from="This is ProtOS, started from the disk of this PC. The room next to Windows is ready.\n\nThe installer asks how to install: <b>Share disk with other operating system</b> keeps Windows. <b>Use entire disk</b> deletes it."
+  fi
   zenity --question --title="Welcome to ProtOS" --icon=ultima-start-symbolic --width=420 \
-    --text="You are running ProtOS from the USB stick. Nothing on this PC has been changed.\n\nYou can install it now, or try it first and click <b>Install ProtOS</b> in the bar at the bottom whenever you are ready." \
+    --text="$from\n\nYou can install it now, or try it first and click <b>Install ProtOS</b> in the bar at the bottom whenever you are ready." \
     --ok-label="Install ProtOS" --cancel-label="Try it first" || exit 0
 fi
 

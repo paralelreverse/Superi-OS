@@ -223,22 +223,16 @@ pub async fn reset_act(_: String, _: String, _: Value) -> Result<String, String>
 
 // ------------------------------------------------------------------- Windows on this PC
 
-const WINDOWS: (&str, &str) = ("org.ultima.SettingsExtension.Phase6", "/org/ultima/SettingsExtension/WindowsDualBoot");
-
 pub async fn windows(_: String) -> Vec<Group> {
     vec![group("", vec![
         item("restart", "Restart into Windows", "Once. After that the PC starts ProtOS again.", Control::Danger { button: "Restart".into(), question: "Restart into Windows now?".into() }),
-        item("files", "Files from Windows", "Opens the Windows disk in Files. ProtOS only reads it and never changes it.", Control::Button("Show".into())),
+        item("files", "Files and programs from Windows", "Open them here, or move them over and delete Windows", Control::Button("Open".into())),
     ])]
 }
 
 pub async fn windows_act(_: String, id: String, _: Value) -> Result<String, String> {
     if id == "files" {
-        let said = ask_service(WINDOWS.0, WINDOWS.1, "TriggerAction", Some("mount_win_ro")).await?;
-        let Some((_, place)) = said.split_once(" at ") else {
-            return Err("The Windows disk could not be opened. If it is locked with BitLocker, or Windows was only paused, start Windows and shut it down fully first.".into());
-        };
-        start("cosmic-files", &[place.trim().trim_end_matches('.')]);
+        start("ultima-from-windows", &[]);
         return Ok(String::new());
     }
     run("pkexec", &["/usr/libexec/ultima/ultima-start-menu", "windows-next"]).await?;

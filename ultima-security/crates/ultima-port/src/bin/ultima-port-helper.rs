@@ -55,7 +55,9 @@ fn run(args: &[String]) -> Result<String, String> {
             if let Some(name) = boxes.first().and_then(|b| b.file_name()) {
                 return Err(format!("The program {} still runs from the Windows disk. Move it first.", name.to_string_lossy()));
             }
-            let asked = delete::Asked { windows, target, orders: &orders, known_lost };
+            let owner = who_asked().map_or((0, 0), |(id, group, _)| (id, group));
+            let etc = PathBuf::from(after(args, "--etc").unwrap_or("/etc"));
+            let asked = delete::Asked { windows, target, orders: &orders, known_lost, owner, etc: &etc };
             delete::run(&asked, &mut |step| println!("{step}")).map(|_| "Windows is deleted".into())
         }
         _ => Err("Usage: ultima-port-helper attach|detach|look <partition>|delete <partition> --lost <number>".into()),

@@ -68,7 +68,7 @@ static PAGES: &[Def] = &[
     page!("update", "software-update-available-symbolic", "Software update", "New versions of ProtOS", "upgrade version", false, system::update, system::update_act),
     page!("backup", "document-save-symbolic", "Backup", "Copies of your files", "restore recovery copy", false, system::backup, system::backup_act),
     page!("earlier", "edit-undo-symbolic", "Go back to an earlier version", "If an update caused trouble", "rollback undo previous", false, system::earlier, system::earlier_act),
-    page!("windows-on-pc", "drive-harddisk-system-symbolic", "Windows on this PC", "Restart into Windows, or copy files from it", "dual boot migrate", false, system::windows, system::windows_act),
+    page!("windows-on-pc", "drive-harddisk-system-symbolic", "Windows on this PC", "Restart into Windows, or use what is in it", "dual boot migrate move files programs delete", false, system::windows, system::windows_act),
     page!("remote-help", "preferences-desktop-remote-desktop-symbolic", "Remote help", "Let someone in your network see and control this PC", "support vnc share screen", false, system::remote_help, system::remote_help_act),
     page!("reset", "view-refresh-symbolic", "Reset", "Back to how ProtOS looked at first", "default factory restore", false, system::reset, system::reset_act),
 ];
