@@ -271,7 +271,7 @@ pub async fn remote_help(_: String) -> Vec<Group> {
 }
 
 pub async fn remote_help_act(_: String, id: String, _: Value) -> Result<String, String> {
-    if id == "start" && out("firewall-cmd", &["--state"]).await.is_some() {
+    if id == "start" && out("firewall-cmd", &["--get-default-zone"]).await.is_some() {
         // The firewall lets the helper in, and closes the door again by itself.
         run("firewall-cmd", &["--add-service=vnc-server", "--timeout=15m"]).await?;
     }

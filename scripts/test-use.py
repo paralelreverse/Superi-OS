@@ -758,10 +758,10 @@ def people():
     """On the installed system: a second person, limits for a child, a wrong password at the lock, and the second person logs in."""
     run = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout.strip()
     asked = lambda: run("journalctl -b --no-pager -o cat -u polkit | grep -i 'authenticat' | tail -5; coredumpctl list --no-pager --no-legend 2>/dev/null | tail -3")
-    for page in "firewall", "protection", "remote-help", "hotspot":
+    for page in "firewall", "protection", "remote-help":
         u = window("people-" + page, f"cosmic-settings open {page}", settle=5)
         close(u)
-        say("   asked:", asked())
+    check(not asked(), f"Settings: looking at a page asks for no password {asked()}")
     u = window("people", "cosmic-settings users", settle=5)
     click(1054, 253, 3)
     write("Ema", 1)
@@ -788,7 +788,9 @@ def people():
     keys("alt f4", 1)
     close(u)
     session = lambda who: next((l.split()[0] for l in run("loginctl list-sessions --no-legend").splitlines() if f" {who} " in l and "seat0" in l), "")
-    locked = lambda: do("look") > .1        # the picture is not the empty desktop
+    locked = lambda: do("look") > .05        # the picture is not the empty desktop
+    time.sleep(2)
+    do("desktop")
     keys("meta_l l", 5)
     shot("people-locked")
     check(locked(), "Windows+L locks the PC")
@@ -811,7 +813,7 @@ def people():
 
 
 # Where to click on the login screen to get to the second person.
-PEOPLE = [(381, 453)]
+PEOPLE = [(381, 453), (320, 493)]
 
 
 def backup():

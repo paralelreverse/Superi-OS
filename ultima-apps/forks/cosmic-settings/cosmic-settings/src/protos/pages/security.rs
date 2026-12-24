@@ -36,7 +36,8 @@ fn secure_boot() -> Option<bool> {
 }
 
 pub async fn protection(_: String) -> Vec<Group> {
-    let (disks, zone) = tokio::join!(out("lsblk", &["-rno", "TYPE"]), out("firewall-cmd", &["--state"]));
+    // Not "--state": the firewall wants the administrator's password for that question.
+    let (disks, zone) = tokio::join!(out("lsblk", &["-rno", "TYPE"]), out("firewall-cmd", &["--get-default-zone"]));
     let encrypted = disks.unwrap_or_default().lines().any(|l| l == "crypt");
     let good = |yes: bool, a: &str, b: &str| Control::Info(if yes { a } else { b }.to_string());
     vec![group("", vec![
@@ -45,7 +46,7 @@ pub async fn protection(_: String) -> Vec<Group> {
             Some(on) => good(on, "On", "Off"),
             None => Control::Info("Not on this PC".into()),
         }),
-        item("", "Firewall", "", good(zone.is_some_and(|z| z.trim() == "running"), "On", "Off")),
+        item("", "Firewall", "", good(zone.is_some(), "On", "Off")),
         item("", "Protected system files", "Programs cannot change the system itself", Control::Info("On".into())),
     ])]
 }
