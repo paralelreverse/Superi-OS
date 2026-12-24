@@ -4,6 +4,7 @@
 build-parts.py list                 the parts as JSON, for the workflow
 build-parts.py key PART             changes when the part has to be built again
 build-parts.py build PART FILE      builds it and packs the result
+build-parts.py stages               the stages that come ready made
 build-parts.py containerfile        the Containerfile without the stages that come ready made
 """
 import hashlib, json, os, re, subprocess, sys, time
@@ -78,6 +79,8 @@ elif command == "key":
     print(key(*rest))
 elif command == "build":
     build(*rest)
+elif command == "stages":
+    print(*sorted({stage for stage, *_ in PARTS.values()}))
 elif command == "containerfile":
     containerfile()
 else:

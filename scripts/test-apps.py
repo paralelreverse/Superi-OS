@@ -84,6 +84,9 @@ def close(unit):
         if do("look") < .02:
             return
         time.sleep(.5)
+    keys("esc", 2)          # the bar for screenshots belongs to the desktop
+    if do("look") < .02:
+        return
     keys("alt f4", 2)       # something that runs outside of the box
     if do("look") >= .02:
         do("shot", name="left-over")

@@ -6,7 +6,7 @@ clicks installs through the installer's window with mouse and keyboard, the way 
 does; text installs with an answer file; look clicks through the live desktop (Start menu, trash,
 corner panel, Settings, Store) and leaves a picture of each; ai installs like text, then asks
 the installed system's AI (test-ai.py); apps-... opens every app, Settings page or kind of file in the
-live system (test-apps.py; apps-open:1/2 is the first half; the files are in www/samples; apps-use:text and so on use the apps, test-use.py). Without any of these it only starts the live desktop.
+live system, installed-... in the installed one (test-apps.py; apps-open:1/2 is the first half; the files are in www/samples; apps-use:text and so on use the apps, test-use.py). Without any of these it only starts the live desktop.
 LIVE_PATCH=<script> runs that script as root in the live system first, to try a change
 without building a new ISO; INSTALLED_PATCH=<script> does the same in the installed system before the
 AI is asked. SCREEN is QEMU's graphics card. Needs QEMU, KVM and (for uefi) OVMF. Leaves screenshots in shots/ and logs in *.log,
@@ -16,6 +16,10 @@ import http.server, json, os, re, socket, subprocess, sys, threading, time, urll
 
 ISO, FIRMWARE = sys.argv[1:3]
 INSTALL = sys.argv[3] if len(sys.argv) > 3 else ""
+BASIC = INSTALL.startswith("basic-")            # basic-apps-use:panel: starts with "basic graphics" from the menu
+BESIDE = INSTALL.startswith("beside-")          # beside-clicks: Windows gets smaller and stays
+OLD_WINDOWS = INSTALL.startswith("windows-") or BESIDE    # windows-clicks: the disk is full of an old Windows, which goes away
+INSTALL = INSTALL.removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
 PASSWORD = "protostest1"
 SLOW = float(os.environ.get("SLOW", "1"))      # stretches every wait
 os.makedirs("shots", exist_ok=True)
@@ -25,6 +29,7 @@ DIAG = """exec > /dev/ttyS0 2>&1
 export SYSTEMD_PAGER=cat SYSTEMD_COLORS=0
 echo; echo "@@ $1"; cat /etc/os-release /proc/cmdline; uname -r
 echo "@@ failed units"; systemctl --failed --no-legend --plain
+echo "@@ start check"; systemctl show -p LoadState,ActiveState,SubState,Result,UnitFileState,ExecMainStatus greenboot-healthcheck; journalctl -b --no-pager -u "greenboot*" | tail -40
 echo "@@ time"; systemd-analyze; systemctl get-default; systemctl is-active graphical.target
 echo "@@ gpu"; lsmod | grep -E '^(nvidia|nouveau|amdgpu|i915|xe|virtio_gpu)'
 echo "@@ disks"; lsblk -o NAME,SIZE,TYPE,FSTYPE,TRAN,MOUNTPOINTS; df -h / /var/tmp; findmnt -no OPTIONS /sysroot
@@ -123,8 +128,8 @@ class PC:
         if with_iso:
             cmd += ["-drive", f"if=none,id=stick,format=raw,readonly=on,file={ISO}" + os.environ.get("STICK_OPTS", ""),
                     "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"]
-        if INSTALL == "apps-use:backup":
-            subprocess.run("truncate -s 3G second.img && mkfs.ext4 -q -L Backup second.img", shell=True, check=True)
+        if INSTALL == "apps-use:backup" or THEN == "use:saving" and not with_iso:
+            subprocess.run("truncate -s 3G second.img && mkfs.exfat -L Backup second.img > /dev/null", shell=True, check=True)
             cmd += ["-drive", "if=none,id=second,format=raw,file=second.img", "-device", "usb-storage,bus=xhci.0,drive=second,removable=on"]
         if FIRMWARE == "uefi":
             if not os.path.exists("vars.fd"):
@@ -373,9 +378,21 @@ def read(pc):
     return open(pc.serial, errors="replace").read()
 
 
+THEN = ""
+if INSTALL.startswith("installed-"):       # installed-use:store: like text, then that part of test-apps.py on the installed system
+    INSTALL, THEN = "text", INSTALL[10:]
 subprocess.run(["truncate", "-s", "64G", "disk.img"], check=True)
+if OLD_WINDOWS:
+    subprocess.run("""set -e; printf 'label: gpt\nsize=100M,type=U\nsize=16M,type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE\ntype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n' | sfdisk -q disk.img
+l=$(sudo losetup -fP --show disk.img); sudo mkfs.vfat -n SYSTEM ${l}p1 > /dev/null; sudo mkfs.ntfs -Q -L Windows ${l}p3 > /dev/null; mkdir -p mnt
+sudo mount ${l}p1 mnt; sudo mkdir -p mnt/EFI/Microsoft/Boot; sudo cp /etc/os-release mnt/EFI/Microsoft/Boot/bootmgfw.efi; sudo umount mnt
+sudo ntfs-3g ${l}p3 mnt; sudo mkdir -p mnt/Windows/System32 mnt/Users/Anna/Documents; echo old | sudo tee mnt/Users/Anna/Documents/old.txt; sudo umount mnt; sudo losetup -d $l
+""", shell=True, check=True)
 pc = PC("live", True)
 pc.watch(12, 3)
+if BASIC:
+    pc.key("down")
+    time.sleep(.5)
 pc.shot("-menu")
 pc.key("ret")
 pc.watch(40, 2)
@@ -454,6 +471,7 @@ if INSTALL == "look":
     need(pc.run("liveuser", "", "after.sh", "@@ AFTER-DONE", 60), "desktop is still alive after clicking around")
     need("@@ CRASHED" not in read(pc), "nothing crashed")
 if INSTALL == "clicks":
+    BESIDE_CLICKS = [(790, 520), (173, 565)]
     NEXT = 405, 702                     # stays in place on every page
     pc.click(764, 343)                  # "Install ProtOS" in the welcome question
     time.sleep(5)
@@ -464,7 +482,25 @@ if INSTALL == "clicks":
     pc.key("ret")
     pc.watch(60, 10)
     for page in "2-date", "3-method", "4-storage", "5-account":
-        pc.click(*NEXT)
+        if page == "4-storage" and BESIDE:
+            pc.click(*NEXT)             # opens "Reclaim space"
+            time.sleep(8)
+            pc.shot("-reclaim")
+            pc.click(1105, 469)         # make the large partition smaller
+            time.sleep(4)
+            pc.shot("-shrink")
+            for at in BESIDE_CLICKS:
+                pc.click(*at)
+                time.sleep(4)
+                pc.shot("-shrunk")
+            time.sleep(8)
+        elif page == "4-storage" and OLD_WINDOWS:
+            pc.click(283, 417)          # "Use entire disk"
+            time.sleep(3)
+            pc.shot("-entire-disk")
+            pc.click(*NEXT)
+        else:
+            pc.click(*NEXT)
         time.sleep(12)
         pc.shot(f"-page{page}")
     for at, text in ((642, 288), "tester"), ((616, 357), PASSWORD), ((616, 462), PASSWORD):
@@ -523,6 +559,21 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
     need(pc.run("tester", PASSWORD, "disk.sh", "@@ DISK-DONE", 90), "installed system starts and accepts the login")
     need('PRETTY_NAME="ProtOS 0.1' in read(pc), "installed system is called ProtOS 0.1")
     need("cosmic-panel" in read(pc), "installed system reaches the desktop")
+    if THEN:
+        here = os.path.dirname(os.path.abspath(__file__))
+        subprocess.run(["cp", here + "/test-apps.py", here + "/test-use.py", "www/"], check=True)
+        open("www/apps.sh", "w").write(f"curl -s 10.0.2.2:8000/test-apps.py > /tmp/a.py; python3 -I /tmp/a.py {THEN} > /dev/ttyS0 2>&1\n")
+        pc.type("curl -s 10.0.2.2:8000/apps.sh > /tmp/a; sudo bash /tmp/a\n")
+        time.sleep(3)
+        pc.type(PASSWORD + "\n")
+        end = time.time() + 1800
+        while time.time() < end and "@@ APPS-END" not in read(pc) and pc.vm.poll() is None:
+            time.sleep(2)
+        for line in re.findall(r"@@ APPS (ok  |FAIL) (.*)", read(pc)):
+            need(line[0] != "FAIL", line[1].strip()[:300])
+        need("@@ APPS-END" in read(pc), "the test came to its end")
+        pc.off()
+        sys.exit(1 if failures else 0)
     if INSTALL == "ai":
         pc.type("curl -s 10.0.2.2:8000/ai.sh > /tmp/a; sudo bash /tmp/a\n")
         time.sleep(3)

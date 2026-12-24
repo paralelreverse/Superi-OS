@@ -53,8 +53,14 @@ ok "blocking an app's internet would ask for a password" test -x /usr/libexec/ul
 ok "the AI's door stays in the wrong SELinux role" bash -c "semodule -l | grep -qw door"
 
 ok "nobody opens PDFs" test -s /usr/share/applications/org.gnome.Evince.desktop
+ok "nobody shows fonts" test -s /usr/share/applications/org.gnome.font-viewer.desktop
+ok "the text editor calls itself COSMIC" bash -c "! grep -aq 'cosmic-text-editor = COSMIC Text Editor' /usr/bin/cosmic-edit"
+ok "Windows programs cannot start: Wine is missing" test -x /usr/bin/wineserver -a -x /usr/libexec/ultima/ultima-windows-run -a -d /usr/lib64/wine-wow64/wine/i386-windows
+ok "Wine still carries its debug data (900 MB)" bash -c "[ $(du -sm /usr/lib64/wine-wow64 | cut -f1) -lt 800 ]"
 ok "the calculator is missing" test -x /usr/bin/gnome-calculator
 ok "login services do not know the desktop, so no screenshots" grep -qx XDG_CURRENT_DESKTOP=COSMIC /usr/lib/environment.d/50-protos.conf
+ok "Fedora adds its own app shop next to Flathub" test "$(readlink /etc/systemd/system/flatpak-add-fedora-repos.service)" = /dev/null
+ok "Windows+E does not open Files" grep -q '\[Super\], key: "e"): System(HomeFolder)' /usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults
 ok "the Windows key does not open the Start menu" grep -q 'Launcher: "busctl.*StartMenu' /usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions
 for kind in image/jpeg image/png text/calendar video/mp4 audio/mpeg application/pdf image/svg.xml \
   application/vnd.openxmlformats-officedocument.wordprocessingml.document application/vnd.ms-excel; do

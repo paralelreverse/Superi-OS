@@ -243,21 +243,22 @@ def plan():
 def store():
     began = time.time()
     u = window("store", "ultima-store")
-    for s in 15, 30, 60, 90, 150, 210:
+    for s in 10, 30:
         while time.time() - began < s:
             time.sleep(1)
         shot(f"store-{s:03d}")
-    say("  ", ask("org.ultima.Store", "store.search", query="calculator"))
+    say("  ", ask("org.ultima.AppAutomation.Store", "store.search", query="calculator"))
     time.sleep(6)
     shot("store-search")
-    say("  ", ask("org.ultima.Store", "store.list_updates"))
-    say("  ", ask("org.ultima.Store", "store.open_page", page="installed"))
+    say("  ", ask("org.ultima.AppAutomation.Store", "store.list_updates"))
+    say("  ", ask("org.ultima.AppAutomation.Store", "store.open_page", page="installed"))
     time.sleep(4)
     shot("store-installed")
-    say("  ", ask("org.ultima.Store", "store.show_app", app_id="com.github.finefindus.eyedropper"))
+    say("  ", ask("org.ultima.AppAutomation.Store", "store.show_app", app_id="com.github.finefindus.eyedropper"))
     time.sleep(4)
     shot("store-app")
-    click(1010, 250)      # Install
+    click(390, 248)      # Install
+    time.sleep(3)
     shot("store-installing")
     for _ in range(60):
         time.sleep(5)
@@ -265,8 +266,28 @@ def store():
         if "eyedropper" in there:
             break
     shot("store-after-install")
+    click(390, 248)      # Open
+    time.sleep(6)
+    shot("store-opened")
+    say(subprocess.run(["python3", "-c", """
+import glob, gzip, re
+for f in glob.glob("/var/lib/flatpak/appstream/flathub/*/active/appstream.xml.gz") + glob.glob("/home/*/.local/share/flatpak/appstream/flathub/*/active/appstream.xml.gz"):
+    text = gzip.open(f, "rt").read()
+    for app in "org.mozilla.firefox", "org.gimp.GIMP", "com.slack.Slack":
+        m = re.search("<id>" + re.escape(app) + "</id>.*?</component>", text, re.S)
+        print(app, re.findall("<icon.*?</icon>", m[0]) if m else "is not in the list", glob.glob(f.rsplit("/", 1)[0] + "/icons/*/*" + app + "*"))
+"""], capture_output=True, text=True).stdout)
+    say("  shops:", user("flatpak", "remotes")[1])
     check("eyedropper" in there, f"Store: installs an app {there.split()}")
+    code, out, err = user("flatpak", "run", "com.github.finefindus.eyedropper", "--version")
+    say("  the installed app says:", code, out, err[:200])
     close(u)
+    if "eyedropper" in there:
+        close(window("installed-app", "gio launch /var/lib/flatpak/exports/share/applications/com.github.finefindus.eyedropper.desktop"))
+        user("flatpak", "uninstall", "-y", "--noninteractive", "com.github.finefindus.eyedropper", seconds=90)
+        check("eyedropper" not in user("flatpak", "list", "--app", "--columns=application")[1], "Store: the app can be removed again")
+    if WHO.pw_name != "liveuser":
+        lock()
 
 
 def panel():
@@ -313,6 +334,157 @@ def panel():
     close(b)
     close(a)
 
+    # What people press on Windows
+    do("desktop")
+    for press, program in ("meta_l e", "cosmic-files[ ]+[/f]"), ("meta_l i", "cosmic-setting[s]$"), ("ctrl shift esc", "cosmic-monito[r]"):
+        running = lambda: user("pgrep", "-f", program)[1].split()
+        before = running()
+        keys(press, 5)
+        shot("press-" + press.replace(" ", "-"))
+        new = set(running()) - set(before)
+        check(new, f"{press} starts {program}")
+        if press == "meta_l e":
+            for side in "left", "right", "up", "down":
+                keys("meta_l " + side, 2)
+                shot("window-" + side)
+        for pid in new:
+            user("kill", pid)
+        time.sleep(1)
+
+def overview():
+    """The overview again and again, with windows that open and close meanwhile: nothing may crash."""
+    desktop = lambda: user("pgrep", "-x", "cosmic-comp")[1].split()
+    first, end, n = desktop(), time.time() + 420, 0
+    say("  the desktop runs with:", subprocess.run("tr \"\\\\0\" \"\\\\n\" < /proc/$(pgrep -ox cosmic-comp)/environ | grep -E \"^(LP_|GALLIUM|COSMIC_DISABLE)\"", shell=True, capture_output=True, text=True).stdout)
+    while time.time() < end and desktop() == first:
+        how = n % 4
+        opened = [begin("cosmic-edit"), begin("ultima-clock")]
+        time.sleep(.3 if how == 3 else 3)
+        click(100, 771, .4 if how == 2 else 2)
+        if how == 1:
+            for p in opened:
+                close(p)
+        keys("esc", .2 if how == 2 else 1)
+        for p in opened:
+            close(p)
+        n += 1
+    alive = desktop() == first
+    say("  rounds:", n, "last kind:", (n - 1) % 4)
+    if not alive:
+        time.sleep(8)
+        say(subprocess.run("coredumpctl info --no-pager cosmic-comp | cut -c1-160 | head -150; journalctl -b --no-pager -o short-monotonic _COMM=cosmic-comp | tail -25", shell=True, capture_output=True, text=True).stdout)
+    check(alive, f"the desktop survives {n} rounds of the overview")
+
+
+def saving():
+    """On the installed system: a real backup to a USB drive, and a deleted file comes back out of it."""
+    put(HOME + "/Documents/important.txt", "keep me\n")
+    u = window("backup", "ultima-backup", settle=8)
+    keys("meta_l up", 2)
+    ask("org.ultima.Backup", "open_page", page="destinations")
+    time.sleep(3)
+    shot("saving-drives")
+    for x, y in SAVING["choose"]:
+        click(x, y, 4)
+    time.sleep(5)
+    ask("org.ultima.Backup", "open_page", page="backups")
+    time.sleep(3)
+    shot("saving-set-up")
+    click(*SAVING["open"], 6)
+    shot("saving-opened")
+    for x, y in SAVING["passwords"]:
+        click(x, y)
+        write("backup-secret-1")
+    shot("saving-password")
+    click(*SAVING["go"], 15)
+    shot("saving-ready")
+    say("  ", str(ask("org.ultima.Backup", "back_up_now")))
+    for _ in range(24):
+        time.sleep(5)
+        state = str(ask("org.ultima.Backup", "get_status"))
+        if re.search(r"last_success_unix.{1,6}[0-9]{6}", state):
+            break
+    say("  ", state[:900])
+    shot("saving-done")
+    check(re.search(r"last_success_unix.{1,6}[0-9]{6}", state), "Backup: a backup to the USB drive is made")
+    user("rm", HOME + "/Documents/important.txt")
+    ask("org.ultima.Backup", "open_page", page="dashboard")
+    time.sleep(3)
+    shot("saving-dashboard")
+    click(*SAVING["browse"], 12)
+    shot("saving-browse")
+    there = glob.glob("/run/user/1000/ultima-backup/restore/**/important.txt", recursive=True) or user("sh", "-c", "find /run/user/1000/ultima-backup -name important.txt")[1].split()
+    check(bool(there), f"Backup: the deleted file is in the backup {there}")
+    say(user("sh", "-c", "secret-tool search --all service org.ultima.Backup 2>&1 | grep -v secret; ls /run/media/*/*")[1])
+    close(u)
+
+
+# Where to click in the full window of Backup & Recovery.
+SAVING = {"choose": [(1167, 165)], "open": (314, 415), "passwords": [(600, 440), (600, 480)], "go": (340, 522), "browse": (480, 278)}
+
+
+def windows():
+    """Real Windows programs: an installer with a window, a program without one, a file saved in it."""
+    for name in "npp.exe", "7z.exe", "putty.exe":
+        user("curl", "-sSf", "--create-dirs", "-o", f"{HOME}/Downloads/{name}", f"http://10.0.2.2:8000/samples/windows/{name}")
+    menu = HOME + "/.local/share/applications"
+    u = window("windows-ask", f"gio open {HOME}/Downloads/npp.exe", settle=4)
+    keys("esc", 1)
+    close(u)
+    busy = begin(f"ultima-winbox install-exe npp {HOME}/Downloads/npp.exe --name Notepad++ > {HOME}/npp.txt 2> {HOME}/npp.err")
+    for n in range(14):
+        time.sleep(8)
+        shot(f"windows-install-{n:02d}")
+        if n > 1:
+            keys("ret", 1)
+        if glob.glob(menu + "/ultima-winapp-npp*.desktop"):
+            break
+    time.sleep(6)
+    shot("windows-installed")
+    say("  ", read(HOME + "/npp.txt"), read(HOME + "/npp.err")[-1500:])
+    for f in glob.glob(menu + "/ultima-winapp-*"):
+        say("  ", f, read(f))
+    check(glob.glob(menu + "/ultima-winapp-npp.desktop"), "Windows: Notepad++ is installed and in the menu")
+    close(busy)
+    subprocess.run("pkill -f [n]otepad", shell=True)
+    time.sleep(3)
+    do("desktop")
+    click(24, 776, 4)
+    write("notepad", 4)
+    shot("windows-start-menu")
+    keys("ret", 15)
+    shot("windows-open")
+    keys("ctrl n", 2)
+    write("written in windows", 2)
+    keys("ctrl s", 4)
+    write("fromwindows.txt", 1)
+    shot("windows-save")
+    keys("ret", 4)
+    shot("windows-saved")
+    saved = user("sh", "-c", "find ~/Documents -name 'fromwindows*'; ls -la ~/Documents ~/Documents/*/")[1]
+    check("fromwindows" in saved.split("total")[0], f"Windows: what is saved lands in Documents {saved[:600]}")
+    keys("alt f4", 3)
+    say(user("systemctl", "--user", "--no-pager", "list-units", "app-ultima-bottle*")[1])
+    begin(f"ultima-winbox install-exe putty {HOME}/Downloads/putty.exe --name PuTTY > {HOME}/putty.txt 2>&1")
+    time.sleep(45)
+    shot("windows-putty")
+    keys("alt f4", 25)
+    say("  ", read(HOME + "/putty.txt"))
+    check(glob.glob(menu + "/ultima-winapp-putty.desktop"), "Windows: a program without installer is kept in the menu")
+    shot("windows-end")
+    say(user("sh", "-c", "du -sh ~/.local/share/ultima/winapps/*")[1])
+
+
+def lock():
+    """On the installed system: the live one has no password and does not lock."""
+    keys("meta_l l", 5)
+    shot("locked")
+    ids = [l.split()[0] for l in subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True).stdout.splitlines() if WHO.pw_name in l]
+    hints = [subprocess.run(["loginctl", "show-session", i, "-P", "LockedHint"], capture_output=True, text=True).stdout.strip() for i in ids]
+    say("   Windows+L: see the picture", str(hints))
+    write("protostest1\n", 5)
+    shot("unlocked")
+
 
 def backup():
     u = window("backup", "ultima-backup", settle=5)
@@ -327,7 +499,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
