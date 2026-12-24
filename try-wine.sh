@@ -1,7 +1,7 @@
 mkdir -p out; exec 2>&1; S=$SECONDS; t() { echo "@@ $((SECONDS-S)) s: $*"; }
 dnf5 -q repoquery --latest-limit=1 'wine-mono' 'mingw*-wine-gecko' 'wine-pulseaudio.x86_64' 'wine-dxvk*' --qf '%{name}.%{arch} %{evr} %{downloadsize} %{installsize}\n'
 G=$(dnf5 -q repoquery --latest-limit=1 'mingw*-wine-gecko' --qf '%{name}\n' | sort -u | tr '\n' ' ')
-dnf5 install -y --setopt=install_weak_deps=False wine-core.x86_64 wine-mono wine-pulseaudio.x86_64 $G $(dnf5 -q repoquery --latest-limit=1 'wine-*fonts*' --qf '%{name}\n' | sort -u | tr '\n' ' ') bubblewrap xorg-x11-server-Xvfb ImageMagick curl file procps-ng binutils cage 2>&1 | grep -aE "Total|After|No match|rror"
+dnf5 install -y --setopt=install_weak_deps=False wine-core.x86_64 wine-mono wine-pulseaudio.x86_64 $G wine-winefonts bubblewrap xorg-x11-server-Xvfb ImageMagick curl file procps-ng binutils cage 2>&1 | grep -aE "Total|After|No match|rror"
 t installed; rpm -qa | grep -iE "wine|gecko" | sort; rpm -ql wine-core wine-filesystem wine-common | grep -E "bin/|menubuilder" ; du -sh /usr/lib64/wine-wow64 /usr/share/wine /usr/share/wine/* 2>/dev/null
 for d in /usr/lib64/wine-wow64/wine/*; do du -sh $d; done
 before=$(du -sm /usr/lib64/wine-wow64 | cut -f1)
@@ -28,11 +28,8 @@ chmod 755 /usr/libexec/raw
 sed 's/wine start \/wait "R:\\\\$2"/wine start \/wait "R:\\\\$2" \/S/' /usr/libexec/ultima-windows-run > /usr/libexec/silent; chmod 755 /usr/libexec/silent
 eval "$(declare -f box | sed 's/^box/sbox/; s/ultima-windows-run/silent/')"; eval "$(declare -f box | sed 's/^box/rbox/; s/ultima-windows-run/raw/')"
 sbox 100 install npp.exe; t "npp silent exit $?"
-L="$A/prefix/drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs/Notepad++.lnk"
-find $A -maxdepth 5 -not -path '*/prefix/*'; grep -ai menubuilder $A/prefix/*.reg /usr/share/wine/wine.inf | head
-rbox 40 env WINEDEBUG=+menubuilder wine winemenubuilder -w 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad++.lnk' 2>&1 | grep -v MESA | head -40; t "made entry"
-rbox 40 env WINEDEBUG=+menubuilder wine winemenubuilder -t "$L" $A/npp.png 2>&1 | grep -v MESA | head -20; t "made picture"
-find $A -maxdepth 7 -not -path '*/prefix/*' | xargs -d '\n' ls -ld; find $A -name '*.desktop' -not -path '*/prefix/*' -exec cat {} +
-dnf5 -q repoquery --latest-limit=1 '*icoutils*' 'icotool*' '*wrestool*'; rpm -qa --qf '%{name} %{size}\n' | grep -iE 'wine.*font'
-(box 25 install putty.exe) & sleep 14; pic putty; wait $!
-cp $A/*.png $A/icons/*/*/*/*.png /w/out; ls -la /w/out
+ls -R $A/applications $A/icons | head -60; find $A/applications -name '*.desktop' -exec cat {} +
+box 60 icon 'R:\putty.exe' $A/p.png; t "picture, exit $?"; box 60 icon 'C:\Program Files\Notepad++\notepad++.exe' $A/n.png; t "picture, exit $?"; ls -la $A $A/prefix/drive_c
+(box 40 run 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad++.lnk'; t "run exit $?") & sleep 12; pic npp; wait
+echo old > $A/wine-version; (box 60 run 'C:\Program Files\Notepad++\notepad++.exe') & sleep 40; pic updated; t updated; du -sm $A/prefix; wait
+cp $A/*.png $A/icons/*/*/*/*.png /w/out; file /w/out/*; ls -la /w/out
