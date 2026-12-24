@@ -1,0 +1,41 @@
+name: Temporary - moving from Windows
+on: {push: {branches: [ci/port-delete]}}
+permissions: {contents: read, actions: read}
+env: {DISK: "51634647228", ISO: "51634535660"}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - working-directory: ultima-security
+        run: |
+          cargo test --locked -p ultima-port -p ultima-winbox 2>&1 | tail -150
+          test ${PIPESTATUS[0]} = 0
+          cargo build --locked --release -p ultima-port -p ultima-winbox 2>&1 | tail -5
+      - uses: actions/upload-artifact@v4
+        with: {name: programs, path: "ultima-security/target/release/ultima-port\nultima-security/target/release/ultima-port-helper\nultima-security/target/release/ultima-winbox"}
+  scan:
+    needs: [build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        with: {name: programs, path: programs}
+      - uses: actions/download-artifact@v8
+        with: {name: windows-disk, path: windows-disk, run-id: "${{ env.DISK }}", github-token: "${{ github.token }}"}
+      - run: bash scripts/test-port-scan.sh windows-disk/windows.vhdx programs/ultima-port
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: found, path: found.*}
+  delete:
+    needs: [build]
+    runs-on: ubuntu-24.04
+    strategy: {fail-fast: false, matrix: {how: ["", encrypted]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        with: {name: programs, path: programs}
+      - uses: actions/download-artifact@v8
+        with: {name: windows-disk, path: windows-disk, run-id: "${{ env.DISK }}", github-token: "${{ github.token }}"}
+      - run: bash scripts/test-port-delete.sh windows-disk/windows.vhdx programs ${{ matrix.how }}
