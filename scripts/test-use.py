@@ -520,10 +520,15 @@ def helping():
     shot("remote-help-on")
     door = subprocess.run("ss -ltn | grep 5900; firewall-cmd --list-services", shell=True, capture_output=True, text=True).stdout
     check(":5900" in door and "vnc-server" in door, f"Remote help: it is on and the firewall lets the helper in {door!r}")
-    click(1043, 210, 4)
+    # The sentence with the password is above it now.
+    for y in 272, 293, 314, 336:
+        if user("pgrep", "-x", "wayvnc")[0] == 0:
+            click(1043, y, 4)
     shot("remote-help-off")
     check(user("pgrep", "-x", "wayvnc")[0] != 0, "Remote help: Stop ends it")
     close(u)
+    subprocess.run("pkill -x wayvnc", shell=True)
+    time.sleep(1)
     v = begin("wayvnc 127.0.0.1 5901 2> ~/wayvnc.txt")
     time.sleep(3)
     try:
@@ -546,11 +551,20 @@ def helping():
         s.sendall(bytes([1]))
         w, h = struct.unpack(">HH", get(4))
         get(struct.unpack(">I", get(20)[16:])[0])
-        s.sendall(struct.pack(">BBH", 2, 0, 1) + struct.pack(">i", 0) + struct.pack(">BBHHHH", 3, 0, 0, 0, w, h))
-        _, _, n = struct.unpack(">BBH", get(4))
-        x, y, rw, rh, how = struct.unpack(">HHHHi", get(12))
-        colours = set(struct.iter_unpack("4s", get(rw * rh * 4))) if how == 0 else ()
-        check(len(colours) > 50, f"Remote help: the helper sees the screen {w}x{h}, first part {rw}x{rh}, {len(colours)} colours")
+        s.sendall(struct.pack(">BBH", 2, 0, 1) + struct.pack(">i", 0))
+        colours, pictures, end = set(), 0, time.time() + 25
+        while len(colours) < 50 and time.time() < end:      # the first picture may still be empty
+            s.sendall(struct.pack(">BBHHHH", 3, 0, 0, 0, w, h))
+            kind = get(1)[0]
+            if kind == 0:
+                for _ in range(struct.unpack(">H", get(3)[1:])[0]):
+                    _, _, rw, rh, how = struct.unpack(">HHHHi", get(12))
+                    colours |= set(struct.iter_unpack("4s", get(rw * rh * 4))) if how == 0 else set()
+                pictures += 1
+            elif kind == 3:
+                get(struct.unpack(">I", get(7)[3:])[0])
+            time.sleep(1)
+        check(len(colours) > 50, f"Remote help: the helper sees the screen {w}x{h}, {len(colours)} colours after {pictures} pictures {read(HOME + '/wayvnc.txt')[-600:]}")
         do("mark")
         for mask in 0, 1, 0:
             s.sendall(struct.pack(">BBHH", 5, mask, 24, 776))
@@ -731,22 +745,25 @@ def windows():
 
 def winprobe():
     sh = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout
-    user("curl", "-sSf", "--create-dirs", "-o", f"{HOME}/Downloads/putty.exe", "http://10.0.2.2:8000/samples/windows/putty.exe")
-    for n, (name, before, env) in enumerate([("as it is", "true", ""), ("without the rules", "setenforce 0", ""), ("without mono", "setenforce 1", "WINEDLLOVERRIDES=mscoree=d ")]):
+    say(sh("ls -la /usr/lib64/wine-wow64/wine/x86_64-windows/notepad.exe"))
+    user("sh", "-c", f"mkdir -p {HOME}/Downloads; cp /usr/lib64/wine-wow64/wine/x86_64-windows/notepad.exe {HOME}/Downloads/one.exe; chmod 644 {HOME}/Downloads/one.exe")
+    box = lambda n: f"ultima-winbox install-exe p{n} {HOME}/Downloads/one.exe --name P{n}"
+    plain = lambda n, more="": f"mkdir -p {HOME}/w{n}/dosdevices {HOME}/w{n}/drive_c; ln -s ../drive_c {HOME}/w{n}/dosdevices/c:; ln -s / {HOME}/w{n}/dosdevices/z:; {more}WINEPREFIX={HOME}/w{n} timeout 35 wine wineboot -u"
+    for n, (name, before, cmd) in enumerate([("box", "true", box(0)), ("box without the rules", "setenforce 0", box(1)), ("no box", "setenforce 1", plain(2)),
+                                             ("no box, folder named", "true", plain(3, "WINEDATADIR=/usr/share/wine "))]):
         sh(before)
         say("== ", name, sh("getenforce"))
-        b = begin(f"{env}WINEDEBUG=+mscoree,+appwizcpl,err+all ultima-winbox install-exe p{n} {HOME}/Downloads/putty.exe --name P{n} > {HOME}/p{n}.txt 2> {HOME}/p{n}.err")
-        time.sleep(40)
+        b = begin(f"export WINEDEBUG=+mscoree,+appwizcpl,+file,+msi,err+all; {cmd} > {HOME}/p{n}.txt 2> {HOME}/p{n}.err")
+        time.sleep(30)
         shot(f"winprobe-{n}")
-        keys("alt f4", 15)
-        shot(f"winprobe-{n}-end")
+        keys("alt f4", 6)
         close(b)
         subprocess.run("pkill wineserver; pkill -f ultima-winbox", shell=True)
         lines = [l for l in read(f"{HOME}/p{n}.err").splitlines() if re.search("mono|gecko|appwiz|err:", l)]
-        say("\n".join(l[:240] for l in lines[:40]), read(f"{HOME}/p{n}.txt")[-600:])
-        say(sh("journalctl -b --no-pager | grep -E 'avc: +denied' | cut -c1-330 | tail -12"))
-        say(user("sh", "-c", f"ls -la {HOME}/.local/share/ultima/winapps/p{n}/prefix/dosdevices; ls -laZ {HOME}/.local/share/ultima/winapps/p{n}")[1])
-    say(sh("ls -laZ /usr/share/wine/mono /usr/share/wine | head -20; getsebool -a | grep -E 'wine|execmod|execstack|mmap'"))
+        seen = list(dict.fromkeys(re.sub("^[0-9a-f]+:", "", l) for l in lines))
+        say("\n".join(l[:230] for l in seen[:45]), read(f"{HOME}/p{n}.txt")[-600:])
+        say(sh("journalctl -b --no-pager --since -60s | grep -E 'avc: +denied' | cut -c1-330 | tail -6"))
+    say(sh("find /usr/share/wine/mono/*/support /usr/share/wine/mono/*/bin | xargs stat -c '%n %s %Y %i %D %h' ; stat -c '%n %Y %i %D' / /usr /usr/share /usr/share/wine /usr/share/wine/mono; findmnt / ; findmnt /usr"))
 
 
 def lock():
@@ -758,6 +775,59 @@ def lock():
     say("   Windows+L: see the picture", str(hints))
     write("protostest1\n", 5)
     shot("unlocked")
+
+
+def people():
+    """On the installed system: a second person, limits for a child, a wrong password at the lock, and the second person logs in."""
+    run = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout.strip()
+    u = window("people", "cosmic-settings users", settle=5)
+    click(1054, 253, 3)
+    write("Ema", 1)
+    shot("people-dialog")
+    for text in "ema", "ema-secret-1", "ema-secret-1":
+        keys("tab", .5)
+        write(text, .5)
+    shot("people-typed")
+    keys("ret", 6)
+    shot("people-added")
+    write("protostest1\n", 5)
+    shot("people-allowed")
+    check(run("getent passwd ema"), f"Settings: a second person is added {run('getent passwd ema; id ema')}")
+    close(u)
+    if not run("getent passwd ema"):
+        run("useradd -m -c Ema ema; echo ema:ema-secret-1 | chpasswd")
+    u = window("child", "cosmic-settings open parental")
+    click(1043, 210, 6)
+    shot("child-limits")
+    write("protostest1\n", 5)
+    shot("child-limits-allowed")
+    keys("alt f4", 1)
+    close(u)
+    session = lambda who: next((l.split()[0] for l in run("loginctl list-sessions --no-legend").splitlines() if f" {who} " in l and "seat0" in l), "")
+    locked = lambda: run(f"loginctl show-session {session(WHO.pw_name)} -P LockedHint")
+    keys("meta_l l", 5)
+    shot("people-locked")
+    check(locked() == "yes", f"Windows+L locks the PC ({locked()})")
+    write("wrong-one\n", 6)
+    shot("people-wrong")
+    check(locked() == "yes", "A wrong password does not open it")
+    write("protostest1\n", 6)
+    shot("people-unlocked")
+    check(locked() == "no", f"The right password opens it ({locked()})")
+    run(f"loginctl terminate-session {session(WHO.pw_name)}")
+    time.sleep(12)
+    shot("people-login")
+    for x, y in PEOPLE:
+        click(x, y, 2)
+    shot("people-chosen")
+    write("ema-secret-1\n", 25)
+    shot("people-ema")
+    check(session("ema"), f"The second person can log in: {run('loginctl list-sessions --no-legend')}")
+    say(run("journalctl -b --no-pager -p err -o cat | sort | uniq -c | sort -rn | cut -c1-200 | head -15"))
+
+
+# Where to click on the login screen to get to the second person.
+PEOPLE = [(640, 560)]
 
 
 def backup():
@@ -773,7 +843,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping", "winprobe"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping", "people", "winprobe"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
