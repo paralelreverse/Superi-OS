@@ -12,7 +12,7 @@ ATTR{device}=="0x4311|0x4312", ATTR{revision}=="0x02", GOTO="broadcom_own"
 GOTO="broadcom_end"
 
 LABEL="broadcom_own"
-# Without its name no other driver is looked up for the chip (80-drivers.rules).
-ENV{MODALIAS}="", RUN{builtin}+="kmod load wl"
+# The "=" takes away what 80-drivers.rules has just chosen, so that no other driver gets hold of the chip.
+RUN="/usr/bin/modprobe wl"
 
 LABEL="broadcom_end"

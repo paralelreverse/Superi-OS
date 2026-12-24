@@ -398,7 +398,15 @@ def into_windows(pc):
     """Windows is in the start menu, and "Restart into Windows" works, with and without the help of the firmware."""
     head = "exec > /dev/ttyS0 2>&1; "
     look = head + "cat /proc/cmdline /boot/grub2/custom.cfg; grub2-editenv /boot/grub2/grubenv list; efibootmgr; ls -l /run/ultima/; systemctl --no-pager status ultima-start-menu | head -20; pgrep -a cosmic-panel; lsmod | grep '^wl ' && echo '@@ wl without a chip'; modprobe wl && echo '@@ wl loads'; modprobe -r wl; "
-    open("www/menu.sh", "w").write(look + 'echo "@@ MENU-DONE"\n')
+    # The virtual PC has no Broadcom chip, so its network card plays one.
+    chip = r"""
+card=$(readlink -f /sys/class/net/e*/device | head -1); while [ ! -e $card/vendor ]; do card=${card%/*}; done
+sed "s/0x14e4/$(cat $card/vendor)/; s/0x43a0/$(cat $card/device)/" /usr/lib/udev/rules.d/81-ultima-broadcom.rules > /run/udev/rules.d/81-ultima-broadcom.rules
+udevadm control --reload; echo "@@ chip: $(udevadm test --action=add $card 2>&1 | grep -E "^ *(RUN|.*modprobe wl|.*kmod load)" | tr '\n' ' ')"
+rm /run/udev/rules.d/81-ultima-broadcom.rules; udevadm control --reload
+echo "@@ no chip: $(udevadm test --action=add $card 2>&1 | grep -E "modprobe wl|kmod load" | tr '\n' ' ')"
+"""
+    open("www/menu.sh", "w").write(look + chip + 'echo "@@ MENU-DONE"\n')
     open("www/entry.sh", "w").write(look + "d=$(blkid -L SYSTEM); efibootmgr --create-only -d ${d%[0-9]} -p ${d: -1} -L 'Windows Boot Manager' -l '\\EFI\\Microsoft\\Boot\\bootmgfw.efi'; /usr/libexec/ultima/ultima-start-menu windows-next; efibootmgr; echo \"@@ ENTRY-DONE\"\n")
 
     def in_menu(*keys):
@@ -412,9 +420,13 @@ def into_windows(pc):
         pc.shot("-menu")
         pc.key("ret")
 
+    def in_windows():
+        # The firmware may write every word twice: once for the screen, once for the cable.
+        return re.search(r"WINDOWS\s+(STARTS)+\s+HERE", read(pc))
+
     def windows_starts(how):
         pc.watch(40, 5)
-        need("WINDOWS STARTS HERE" in read(pc), how + ": Windows starts")
+        need(in_windows(), how + ": Windows starts")
         pc.off()
 
     def goes_off(how):
@@ -429,6 +441,9 @@ def into_windows(pc):
     need("--id windows" in read(pc), "Windows is in the start menu")
     need("--id protos-basic" in read(pc), "basic graphics is in the start menu")
     need("@@ wl loads" in read(pc) and "@@ wl without" not in read(pc), "Broadcom's Wi-Fi driver fits the kernel and only runs when needed")
+    said = dict(re.findall(r"@@ (chip|no chip): (.*)", read(pc)))
+    need("modprobe wl" in said.get("chip", "") and "kmod load" not in said.get("chip", ""), "a Broadcom chip gets Broadcom's driver and no other")
+    need("modprobe wl" not in said.get("no chip", "modprobe wl"), "other cards keep their driver")
     pc.key("ctrl", "alt", "f1")
     time.sleep(4)
     pc.key("esc")
@@ -464,7 +479,7 @@ def into_windows(pc):
     pc = PC("protos", False)
     time.sleep(40)
     pc.shot("-start")
-    need("GRUB version" in read(pc) and "WINDOWS STARTS HERE" not in read(pc), "after that ProtOS starts again")
+    need("GRUB version" in read(pc) and not in_windows(), "after that ProtOS starts again")
     return pc
 
 
@@ -497,6 +512,16 @@ make 5 'f=$(ls /usr/lib/modules/*/initramfs.img); truncate -s 3M $f; ls -l $f'
 bootc switch --transport containers-storage localhost/protos:test && echo "@@ update without a start is in"
 state""")
     script("up5", "state; health; cat /proc/cmdline")
+    # Only the last part of all this, in a third of the time.
+    script("quick", """echo papers > /home/tester/mine.txt; echo changed > /etc/mine.conf
+bootc image copy-to-storage
+make 5 'f=$(ls /usr/lib/modules/*/initramfs.img); truncate -s 3M $f; ls -l $f'
+bootc switch --transport containers-storage localhost/protos:test && echo "@@ update without a start is in"
+if curl -sf 10.0.2.2:8000/ultima-start-menu > start-menu; then
+    chmod 755 start-menu; chcon --reference=/usr/libexec/ultima/ultima-start-menu start-menu
+    mount --bind start-menu /usr/libexec/ultima/ultima-start-menu; systemctl start ultima-start-menu; /usr/libexec/ultima/ultima-start-menu; cat /boot/grub2/custom.cfg
+fi
+state""")
 
     def again(name):
         """Restart and log in again."""
@@ -517,16 +542,6 @@ state""")
         pc.watch(40, 5)
         return pc.run("tester", PASSWORD, name + ".sh", f"@@ {name}-DONE", seconds)
 
-    need(pc.run("tester", PASSWORD, "up1.sh", "@@ up1-DONE", 3000), "the update gets ready")
-    need("@@ switched" in read(pc) and "@@ updated" in read(pc), "the update is downloaded and waits for the restart")
-    again("updated")
-    need(login("up2", 300), "ProtOS starts after the update")
-    need("@@ version 3, files: papers changed" in read(pc), "the new version runs, with all files and settings")
-    need("@@ rolled back" in read(pc), "going back is accepted")
-    again("back")
-    need(login("up3", 1500), "ProtOS starts after going back")
-    need("@@ version original, files: papers changed" in read(pc), "the old version runs again, with all files and settings")
-    need("@@ broken update is in" in read(pc), "a broken update is put in")
     def until_it_stays(name, seconds):
         """Every restart ends the virtual PC, so start it again until it keeps running."""
         nonlocal pc
@@ -541,13 +556,32 @@ state""")
             pc = PC(f"{name}-{n}", False)
             pc.watch(60, 10)
 
+    def without_a_start():
+        until_it_stays("nostart", 200)
+        need(login("up5", 200), "ProtOS starts again after the update that could not start")
+        need("@@ version original, files: papers changed" in read(pc), "the update that could not start has undone itself")
+
+    if THEN == "nostart":
+        need(pc.run("tester", PASSWORD, "quick.sh", "@@ quick-DONE", 3000), "an update that cannot even start is put in")
+        without_a_start()
+        pc.off()
+        return
+
+    need(pc.run("tester", PASSWORD, "up1.sh", "@@ up1-DONE", 3000), "the update gets ready")
+    need("@@ switched" in read(pc) and "@@ updated" in read(pc), "the update is downloaded and waits for the restart")
+    again("updated")
+    need(login("up2", 300), "ProtOS starts after the update")
+    need("@@ version 3, files: papers changed" in read(pc), "the new version runs, with all files and settings")
+    need("@@ rolled back" in read(pc), "going back is accepted")
+    again("back")
+    need(login("up3", 1500), "ProtOS starts after going back")
+    need("@@ version original, files: papers changed" in read(pc), "the old version runs again, with all files and settings")
+    need("@@ broken update is in" in read(pc), "a broken update is put in")
     until_it_stays("broken", 330)
     need(login("up4", 1500), "ProtOS starts again after the broken update")
     need("@@ version original, files: papers changed" in read(pc), "the broken update has undone itself")
     need("@@ update without a start is in" in read(pc), "an update that cannot even start is put in")
-    until_it_stays("nostart", 200)
-    need(login("up5", 200), "ProtOS starts again after the update that could not start")
-    need("@@ version original, files: papers changed" in read(pc), "the update that could not start has undone itself")
+    without_a_start()
     pc.key("ctrl", "alt", "f1")
     time.sleep(5)
     pc.shot("-end")
@@ -764,7 +798,7 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
         pc = into_windows(pc)
         pc.off()
         sys.exit(1 if failures else 0)
-    if THEN == "update":
+    if THEN in ("update", "nostart"):
         updates(pc)
         sys.exit(1 if failures else 0)
     if THEN:

@@ -422,6 +422,7 @@ RUN dnf5 install -y \
         if [ -e "/usr/lib/systemd/system/${unit}" ]; then systemctl enable "${unit}"; fi; \
     done && \
     systemctl --global enable \
+        systemd-tmpfiles-setup.service \
         oo7-daemon.service \
         ultima-backup-auto.timer \
         ultima-backup-auto.path \
