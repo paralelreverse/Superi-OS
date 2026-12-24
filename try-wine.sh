@@ -30,6 +30,6 @@ eval "$(declare -f box | sed 's/^box/sbox/; s/ultima-windows-run/silent/')"; eva
 sbox 100 install npp.exe; t "npp silent exit $?"
 ls -R $A/applications $A/icons | head -60; find $A/applications -name '*.desktop' -exec cat {} +
 box 60 icon 'R:\putty.exe' $A/p.png; t "picture, exit $?"; box 60 icon 'C:\Program Files\Notepad++\notepad++.exe' $A/n.png; t "picture, exit $?"; ls -la $A $A/prefix/drive_c
-(box 40 run 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad++.lnk'; t "run exit $?") & sleep 12; pic npp; wait
-echo old > $A/wine-version; (box 60 run 'C:\Program Files\Notepad++\notepad++.exe') & sleep 40; pic updated; t updated; du -sm $A/prefix; wait
+(box 40 run 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad++.lnk'; t "run exit $?") & sleep 12; pic npp; wait $!
+sleep 1; echo old > $A/wine-version; (box 60 run 'C:\Program Files\Notepad++\notepad++.exe') & sleep 40; pic updated; t updated; du -sm $A/prefix; wait $! $!
 cp $A/*.png $A/icons/*/*/*/*.png /w/out; file /w/out/*; ls -la /w/out
