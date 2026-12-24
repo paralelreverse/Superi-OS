@@ -114,7 +114,7 @@ pub fn remove(list: &Path) -> io::Result<usize> {
     Ok(gone)
 }
 
-fn read_list(list: &Path) -> Vec<Link> {
+pub fn read_list(list: &Path) -> Vec<Link> {
     fs::read_to_string(list).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 

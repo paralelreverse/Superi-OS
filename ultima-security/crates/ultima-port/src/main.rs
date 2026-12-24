@@ -1,13 +1,14 @@
 //! `ultima-port scan <where Windows is mounted> [--drive D=<folder>] [--json]`
 //! `ultima-port link <…>`     shortcuts to the files
 //! `ultima-port unlink`       takes them away again
+//! `ultima-port move <…> [--json]`   copies everything over and compares it; goes on where it was stopped
 //! `ultima-port carry <…> --program <name>`   makes a box for one program and prints its name
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use ultima_port::verdict::Verdict;
 use ultima_port::windows::Windows;
-use ultima_port::{link, scan, Found};
+use ultima_port::{link, moving, scan, Found};
 use ultima_security_core::windows_sandbox::{sanitize_winapp_slug, winapp_data_root};
 
 fn after<'a>(args: &'a [String], flag: &str) -> Vec<&'a str> {
@@ -76,6 +77,79 @@ fn list_of_links() -> PathBuf {
     dirs::data_dir().unwrap_or_default().join("ultima/port/links.json")
 }
 
+fn list_of_moves() -> PathBuf {
+    list_of_links().with_file_name("move.json")
+}
+
+/// The boxes of programs whose folder is still on the Windows partition.
+fn boxes() -> Vec<PathBuf> {
+    let all = winapp_data_root(&dirs::data_dir().unwrap_or_default(), "x");
+    let folders = all.parent().and_then(|a| std::fs::read_dir(a).ok()).into_iter().flatten().flatten();
+    let mut roots: Vec<_> = folders.map(|e| e.path()).filter(|r| !ultima_winbox::programs::from_windows(r).is_empty()).collect();
+    roots.sort();
+    roots
+}
+
+/// Is a program of this box open? Its files must not change under it.
+fn is_open(root: &Path) -> bool {
+    let slug = root.file_name().unwrap_or_default().to_string_lossy();
+    let scope = format!("app-ultima-bottle-{slug}.scope");
+    Command::new("systemctl").args(["--user", "is-active", "--quiet", &scope]).status().is_ok_and(|s| s.success())
+}
+
+#[cfg(unix)]
+fn move_all(args: &[String]) -> Result<(), String> {
+    let json = args.iter().any(|a| a == "--json");
+    let found = scan(&open(args)?);
+    if found.windows.not_shut_down {
+        return Err("Windows was only paused. Start it, then choose Shut down while holding Shift. Otherwise the newest changes are missing.".into());
+    }
+    let home = dirs::home_dir().ok_or("There is no home folder.")?;
+    let places = link::Home::of_this_person().ok_or("There is no home folder.")?;
+    let links = link::make(&link::plan(&found, &places), &list_of_links()).map_err(|e| e.to_string())?;
+    let hidden: Vec<_> = found.people.iter().flat_map(|p| &p.places).collect();
+    // What was moved before stays in the list, everything new is added.
+    let mut orders = moving::load(&list_of_moves());
+    for new in moving::plan(&links, &hidden, &boxes(), &home) {
+        if !orders.iter().any(|o| o.from == new.from && o.box_root == new.box_root) {
+            orders.push(new);
+        }
+    }
+    let save = |orders: &[moving::Order]| moving::save(orders, &list_of_moves()).map_err(|e| format!("The list could not be written: {e}"));
+    save(&orders)?;
+    let (need, room) = (moving::room_needed(&orders), moving::room(&home).unwrap_or(0));
+    if orders.iter().any(|o| o.state == moving::State::Waiting) && need > room {
+        return Err(format!("ProtOS needs {} of free room for this and has {}.", size(need), size(room)));
+    }
+    let mut problems = Vec::new();
+    for n in 0..orders.len() {
+        if orders[n].box_root.as_deref().is_some_and(is_open) {
+            problems.push(format!("{} is open. Close it and start again.", orders[n].name));
+            continue;
+        }
+        let (name, all) = (orders[n].name.clone(), orders[n].bytes);
+        let mut told = std::time::Instant::now();
+        let result = moving::run(&mut orders[n], &mut |step, done| {
+            if told.elapsed().as_millis() > 250 {
+                told = std::time::Instant::now();
+                if json {
+                    println!("{}", serde_json::json!({"name": name, "step": step, "done": done, "all": all}));
+                } else {
+                    eprint!("\r{name}: {step:?} {} of {}      ", size(done), size(all));
+                }
+            }
+            true
+        });
+        save(&orders)?;
+        match result {
+            Ok(()) if json => println!("{}", serde_json::to_string(&orders[n]).unwrap_or_default()),
+            Ok(()) => println!("{}: {} files, all the same as in Windows, {} left out", orders[n].name, orders[n].files, orders[n].left_out.len()),
+            Err(e) => problems.push(format!("{}: {e}", orders[n].name)),
+        }
+    }
+    if problems.is_empty() { Ok(()) } else { Err(problems.join("\n")) }
+}
+
 fn open(args: &[String]) -> Result<Windows, String> {
     let c = args.get(1).filter(|a| !a.starts_with("--")).ok_or("Where is Windows mounted?")?;
     let mut others = Vec::new();
@@ -110,6 +184,8 @@ fn run(args: &[String]) -> Result<(), String> {
             println!("{gone}");
             Ok(())
         }
+        #[cfg(unix)]
+        Some("move") => move_all(args),
         Some("carry") => {
             let win = open(args)?;
             let found = scan(&win);
@@ -134,7 +210,7 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             ready.map(|()| println!("{slug}"))
         }
-        _ => Err("Usage: ultima-port scan|link|carry <folder of Windows> …, or ultima-port unlink".into()),
+        _ => Err("Usage: ultima-port scan|link|carry|move <folder of Windows> …, or ultima-port unlink".into()),
     }
 }
 

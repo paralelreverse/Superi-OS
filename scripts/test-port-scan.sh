@@ -34,7 +34,20 @@ is "a folder of their own" '[.people[].places[].name] | index("My novel")'
 is "a folder directly on the disk" '[.elsewhere[].windows_path] | index("C:\\Projects")'
 ok "a letter opens through the shortcut" grep -q Anna "$HOME/Documents/From Windows/Letters/to Anna.txt"
 ok "a name with other letters" ls "$HOME/Pictures/From Windows/Žofia na pláži.jpg"
+# Moving, stopped by force every now and then
+for t in 0.02 0.05 0.1 0.3; do timeout -s KILL $t "$port" move /mnt/windows > /dev/null 2>&1 || true; done
+"$port" move /mnt/windows | tee -a found.txt || bad=1
+cat "$HOME/.local/share/ultima/port/move.json" | jq -c '.[]' | cut -c1-300
+ok "Documents is a real folder now" test -d "$HOME/Documents/From Windows" -a ! -L "$HOME/Documents/From Windows"
+same() { diff -rq --no-dereference "$1" "$2" | grep -vE "desktop.ini|only online|My Pictures" ; test ${PIPESTATUS[1]} = 1; }
+for f in "$HOME/Documents/From Windows=/mnt/windows/Users/runneradmin/OneDrive/Documents" "$HOME/Documents/From Windows 2=/mnt/windows/Users/runneradmin/Documents" "$HOME/From Windows/Projects=/mnt/windows/Projects" "$HOME/From Windows/Tools=/mnt/windows/Users/runneradmin/Tools"; do
+  ok "the same as in Windows: ${f%%=*}" same "${f%%=*}" "${f#*=}"
+done
+ok "the file that is only online is in the list of what is missing" jq -e '[.[].left_out[] | select(.why=="only_online")] | length==1' "$HOME/.local/share/ultima/port/move.json"
+ok "nothing half finished is left" bash -c "! find '$HOME' -name '*protos-moving*' | grep ."
+ok "a second time nothing happens" "$port" move /mnt/windows
 "$port" unlink
+ok "taking the shortcuts away does not touch what was moved" test -s "$HOME/Documents/From Windows/Letters/to Anna.txt"
 ok "the shortcuts are gone again" bash -c "! find '$HOME' -type l | grep ."
 ok "the files are still in Windows" test -s "/mnt/windows/Projects/Boat/plan.txt"
 ok "the disk has not changed by a single byte" test "$(sudo sha256sum "$loop" | cut -c1-64)" = "$before"

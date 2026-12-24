@@ -6,6 +6,7 @@ pub mod files;
 pub mod hive;
 pub mod link;
 pub mod lnk;
+pub mod moving;
 pub mod programs;
 pub mod verdict;
 pub mod windows;

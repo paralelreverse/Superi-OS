@@ -59,12 +59,12 @@ impl Person {
 }
 
 /// Files Windows makes for itself in every folder.
-fn is_clutter(name: &str) -> bool {
+pub fn is_clutter(name: &str) -> bool {
     let n = name.to_lowercase();
     n == "desktop.ini" || n == "thumbs.db" || n.starts_with("ntuser.") || n.starts_with("~$")
 }
 
-const DEEPEST: usize = 64;
+const DEEPEST: usize = 200;
 
 /// Counts without following links: `My Music` in Documents is only a link to Music.
 fn count(dir: &Path, deep: usize, all: &mut Amount) {
@@ -89,6 +89,7 @@ fn count(dir: &Path, deep: usize, all: &mut Amount) {
             Some(Special::OnlyOnline) if !meta.is_dir() => all.only_online += 1,
             Some(Special::Encrypted) if !meta.is_dir() => all.encrypted += 1,
             _ if meta.is_dir() && deep < DEEPEST => count(&path, deep + 1, all),
+            _ if meta.is_dir() => all.unreadable += 1,
             _ if meta.is_file() => {
                 all.files += 1;
                 all.bytes += meta.len();
