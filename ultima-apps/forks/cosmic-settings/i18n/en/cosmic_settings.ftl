@@ -117,7 +117,7 @@ xdg-entry-wallpaper-comment = Wallpaper images, colors, and slideshow options
 xdg-entry-wallpaper-keywords = COSMIC;Wallpaper;Background;Slideshow;
 
 xdg-entry-window-management = Window Management
-xdg-entry-window-management-comment = Super key action, window control options, and additional window tiling options
+xdg-entry-window-management-comment = What the Windows key does, window control options, and additional window tiling options
 xdg-entry-window-management-keywords = COSMIC;Window;Management;Tiling;Super;Key;
 
 xdg-entry-wired = Wired
@@ -301,8 +301,8 @@ magnifier = Magnifier
             *[other] {""}
                 {$zoom_out} to zoom out,
         }
-        Super + scroll with your mouse
-    .scroll_controls = Enable mouse or touchpad zoom with Super + scroll
+        Windows key + scroll with your mouse
+    .scroll_controls = Enable mouse or touchpad zoom with Windows key + scroll
     .show_overlay = Show the magnifier overlay
     .increment = Zoom increment
     .signin = Start magnifier on sign in
@@ -423,7 +423,7 @@ frosted = Frosted glass effect on system interface
     .desc = Applies background blur to panel, dock, applets, launcher, and application library
 
 enable-export = Apply current theme to GNOME apps
-    .desc = Not all toolkits support auto-switching. Non-COSMIC apps may need to be restarted after a theme change.
+    .desc = Not all toolkits support auto-switching. Some apps may need to be restarted after a theme change.
 
 icon-theme = Icon theme
     .desc = Applies a different set of icons to applications
@@ -754,7 +754,7 @@ long = Long
 keyboard = Keyboard
 
 keyboard-sources = Input Sources
-    .desc = Input sources can be switched using Super+Space key combination. This can be customized in the keyboard shortcut settings.
+    .desc = Windows key + Space switches between them. This can be customized in the keyboard shortcut settings.
     .move-up = Move up
     .move-down = Move down
     .settings = Settings
@@ -773,9 +773,9 @@ keyboard-special-char = Special Character Entry
     .alt = Alt
     .alt-left = Left Alt
     .alt-right = Right Alt
-    .super = Super
-    .super-left = Left Super
-    .super-right = Right Super
+    .super = Windows key
+    .super-left = Left Windows key
+    .super-right = Right Windows key
     .menu = Menu key
     .backspace = Backspace
     .escape = Escape
@@ -1158,4 +1158,5 @@ system-and-app-updates = System & application updates
     .notifications-toggle = Update notifications
 
 password-current = Current password
+password-new = New password
 password-current-wrong = That is not your current password

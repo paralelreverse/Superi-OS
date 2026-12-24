@@ -284,6 +284,15 @@ impl SettingsApp {
     }
 }
 
+/// The cursor goes into a field, also when the field only appears in a moment.
+pub fn focus_soon<M: Send + 'static>(id: cosmic::widget::Id) -> cosmic::iced::Task<M> {
+    let again = id.clone();
+    cosmic::widget::text_input::focus(id).chain(
+        cosmic::iced::Task::future(tokio::time::sleep(std::time::Duration::from_millis(200)))
+            .then(move |()| cosmic::widget::text_input::focus(again.clone())),
+    )
+}
+
 /// The search field above a list at the side, for example of time zones.
 pub fn drawer_search() -> cosmic::widget::Id {
     cosmic::widget::Id::new("drawer-search")
@@ -532,9 +541,13 @@ impl cosmic::Application for SettingsApp {
             Message::SearchActivate => return self.on_search(),
 
             Message::SearchActivateWith(phrase) => {
+                // What is typed next to the fields of a dialog is not for the search behind it.
+                if self.pages.dialog(self.active_page).is_some() {
+                    return Task::none();
+                }
                 // A list at the side has a search of its own.
                 if self.core.window.show_context {
-                    return cosmic::widget::text_input::focus(drawer_search());
+                    return focus_soon(drawer_search());
                 }
                 return self.on_search().chain(self.search_changed(phrase));
             }
@@ -1042,7 +1055,7 @@ impl cosmic::Application for SettingsApp {
             Message::OpenContextDrawer(page) => {
                 self.core.window.show_context = true;
                 self.active_context_page = Some(page);
-                return cosmic::widget::text_input::focus(drawer_search());
+                return focus_soon(drawer_search());
             }
             Message::WallpaperPage(mode) => {
                 if let Some(page) = self.pages.page_mut::<wallpaper::Page>() {

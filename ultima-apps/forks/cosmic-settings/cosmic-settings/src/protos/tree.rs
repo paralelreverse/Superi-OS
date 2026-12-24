@@ -103,6 +103,12 @@ fn take<P: AutoBind<crate::pages::Message>>(pages: &mut Pages, section: Entity, 
     }
 }
 
+fn tell<P: AutoBind<crate::pages::Message>>(pages: &mut Pages, description: &str) {
+    if let Some(id) = pages.page_id::<P>() {
+        pages.info[id].description = description.to_string();
+    }
+}
+
 pub struct Tree {
     pub sections: Vec<Entity>,
 }
@@ -160,7 +166,9 @@ impl Tree {
         let s = at("sound-section");
         add::<sound::Page>(pages, s, "Volume, output and input");
         take::<sound::applications::Page>(pages, s, "Volume per app");
+        tell::<sound::applications::Page>(pages, "Louder or quieter for one app only");
         take::<sound::device_profiles::Page>(pages, s, "Sound card profiles");
+        tell::<sound::device_profiles::Page>(pages, "How a sound card uses its sockets, for example stereo or surround");
         own(pages, s, "system-sounds");
 
         own(pages, at("notifications"), "hub");

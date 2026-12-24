@@ -181,6 +181,7 @@ pub fn magnifier(
             b.to_string_in_place(&mut str);
             str
         })
+        .replace("Super", "Windows")
     };
     let zoom_out = if zoom_out.is_empty() {
         String::from("zero")
@@ -192,6 +193,7 @@ pub fn magnifier(
             b.to_string_in_place(&mut str);
             str
         })
+        .replace("Super", "Windows")
     };
 
     crate::slab!(descriptions {

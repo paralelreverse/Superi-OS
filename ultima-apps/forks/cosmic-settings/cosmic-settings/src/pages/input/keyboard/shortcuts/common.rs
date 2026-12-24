@@ -801,7 +801,7 @@ fn context_drawer<'a>(
         |section, (_, (bind_id, shortcut))| {
             let editing = editing == Some(bind_id);
             let text: Cow<'_, str> = if !editing && shortcut.binding.is_set() {
-                Cow::Owned(shortcut.binding.to_string())
+                Cow::Owned(shortcut.binding.to_string().replace("Super", "Windows"))
             } else {
                 Cow::Borrowed(&shortcut.input)
             };
@@ -877,7 +877,7 @@ fn shortcut_item(
         .iter()
         .take(3)
         .filter(|(_, shortcut)| shortcut.binding.is_set())
-        .map(|(_, shortcut)| text::body(shortcut.binding.to_string()).into())
+        .map(|(_, shortcut)| text::body(shortcut.binding.to_string().replace("Super", "Windows")).into())
         .collect::<Vec<_>>();
 
     let shortcuts: Element<ShortcutMessage> = if bindings.is_empty() {

@@ -670,7 +670,7 @@ def new_password():
 
 
 # Where to click on the page "You and other people" and in its dialog.
-PASSWORD = {"change": (1001, 386), "fields": [(640, 330), (640, 390), (640, 450)], "save": (770, 520)}
+PASSWORD = {"change": (1001, 386), "fields": [(640, 304), (640, 380), (640, 456)], "save": (868, 528)}
 
 
 # Where to click in the full window of Backup & Recovery.

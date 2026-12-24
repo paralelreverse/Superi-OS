@@ -184,6 +184,11 @@ fn prepare_icon_file(path: &Path) -> Result<PathBuf, Box<dyn std::error::Error>>
     Ok(temp_path)
 }
 
+/// Where the cursor is when a dialog opens.
+fn first_field() -> widget::Id {
+    widget::Id::new("dialog-first")
+}
+
 impl page::Page<crate::pages::Message> for Page {
     fn set_id(&mut self, entity: page::Entity) {
         self.entity = entity;
@@ -207,8 +212,38 @@ impl page::Page<crate::pages::Message> for Page {
 
         let dialog_element = match dialog {
             Dialog::AddNewUser(user) => {
+                // validation
+                let mut validation_msg = String::new();
+                let username_regex = Regex::new("^[a-z][a-z0-9-]{0,30}$").unwrap();
+                let username_valid = username_regex.is_match(&user.username);
+                let complete_maybe = if !username_valid && !user.username.is_empty() {
+                    validation_msg = fl!("invalid-username");
+                    None
+                } else if user.password != user.password_confirm
+                    && !user.password.is_empty()
+                    && !user.password_confirm.is_empty()
+                {
+                    validation_msg = fl!("password-mismatch");
+                    None
+                } else if user.full_name.is_empty()
+                    || user.username.is_empty()
+                    || user.password.is_empty()
+                    || user.password_confirm.is_empty()
+                {
+                    None
+                } else {
+                    Some(Message::NewUser(
+                        user.username.clone(),
+                        user.full_name.clone(),
+                        user.password.clone(),
+                        user.is_admin,
+                    ))
+                };
+                let submit = complete_maybe.clone().unwrap_or(Message::None);
+
                 let full_name_input = widget::container(
                     widget::text_input("", &user.full_name)
+                        .id(first_field())
                         .label(&self.fullname_label)
                         .on_input(|value| {
                             Message::Dialog(Some(Dialog::AddNewUser(User {
@@ -253,6 +288,7 @@ impl page::Page<crate::pages::Message> for Page {
                         self.password_confirm_hidden,
                     )
                     .label(&self.password_confirm_label)
+                    .on_submit(move |_| submit.clone())
                     .on_input(|value| {
                         Message::Dialog(Some(Dialog::AddNewUser(User {
                             password_confirm: value,
@@ -267,34 +303,6 @@ impl page::Page<crate::pages::Message> for Page {
                         ..user.clone()
                     })))
                 });
-
-                // validation
-                let mut validation_msg = String::new();
-                let username_regex = Regex::new("^[a-z][a-z0-9-]{0,30}$").unwrap();
-                let username_valid = username_regex.is_match(&user.username);
-                let complete_maybe = if !username_valid && !user.username.is_empty() {
-                    validation_msg = fl!("invalid-username");
-                    None
-                } else if user.password != user.password_confirm
-                    && !user.password.is_empty()
-                    && !user.password_confirm.is_empty()
-                {
-                    validation_msg = fl!("password-mismatch");
-                    None
-                } else if user.full_name.is_empty()
-                    || user.username.is_empty()
-                    || user.password.is_empty()
-                    || user.password_confirm.is_empty()
-                {
-                    None
-                } else {
-                    Some(Message::NewUser(
-                        user.username.clone(),
-                        user.full_name.clone(),
-                        user.password.clone(),
-                        user.is_admin,
-                    ))
-                };
 
                 let add_user_button = widget::button::suggested(fl!("add-user"))
                     .on_press_maybe(complete_maybe)
@@ -335,52 +343,6 @@ impl page::Page<crate::pages::Message> for Page {
 
             Dialog::UpdatePassword(user) => {
                 let own = user.id == self.current_user_id;
-                let password_current_input = own.then(|| {
-                    widget::container(
-                        widget::secure_input("", &user.password_current, None, true)
-                            .label(fl!("password-current"))
-                            .on_input(|value| {
-                                Message::Dialog(Some(Dialog::UpdatePassword(User {
-                                    password_current: value,
-                                    password_current_wrong: false,
-                                    ..user.clone()
-                                })))
-                            }),
-                    )
-                });
-
-                let password_input = widget::container(
-                    widget::secure_input(
-                        "",
-                        &user.password,
-                        Some(Message::TogglePasswordVisibility),
-                        self.password_hidden,
-                    )
-                    .label(&self.password_label)
-                    .on_input(|value| {
-                        Message::Dialog(Some(Dialog::UpdatePassword(User {
-                            password: value,
-                            ..user.clone()
-                        })))
-                    }),
-                );
-
-                let password_confirm_input = widget::container(
-                    widget::secure_input(
-                        "",
-                        &user.password_confirm,
-                        Some(Message::TogglePasswordConfirmVisibility),
-                        self.password_confirm_hidden,
-                    )
-                    .label(&self.password_confirm_label)
-                    .on_input(|value| {
-                        Message::Dialog(Some(Dialog::UpdatePassword(User {
-                            password_confirm: value,
-                            ..user.clone()
-                        })))
-                    }),
-                );
-
                 // validation
                 let mut validation_msg = String::new();
                 let complete_maybe = if user.password != user.password_confirm
@@ -400,6 +362,56 @@ impl page::Page<crate::pages::Message> for Page {
                 } else {
                     Some(Message::SaveNewPassword(user.clone()))
                 };
+                let submit = complete_maybe.clone().unwrap_or(Message::None);
+
+                let password_current_input = own.then(|| {
+                    widget::container(
+                        widget::secure_input("", &user.password_current, None, true)
+                            .id(first_field())
+                            .label(fl!("password-current"))
+                            .on_input(|value| {
+                                Message::Dialog(Some(Dialog::UpdatePassword(User {
+                                    password_current: value,
+                                    password_current_wrong: false,
+                                    ..user.clone()
+                                })))
+                            }),
+                    )
+                });
+
+                let password_input = widget::container(
+                    widget::secure_input(
+                        "",
+                        &user.password,
+                        Some(Message::TogglePasswordVisibility),
+                        self.password_hidden,
+                    )
+                    .id(if own { widget::Id::new("dialog-password") } else { first_field() })
+                    .label(fl!("password-new"))
+                    .on_input(|value| {
+                        Message::Dialog(Some(Dialog::UpdatePassword(User {
+                            password: value,
+                            ..user.clone()
+                        })))
+                    }),
+                );
+
+                let password_confirm_input = widget::container(
+                    widget::secure_input(
+                        "",
+                        &user.password_confirm,
+                        Some(Message::TogglePasswordConfirmVisibility),
+                        self.password_confirm_hidden,
+                    )
+                    .label(&self.password_confirm_label)
+                    .on_submit(move |_| submit.clone())
+                    .on_input(|value| {
+                        Message::Dialog(Some(Dialog::UpdatePassword(User {
+                            password_confirm: value,
+                            ..user.clone()
+                        })))
+                    }),
+                );
 
                 let save_button = widget::button::suggested(fl!("save"))
                     .on_press_maybe(complete_maybe)
@@ -756,7 +768,11 @@ impl Page {
             Message::Dialog(dialog) => {
                 self.password_hidden = true;
                 self.password_confirm_hidden = true;
+                let opened = self.dialog.is_none() && dialog.is_some();
                 self.dialog = dialog;
+                if opened {
+                    return crate::app::focus_soon(first_field());
+                }
             }
 
             Message::NewUser(username, full_name, password, is_admin) => {

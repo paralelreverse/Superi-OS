@@ -535,7 +535,7 @@ impl page::Page<crate::pages::Message> for Page {
                 .body(fl!(
                     "replace-shortcut-dialog",
                     "desc",
-                    shortcut = binding.to_string(),
+                    shortcut = binding.to_string().replace("Super", "Windows"),
                     name = action_str.clone()
                 ))
                 .primary_action(primary_action)

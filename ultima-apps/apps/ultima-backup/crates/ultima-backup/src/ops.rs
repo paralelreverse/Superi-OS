@@ -295,7 +295,15 @@ pub fn browse_archive(cfg: &BackupConfig, drive: &Drive, archive: Option<String>
     if !out.success() {
         return Err(format!("Could not open the backup: {}", out.error_summary(2)));
     }
-    run(&CommandSpec::new("xdg-open").arg(&mp), None);
+    // A backup keeps the whole way to each file. Start in the person's own folder.
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let shown = [std::fs::canonicalize(&home).unwrap_or_default(), home]
+        .iter()
+        .filter_map(|h| h.strip_prefix("/").ok())
+        .map(|h| mountpoint.join(h))
+        .find(|d| d.is_dir())
+        .unwrap_or_else(|| mountpoint.clone());
+    run(&CommandSpec::new("xdg-open").arg(shown.to_string_lossy().into_owned()), None);
     Ok(mp)
 }
 
