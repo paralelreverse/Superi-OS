@@ -1,7 +1,7 @@
 mkdir -p out; exec 2>&1; S=$SECONDS; t() { echo "@@ $((SECONDS-S)) s: $*"; }
 dnf5 -q repoquery --latest-limit=1 'wine-mono' 'mingw*-wine-gecko' 'wine-pulseaudio.x86_64' 'wine-dxvk*' --qf '%{name}.%{arch} %{evr} %{downloadsize} %{installsize}\n'
 G=$(dnf5 -q repoquery --latest-limit=1 'mingw*-wine-gecko' --qf '%{name}\n' | sort -u | tr '\n' ' ')
-dnf5 install -y --setopt=install_weak_deps=False wine-core.x86_64 wine-mono wine-pulseaudio.x86_64 $G wine-fonts icoutils bubblewrap xorg-x11-server-Xvfb ImageMagick curl file procps-ng binutils cage 2>&1 | grep -aE "Total|After|No match|rror"
+dnf5 install -y --setopt=install_weak_deps=False wine-core.x86_64 wine-mono wine-pulseaudio.x86_64 $G $(dnf5 -q repoquery --latest-limit=1 'wine-*fonts*' --qf '%{name}\n' | sort -u | tr '\n' ' ') bubblewrap xorg-x11-server-Xvfb ImageMagick curl file procps-ng binutils cage 2>&1 | grep -aE "Total|After|No match|rror"
 t installed; rpm -qa | grep -iE "wine|gecko" | sort; rpm -ql wine-core wine-filesystem wine-common | grep -E "bin/|menubuilder" ; du -sh /usr/lib64/wine-wow64 /usr/share/wine /usr/share/wine/* 2>/dev/null
 for d in /usr/lib64/wine-wow64/wine/*; do du -sh $d; done
 before=$(du -sm /usr/lib64/wine-wow64 | cut -f1)
@@ -33,6 +33,6 @@ find $A -maxdepth 5 -not -path '*/prefix/*'; grep -ai menubuilder $A/prefix/*.re
 rbox 40 env WINEDEBUG=+menubuilder wine winemenubuilder -w 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad++.lnk' 2>&1 | grep -v MESA | head -40; t "made entry"
 rbox 40 env WINEDEBUG=+menubuilder wine winemenubuilder -t "$L" $A/npp.png 2>&1 | grep -v MESA | head -20; t "made picture"
 find $A -maxdepth 7 -not -path '*/prefix/*' | xargs -d '\n' ls -ld; find $A -name '*.desktop' -not -path '*/prefix/*' -exec cat {} +
-wrestool -l --type=14 /inst/putty.exe; rpm -q --qf '%{size}\n' icoutils wine-fonts; rpm -qa | grep -iE 'wine.*font'
+dnf5 -q repoquery --latest-limit=1 '*icoutils*' 'icotool*' '*wrestool*'; rpm -qa --qf '%{name} %{size}\n' | grep -iE 'wine.*font'
 (box 25 install putty.exe) & sleep 14; pic putty; wait $!
 cp $A/*.png $A/icons/*/*/*/*.png /w/out; ls -la /w/out
