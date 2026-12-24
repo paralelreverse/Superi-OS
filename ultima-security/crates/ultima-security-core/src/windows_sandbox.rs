@@ -332,7 +332,9 @@ pub fn build_winbox_bwrap_args(
     ]);
 
     // What the program saves lands where the person finds it. Wine takes these for the Windows folders.
-    for name in ["Documents", "Downloads"] {
+    // Games see nothing but their own folder.
+    let is_game = policy.runtime == crate::policy::AppRuntimeKind::UmuGame;
+    for name in ["Documents", "Downloads"].into_iter().filter(|_| !is_game) {
         args.extend([
             "--bind-try".into(),
             paths.shared_dir.to_string_lossy().to_string(),

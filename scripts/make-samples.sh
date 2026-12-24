@@ -40,4 +40,11 @@ ffmpeg $V -c:v libvpx-vp9 -deadline realtime -c:a libopus video-vp9.webm
 ffmpeg $V -c:v mpeg4 -c:a mp3 video-old.avi
 for f in song.mp3 song.flac song.ogg song.wav song.m4a; do ffmpeg -y -loglevel error -f lavfi -i sine=frequency=330 -t 20 -metadata title="A long tone" -metadata artist="The Testers" $f; done
 zip -q archive.zip todo.txt notes.md; tar czf archive.tar.gz todo.txt notes.md; 7z a -bso0 archive.7z todo.txt notes.md
-ls > /tmp/list; mv /tmp/list list.txt; sed -i '/^list.txt$/d' list.txt; ls -l
+# Real Windows programs, for test-use.py windows: an installer, a second one, and a program without one.
+get() { curl -sSfL --retry 3 --max-time 60 -o "$1" "$2" || echo "could not get $1"; }
+mkdir -p windows && cd windows
+get npp.exe https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.7.5/npp.8.7.5.Installer.x64.exe
+get 7z.exe https://github.com/ip7z/7zip/releases/download/24.09/7z2409.exe
+get putty.exe https://the.earth.li/~sgtatham/putty/0.83/w64/putty.exe
+cd ..
+ls -p | grep -v / > /tmp/list; mv /tmp/list list.txt; sed -i '/^list.txt$/d' list.txt; ls -l
