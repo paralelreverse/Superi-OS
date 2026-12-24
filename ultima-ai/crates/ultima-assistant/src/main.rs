@@ -128,5 +128,11 @@ fn main() -> cosmic::iced::Result {
     cosmic::app::run::<UltimaAssistantApp>(
         cosmic::app::Settings::default().size(cosmic::iced::Size::new(1000.0, 660.0)),
         initial_prompt,
-    )
+    )?;
+    // End right here. The usual way first takes the window's libraries apart while threads that listen
+    // to the clipboard or to sound still run, and one of them can crash then.
+    unsafe extern "C" {
+        fn _exit(code: std::ffi::c_int) -> !;
+    }
+    unsafe { _exit(0) }
 }
