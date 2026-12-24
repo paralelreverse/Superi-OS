@@ -76,6 +76,8 @@ ok "the window manager does not start" bash -c "ldd /usr/bin/cosmic-comp | grep 
 ok "H.264 videos have no picture" bash -c "gst-inspect-1.0 avdec_h264 && gst-inspect-1.0 avdec_h265"
 ok "old Intel graphics cannot help with videos" test -e /usr/lib64/dri/i965_drv_video.so
 ok "photos of iPhones cannot be read" bash -c "command -v heif-dec && command -v heif-thumbnailer"
+ok "start menu" test -x /usr/libexec/ultima/ultima-start-menu
+ok "restart after a crash while starting" grep -q panic=10 /usr/lib/bootc/kargs.d/10-protos-restart.toml
 ok "hibernation" test -x /usr/libexec/ultima/ultima-hibernate-setup
 ok "check after updates" test -x /etc/greenboot/check/required.d/50-ultima-core.sh
 none "greenboot restarts PCs without internet" test -e /usr/lib/greenboot/check/required.d/01_repository_dns_check.sh
@@ -83,11 +85,14 @@ ok "first-start wizard" test -f /etc/xdg/autostart/org.ultima.Welcome.desktop
 none "two first-start wizards" grep -l cosmic-initial-setup -r /etc/xdg/autostart
 ok "clipboard" grep -q "^COSMIC_DATA_CONTROL_ENABLED=1" /etc/environment
 for unit in pcscd.socket ultima-hibernate-setup.timer nvidia-fallback.service ultima-ai.socket ultima-sound-start.service \
-  ultima-sound-greeter.service ultima-store-list.timer firewalld.service; do
+  ultima-sound-greeter.service ultima-store-list.timer firewalld.service ultima-start-menu.service ultima-emergency-restart.service; do
   ok "${unit} is not switched on" systemctl is-enabled "${unit}"
 done
 kernel=$(rpm -q kernel-core --qf '%{version}-%{release}.%{arch}')
 ok "no NVIDIA driver for kernel ${kernel}" modinfo -k "${kernel}" nvidia-drm
+
+ok "no Broadcom driver for kernel ${kernel}" modinfo -k "${kernel}" wl
+none "other Broadcom chips lose their driver" grep -rlE "^blacklist (bcma|ssb|brcm)" /usr/lib/modprobe.d /etc/modprobe.d
 
 [ "${problems}" = 0 ] || { echo "=== ${problems} problems in ${IMAGE_TAG:-the image}, no ISO is made ==="; exit 1; }
 echo "=== Everything is in ${IMAGE_TAG:-the image} ==="

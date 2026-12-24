@@ -35,8 +35,7 @@ case "${1:-}" in
   update) bootc upgrade ;;
   rollback) bootc rollback ;;
   windows-next)
-    [[ "${2:-}" =~ ^[0-9A-Fa-f]{4}$ ]] || fail "Unknown start entry."
-    efibootmgr --bootnext "$2" > /dev/null
+    exec /usr/libexec/ultima/ultima-start-menu windows-next
     ;;
   ai)
     mkdir -p /var/lib/ultima

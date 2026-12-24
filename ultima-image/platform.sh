@@ -13,10 +13,15 @@ dnf5 install -y /tmp/rpms/*.rpm xorg-x11-drv-nvidia xorg-x11-drv-nvidia-cuda \
   libva-nvidia-driver nvidia-gpu-firmware plymouth-plugin-script plymouth-plugin-label
 # --- Ordinary videos (H.264, H.265) and photos of iPhones: Fedora leaves these out ------------
 dnf5 install -y libavcodec-freeworld libva-intel-driver mesa-va-drivers-freeworld libheif-freeworld
-if rpm -q akmod-nvidia; then echo "akmod-nvidia must not be in the image"; exit 1; fi
+if rpm -q akmod-nvidia || rpm -q akmod-wl; then echo "programs that build drivers must not be in the image"; exit 1; fi
+# It switches off all other Broadcom drivers, also for chips that work well with them. Instead of that:
+# modprobe.d/ultima-broadcom.conf and udev/rules.d/70-ultima-broadcom.rules.
+rm /usr/lib/modprobe.d/broadcom-wl-blacklist.conf
+udevadm verify --resolve-names=never /usr/lib/udev/rules.d/70-ultima-broadcom.rules
 dnf5 remove -y rpmfusion-free-release rpmfusion-nonfree-release
 depmod "$KV"
 modinfo -k "$KV" nvidia-drm >/dev/null
+modinfo -k "$KV" wl >/dev/null
 # Laptops only, and it reports a failure on every PC without an NVIDIA card.
 systemctl disable nvidia-powerd.service || true
 # Fails on current AMD processors; the kernel logs hardware errors by itself.

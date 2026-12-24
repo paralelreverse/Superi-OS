@@ -1,0 +1,155 @@
+#!/usr/bin/bash
+# What ProtOS adds to the menu at power-on: a start with basic graphics, for a screen that stays black,
+# and Windows. Fedora's menu for this kind of system is fixed and knows neither, but it reads custom.cfg.
+# Runs at the end of the installation, at every start, and with "stop" at shutdown: an update has then
+# just been put in place, and the entries have to lead to the new version. "windows-next" makes the next
+# start go to Windows, once. /run/ultima/windows is there when that is possible.
+set -uo pipefail
+export PATH=/usr/bin:/usr/sbin
+dir=/boot/grub2
+[ -f "$dir/grub.cfg" ] || exit 0
+[ -w "$dir" ] || mount -o remount,rw /boot || exit 0
+
+# "Boot0003* Windows Boot Manager HD(1,GPT,24f74431-...)" -> 0003. PCs remember a Windows that is long gone
+# from the disk, so its partition has to be there.
+firmware_entry() {
+  local line part
+  efibootmgr 2>/dev/null | grep -E '^Boot[0-9A-Fa-f]{4}\*?[[:space:]]+Windows Boot Manager' | while read -r line; do
+    part=$(sed -nE 's/.*HD\([0-9]+,GPT,([0-9A-Fa-f-]+).*/\L\1/p' <<< "$line")
+    if [ -z "$part" ] || [ -e "/dev/disk/by-partuuid/$part" ]; then echo "${line:4:4}"; break; fi
+  done
+}
+
+if [ "${1:-}" = windows-next ]; then
+  entry=$(firmware_entry)
+  if [ -n "$entry" ]; then exec efibootmgr --quiet --bootnext "$entry"; fi
+  grep -q -- '--id windows' "$dir/custom.cfg" || { echo "Windows was not found on this PC." >&2; exit 1; }
+  grub2-editenv "$dir/grubenv" set protos_next=windows && sync -f "$dir"
+  exit
+fi
+
+work=$(mktemp -d)
+trap 'rmdir "$work" 2>/dev/null' EXIT
+
+# Is that file on this disk partition? Looks where it is mounted already, or mounts it for a moment.
+holds() {
+  local place
+  place=$(findmnt -nro TARGET -S "$1" | head -n1)
+  if [ -n "$place" ]; then [ -f "$place/$2" ]; return; fi
+  mount -o ro${3:+ -t $3} "$1" "$work" 2>/dev/null || return 1
+  [ -f "$work/$2" ]; local there=$?
+  umount "$work"
+  return $there
+}
+
+# Every partition with that kind of file system, but not on USB sticks.
+partitions() {
+  blkid -c /dev/null -t TYPE="$1" -o device | while read -r dev; do
+    [ "$(lsblk -dnro TRAN "/dev/$(lsblk -dnro PKNAME "$dev")" 2>/dev/null)" = usb ] || echo "$dev"
+  done
+}
+
+# Choosing Windows is no failed start of ProtOS, neither for the waiting time nor for an update being tried out.
+chosen='  set protos_ok=1
+  save_env protos_ok
+  if [ "${boot_counter}" -a "${boot_counter}" != "-1" ]; then
+    increment boot_counter
+    save_env boot_counter
+  fi'
+
+windows() {
+  local dev
+  # Started from here, Windows would ask for its BitLocker recovery key. "Restart into Windows" does not.
+  [ -z "$(blkid -c /dev/null -t TYPE=BitLocker -o device)" ] || return 1
+  if [ -d /sys/firmware/efi ]; then
+    for dev in $(partitions vfat); do
+      holds "$dev" EFI/Microsoft/Boot/bootmgfw.efi || continue
+      cat <<MENU
+menuentry 'Windows' --id windows {
+${chosen}
+  insmod part_gpt
+  insmod fat
+  insmod chain
+  search --no-floppy --fs-uuid --set=root $(blkid -c /dev/null -s UUID -o value "$dev")
+  chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+}
+MENU
+      return 0
+    done
+  else
+    for dev in $(partitions ntfs); do
+      holds "$dev" bootmgr ntfs3 || continue
+      cat <<MENU
+menuentry 'Windows' --id windows {
+${chosen}
+  insmod part_msdos
+  insmod part_gpt
+  insmod ntfs
+  search --no-floppy --fs-uuid --set=root $(blkid -c /dev/null -s UUID -o value "$dev")
+  chainloader +1
+}
+MENU
+      return 0
+    done
+  fi
+  return 1
+}
+
+# The newest version of ProtOS on the disk, which is the first in the menu.
+entries=(/boot/loader/entries/ostree-*.conf)
+newest=$(printf '%s\n' "${entries[@]}" | sort -V | tail -n1)
+value() { sed -n "s/^$1 //p" "$newest" | head -n1; }
+
+{
+  other=$(windows)
+  seconds=2; [ -z "$other" ] || seconds=5
+  cat <<MENU
+# Written by ProtOS (ultima-start-menu) at every start.
+# When nobody got as far as logging in the last time, there is more time to choose something else.
+if [ "\${protos_ok}" = "1" ]; then
+  set timeout=${seconds}
+else
+  set timeout=15
+fi
+set protos_ok=0
+save_env protos_ok
+if [ "\${protos_next}" ]; then
+  set default="\${protos_next}"
+  set timeout=1
+  set protos_next=
+  save_env protos_next
+fi
+MENU
+  if [ -f "$newest" ]; then
+    cat <<MENU
+menuentry 'ProtOS (basic graphics, if the screen stays black)' --id protos-basic {
+  linux $(value linux) $(value options) nomodeset modprobe.blacklist=nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm,nouveau
+  initrd $(value initrd)
+}
+MENU
+  fi
+  [ -z "$other" ] || printf '%s\n' "$other"
+} > "$dir/custom.cfg.new"
+if cmp -s "$dir/custom.cfg.new" "$dir/custom.cfg"; then
+  rm "$dir/custom.cfg.new"
+else
+  chmod 0644 "$dir/custom.cfg.new"
+  sync "$dir/custom.cfg.new"
+  mv "$dir/custom.cfg.new" "$dir/custom.cfg"
+fi
+
+if [ -z "${1:-}" ]; then
+  mkdir -p /run/ultima
+  if [ -n "$other" ] || [ -n "$(firmware_entry)" ]; then touch /run/ultima/windows; else rm -f /run/ultima/windows; fi
+fi
+
+case "${1:-}" in
+  installed) grub2-editenv "$dir/grubenv" set protos_ok=1 ;;
+  stop)
+    # Somebody has logged in, so the screen works.
+    if journalctl -b -q --no-pager -o cat _COMM=systemd-logind | grep 'New session' | grep -qvE "user '?(cosmic-greeter|root)\b"; then
+      grub2-editenv "$dir/grubenv" set protos_ok=1
+    fi ;;
+esac
+sync -f "$dir"
+exit 0

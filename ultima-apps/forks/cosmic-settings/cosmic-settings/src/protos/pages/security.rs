@@ -42,7 +42,7 @@ pub async fn protection(_: String) -> Vec<Group> {
     let good = |yes: bool, a: &str, b: &str| Control::Info(if yes { a } else { b }.to_string());
     vec![group("", vec![
         item("", "Disk encryption", "Without it, somebody who takes the disk can read your files. It can only be chosen while installing.", good(encrypted, "On", "Off")),
-        item("", "Secure Boot", "Stops changed systems from starting. NVIDIA's own driver needs it off. If Windows is on this PC too, save its BitLocker recovery key before you change this.", match secure_boot() {
+        item("", "Secure Boot", "Stops changed systems from starting. NVIDIA's own driver and the one for some Broadcom Wi-Fi chips need it off. If Windows is on this PC too, save its BitLocker recovery key before you change this.", match secure_boot() {
             Some(on) => good(on, "On", "Off"),
             None => Control::Info("Not on this PC".into()),
         }),

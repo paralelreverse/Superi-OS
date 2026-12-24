@@ -26,6 +26,7 @@ PARTS = {
     "comp": ("comp", "", ["ultima-image/build/comp-blur.py"], ["out"]),
     "terminal": ("terminal", "", ["ultima-image/build/term-close.py"], ["out"]),
     "nvidia-kmod": ("nvidia-kmod", "", [], ["rpms"]),
+    "wl-kmod": ("wl-kmod", "", [], ["wl"]),
 }
 
 
@@ -51,7 +52,7 @@ def key(part):
     stage, only, files, _ = PARTS[part]
     say = [part, only, FEDORA, stages()[1][stage]]
     say += [run("git", "rev-parse", f"HEAD:{f}") for f in files]
-    if stage in ("nvidia-kmod", "panel", "comp", "terminal"):  # Made for the kernel and the programs in the base image of today.
+    if stage in ("nvidia-kmod", "wl-kmod", "panel", "comp", "terminal"):  # Made for the kernel and the programs in the base image of today.
         say.append(run("skopeo", "inspect", "--format", "{{.Digest}}", f"docker://quay.io/fedora-ostree-desktops/cosmic-atomic:{FEDORA}"))
     else:  # Fedora and Flathub move on.
         say.append(time.strftime("%Y-%m"))

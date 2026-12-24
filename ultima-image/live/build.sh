@@ -19,7 +19,7 @@ sed -i 's/^livesys_session=.*/livesys_session=cosmic/' /etc/sysconfig/livesys
 systemctl enable livesys.service livesys-late.service var-tmp.mount
 # Jobs that only make sense on an installed system. The hibernation one would try to
 # fill the PC's memory with a swap file.
-for unit in ultima-hibernate-setup.timer ultima-store-list.timer bootloader-update.service rpm-ostree-countme.timer \
+for unit in ultima-start-menu.service ultima-emergency-restart.service ultima-hibernate-setup.timer ultima-store-list.timer bootloader-update.service rpm-ostree-countme.timer \
   rpm-ostreed-automatic.timer bootc-fetch-apply-updates.timer greenboot-healthcheck.service \
   greenboot-set-rollback-trigger.service greenboot-grub2-set-counter.service \
   greenboot-grub2-set-success.service greenboot-task-runner.service greenboot-status.service \
@@ -83,6 +83,8 @@ systemctl set-default graphical.target
 awk -F: '\$3 == 1000 { print \$1 }' /etc/passwd | while read -r user; do
   usermod --home "/var/home/\$user" "\$user"
 done
+# Basic graphics and Windows in the start menu, from the first start on.
+/usr/libexec/ultima/ultima-start-menu installed || echo "The start menu could not be completed"
 # The commands above write the account files anew, without their security label. Then nobody could
 # change their own password on the installed system. The home folder comes without its label too.
 setfiles /etc/selinux/targeted/contexts/files/file_contexts /etc /var/home || echo "The security labels could not be set"

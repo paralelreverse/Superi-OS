@@ -180,6 +180,9 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 - `oo7-daemon.service` keeps the passwords of apps and has to be enabled for all users. Since version 0.7 its socket wants GVariant messages, and it only accepts the person themself (root arrives as 65534).
 - The installer's `%post` runs without SELinux labels: `usermod` there left `/etc/shadow` as `etc_t`, and nobody could change their password. `setfiles` at its end puts that right; the part `installed-use:saving` checks it.
 - `secure-clicks` and `secure-text` run a test with Secure Boot on, with the keys that PCs come with.
+- The menu at power-on is fixed (bootupd) and only reads `/boot/grub2/custom.cfg`. `ultima-start-menu` writes that file: basic graphics, Windows, and more time when the last start did not get as far as a login. "Restart into Windows" goes through it too.
+- Without `panic=10 rd.shell=0 rd.emergency=reboot` (`/usr/lib/bootc/kargs.d`) an update that cannot start hangs for ever, and greenboot never gets to its three tries.
+- Broadcom's Wi-Fi driver (`wl`) claims every Wi-Fi card, and its package switches off all other Broadcom drivers. Here it is loaded only for the chips in `70-ultima-broadcom.rules`.
 - What works on the live USB can fail when installed: /usr is a composefs there. SELinux then asks a second time, for the kernel (`kernel_t`), when Wine adjusts its libraries in memory; `ultima-image/build/protoswine.cil` allows that half. Test Windows programs with `installed-use:windows`.
 - COSMIC gives every new window the keyboard. `comp-blur.py` leaves it alone for small windows without a title of Windows programs, or typed letters get lost.
 - `firewall-cmd --state` asks for the administrator's password, `--get-default-zone` does not.
@@ -189,6 +192,6 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 **What remains:**
 1. Results from the real test PC (Gigabyte GB-BACE-3160, 4 GB, hard drive): speed, sound, Wi-Fi, Bluetooth, sleep.
 2. Updates for installed PCs need a signing key that only the owner can create (see Known blockers). Updating itself is tested (`installed-update`), with an image of the test.
-3. The NVIDIA driver does not load with Secure Boot on.
+3. The drivers of NVIDIA and Broadcom (`wl`) do not load with Secure Boot on: they need a key of our own, which only the owner can create.
 4. Android apps do not run yet.
 5. The name ProtOS has to be checked before a public release.

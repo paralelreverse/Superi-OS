@@ -241,17 +241,8 @@ pub async fn windows_act(_: String, id: String, _: Value) -> Result<String, Stri
         start("cosmic-files", &[place.trim().trim_end_matches('.')]);
         return Ok(String::new());
     }
-    let list = run("efibootmgr", &[]).await?;
-    let entry = windows_entry(&list).ok_or("Windows was not found in the start list of this PC.")?;
-    helper(&["windows-next", &entry]).await?;
+    run("pkexec", &["/usr/libexec/ultima/ultima-start-menu", "windows-next"]).await?;
     run("systemctl", &["reboot"]).await
-}
-
-/// "Boot0003* Windows Boot Manager ..." -> "0003"
-fn windows_entry(list: &str) -> Option<String> {
-    let l = list.lines().find(|l| l.contains("Windows Boot Manager"))?;
-    let n = l.strip_prefix("Boot")?.get(..4)?;
-    n.chars().all(|c| c.is_ascii_hexdigit()).then(|| n.to_string())
 }
 
 // ------------------------------------------------------------------------- remote help
@@ -338,9 +329,6 @@ mod tests {
         assert!(v.now.starts_with("0.1 of "));
         assert!(v.waiting.unwrap().starts_with("0.2"));
         assert_eq!(v.earlier.unwrap(), "0.0");
-        let list = "BootCurrent: 0001\nBoot0001* ProtOS\tHD(1)\nBoot000A* Windows Boot Manager\tHD(1)\n";
-        assert_eq!(windows_entry(list).as_deref(), Some("000A"));
-        assert_eq!(windows_entry("Boot0001* ProtOS"), None);
     }
 
     #[test]

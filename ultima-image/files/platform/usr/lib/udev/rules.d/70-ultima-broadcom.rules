@@ -1,0 +1,18 @@
+# Broadcom Wi-Fi chips that have no Wi-Fi with the drivers of the kernel: those do not know them (BCM4352, BCM4360,
+# BCM43142) or need firmware that nobody may pass on. Broadcom's own driver (wl) runs them. It is not signed, so
+# not with Secure Boot. The chips of brcmsmac (BCM4313, BCM43224, BCM43225) and brcmfmac are not in this list.
+ACTION!="add", GOTO="broadcom_end"
+SUBSYSTEM!="pci", GOTO="broadcom_end"
+ATTR{vendor}!="0x14e4", GOTO="broadcom_end"
+# BCM4366, for brcmfmac, has the same number as BCM43142.
+ATTR{device}=="0x4365", ATTR{subsystem_vendor}=="0x14e4", GOTO="broadcom_end"
+ATTR{device}=="0x43a0|0x43b1|0x43a9|0x43aa|0x4365|0x4331|0x4358|0x4359|0x4315|0x4328|0x4329|0x432a|0x432b|0x432c|0x432d", GOTO="broadcom_own"
+# The second edition of BCM4311. The first one works with free firmware.
+ATTR{device}=="0x4311|0x4312", ATTR{revision}=="0x02", GOTO="broadcom_own"
+GOTO="broadcom_end"
+
+LABEL="broadcom_own"
+# Without its name no other driver is looked up for the chip (80-drivers.rules).
+ENV{MODALIAS}="", RUN{builtin}+="kmod load wl"
+
+LABEL="broadcom_end"

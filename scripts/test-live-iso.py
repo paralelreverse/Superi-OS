@@ -392,6 +392,80 @@ def open_disk(pc):
         pc.type("\n")
 
 
+def into_windows(pc):
+    """Windows is in the start menu, and "Restart into Windows" works, with and without the help of the firmware."""
+    head = "exec > /dev/ttyS0 2>&1; "
+    look = head + "cat /proc/cmdline /boot/grub2/custom.cfg; grub2-editenv /boot/grub2/grubenv list; efibootmgr; ls -l /run/ultima/; systemctl --no-pager status ultima-start-menu | head -20; pgrep -a cosmic-panel; lsmod | grep '^wl ' && echo '@@ wl without a chip'; modprobe wl && echo '@@ wl loads'; modprobe -r wl; "
+    open("www/menu.sh", "w").write(look + 'echo "@@ MENU-DONE"\n')
+    open("www/entry.sh", "w").write(look + "d=$(blkid -L SYSTEM); efibootmgr --create-only -d ${d%[0-9]} -p ${d: -1} -L 'Windows Boot Manager' -l '\\EFI\\Microsoft\\Boot\\bootmgfw.efi'; /usr/libexec/ultima/ultima-start-menu windows-next; efibootmgr; echo \"@@ ENTRY-DONE\"\n")
+
+    def in_menu(*keys):
+        """Choose in the menu at power-on."""
+        end = time.time() + 60
+        while time.time() < end and "basic graphics" not in read(pc):
+            time.sleep(.2)
+        for key in keys:
+            pc.key(key)
+            time.sleep(.3)
+        pc.shot("-menu")
+        pc.key("ret")
+
+    def windows_starts(how):
+        pc.watch(40, 5)
+        need("WINDOWS STARTS HERE" in read(pc), how + ": Windows starts")
+        pc.off()
+
+    def goes_off(how):
+        try:
+            pc.vm.wait(180)
+        except subprocess.TimeoutExpired:
+            pc.shot("-no-restart")
+        need(pc.vm.poll() is not None, how + ": the PC restarts")
+        pc.off()
+
+    need(pc.run("tester", PASSWORD, "menu.sh", "@@ MENU-DONE", 60), "the start menu can be read")
+    need("--id windows" in read(pc), "Windows is in the start menu")
+    need("--id protos-basic" in read(pc), "basic graphics is in the start menu")
+    need("@@ wl loads" in read(pc) and "@@ wl without" not in read(pc), "Broadcom's Wi-Fi driver fits the kernel and only runs when needed")
+    pc.key("ctrl", "alt", "f1")
+    time.sleep(4)
+    pc.key("esc")
+    time.sleep(2)
+    pc.click(24, 776)                   # Start
+    time.sleep(4)
+    pc.click(550, 708)                  # the power button
+    time.sleep(3)
+    pc.shot("-power")
+    pc.click(192, 664)                  # "Restart into Windows"
+    time.sleep(3)
+    pc.shot("-clicked")
+    goes_off("Restart into Windows")
+    pc = PC("windows-1", False)
+    windows_starts("Restart into Windows")
+    pc = PC("windows-2", False)
+    in_menu("end")
+    windows_starts("chosen in the menu")
+    pc = PC("basic", False)
+    in_menu("end", "up")
+    pc.watch(60, 5)
+    pc.watch(30, 10)
+    pc.type(PASSWORD + "\n")
+    pc.watch(60, 5)
+    time.sleep(100)
+    need(pc.run("tester", PASSWORD, "entry.sh", "@@ ENTRY-DONE", 90), "ProtOS starts with basic graphics")
+    need("nomodeset" in read(pc) and "cosmic-panel" in read(pc), "basic graphics reaches the desktop")
+    need("BootNext" in read(pc), "the firmware is told to start Windows next")
+    pc.type("sudo systemctl reboot\n")
+    goes_off("After basic graphics")
+    pc = PC("windows-3", False)
+    windows_starts("through the firmware")
+    pc = PC("protos", False)
+    time.sleep(40)
+    pc.shot("-start")
+    need("GRUB version" in read(pc) and "WINDOWS STARTS HERE" not in read(pc), "after that ProtOS starts again")
+    return pc
+
+
 def updates(pc):
     """An update, the way back, and an update that is broken and has to undo itself."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -416,7 +490,11 @@ state""")
 make 4 'ln -sf /usr/bin/false /usr/bin/cosmic-comp'
 bootc switch --transport containers-storage localhost/protos:test && echo "@@ broken update is in"
 state""")
-    script("up4", "state; health")
+    script("up4", """state; health
+make 5 'f=$(ls /usr/lib/modules/*/initramfs.img); truncate -s 3M $f; ls -l $f'
+bootc switch --transport containers-storage localhost/protos:test && echo "@@ update without a start is in"
+state""")
+    script("up5", "state; health; cat /proc/cmdline")
 
     def again(name):
         """Restart and log in again."""
@@ -447,18 +525,27 @@ state""")
     need(login("up3", 1500), "ProtOS starts after going back")
     need("@@ version original, files: papers changed" in read(pc), "the old version runs again, with all files and settings")
     need("@@ broken update is in" in read(pc), "a broken update is put in")
-    again("broken-0")
-    for n in range(1, 8):                   # every restart ends the virtual PC
-        try:
-            pc.vm.wait(330)
-        except subprocess.TimeoutExpired:
-            break
-        print("   the PC restarts itself", flush=True)
-        pc.off()
-        pc = PC(f"broken-{n}", False)
-        pc.watch(60, 10)
-    need(login("up4", 200), "ProtOS starts again after the broken update")
+    def until_it_stays(name, seconds):
+        """Every restart ends the virtual PC, so start it again until it keeps running."""
+        nonlocal pc
+        again(name + "-0")
+        for n in range(1, 8):
+            try:
+                pc.vm.wait(seconds)
+            except subprocess.TimeoutExpired:
+                break
+            print("   the PC restarts itself", flush=True)
+            pc.off()
+            pc = PC(f"{name}-{n}", False)
+            pc.watch(60, 10)
+
+    until_it_stays("broken", 330)
+    need(login("up4", 1500), "ProtOS starts again after the broken update")
     need("@@ version original, files: papers changed" in read(pc), "the broken update has undone itself")
+    need("@@ update without a start is in" in read(pc), "an update that cannot even start is put in")
+    until_it_stays("nostart", 200)
+    need(login("up5", 200), "ProtOS starts again after the update that could not start")
+    need("@@ version original, files: papers changed" in read(pc), "the update that could not start has undone itself")
     pc.key("ctrl", "alt", "f1")
     time.sleep(5)
     pc.shot("-end")
@@ -474,9 +561,12 @@ if INSTALL.startswith("installed-"):       # installed-use:store: like text, the
     INSTALL, THEN = "text", INSTALL[10:]
 subprocess.run(["truncate", "-s", "64G", "disk.img"], check=True)
 if OLD_WINDOWS:
+    # A stand-in for Windows: it writes one line where the test can read it, and waits.
+    open("windows.cfg", "w").write("serial --unit=0 --speed=115200\nterminal_output serial console\necho WINDOWS STARTS HERE\nsleep 600\n")
+    subprocess.run("grub-mkstandalone -O x86_64-efi -o windows.efi --modules='serial terminal echo sleep' boot/grub/grub.cfg=windows.cfg", shell=True, check=True)
     subprocess.run("""set -e; printf 'label: gpt\nsize=100M,type=U\nsize=16M,type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE\ntype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n' | sfdisk -q disk.img
 l=$(sudo losetup -fP --show disk.img); sudo mkfs.vfat -n SYSTEM ${l}p1 > /dev/null; sudo mkfs.ntfs -Q -L Windows ${l}p3 > /dev/null; mkdir -p mnt
-sudo mount ${l}p1 mnt; sudo mkdir -p mnt/EFI/Microsoft/Boot; sudo cp /etc/os-release mnt/EFI/Microsoft/Boot/bootmgfw.efi; sudo umount mnt
+sudo mount ${l}p1 mnt; sudo mkdir -p mnt/EFI/Microsoft/Boot; sudo cp windows.efi mnt/EFI/Microsoft/Boot/bootmgfw.efi; sudo umount mnt
 sudo ntfs-3g ${l}p3 mnt; sudo mkdir -p mnt/Windows/System32 mnt/Users/Anna/Documents; echo old | sudo tee mnt/Users/Anna/Documents/old.txt; sudo umount mnt; sudo losetup -d $l
 """, shell=True, check=True)
 pc = PC("live", True)
@@ -668,6 +758,10 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
     need("cosmic-panel" in read(pc), "installed system reaches the desktop")
     if ENCRYPTED:
         need("crypto_LUKS" in read(pc), "the disk is encrypted")
+    if BESIDE:
+        pc = into_windows(pc)
+        pc.off()
+        sys.exit(1 if failures else 0)
     if THEN == "update":
         updates(pc)
         sys.exit(1 if failures else 0)
