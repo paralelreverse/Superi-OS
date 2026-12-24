@@ -29,5 +29,11 @@ fn main() -> cosmic::iced::Result {
     let settings = cosmic::app::Settings::default()
         .size(cosmic::iced::Size::new(1080.0, 680.0))
         .size_limits(cosmic::iced::Limits::NONE.min_width(760.0).min_height(560.0));
-    cosmic::app::run::<app::App>(settings, args)
+    cosmic::app::run::<app::App>(settings, args)?;
+    // End right here. The usual way first takes the window's libraries apart while threads that listen
+    // to the clipboard or to sound still run, and one of them can crash then.
+    unsafe extern "C" {
+        fn _exit(code: std::ffi::c_int) -> !;
+    }
+    unsafe { _exit(0) }
 }

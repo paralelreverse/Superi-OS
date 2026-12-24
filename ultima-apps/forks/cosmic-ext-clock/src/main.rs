@@ -147,7 +147,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             preview: cli.preview,
         },
     )?;
-    Ok(())
+    // End right here. The usual way first takes the window's libraries apart while threads that listen
+    // to the clipboard or to sound still run, and one of them can crash then.
+    unsafe extern "C" {
+        fn _exit(code: std::ffi::c_int) -> !;
+    }
+    unsafe { _exit(0) }
 }
 
 #[cfg(test)]

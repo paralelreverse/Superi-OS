@@ -17,5 +17,11 @@ fn main() -> cosmic::iced::Result {
     let settings = cosmic::app::Settings::default()
         .size(cosmic::iced::Size::new(1080.0, 680.0));
     let files = std::env::args().skip(1).filter_map(|a| viewer::file_of(&a)).collect();
-    cosmic::app::run::<app::PhotosApp>(settings, files)
+    cosmic::app::run::<app::PhotosApp>(settings, files)?;
+    // End right here. The usual way first takes the window's libraries apart while threads that listen
+    // to the clipboard or to sound still run, and one of them can crash then.
+    unsafe extern "C" {
+        fn _exit(code: std::ffi::c_int) -> !;
+    }
+    unsafe { _exit(0) }
 }

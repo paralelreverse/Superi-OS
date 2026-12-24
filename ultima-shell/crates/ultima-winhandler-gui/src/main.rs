@@ -390,7 +390,13 @@ fn main() -> cosmic::iced::Result {
         .with_env_filter("ultima_winhandler_gui=info")
         .init();
     let file_path = std::env::args().nth(1).unwrap_or_default();
-    cosmic::app::run::<WinHandlerDialogApp>(cosmic::app::Settings::default(), file_path)
+    cosmic::app::run::<WinHandlerDialogApp>(cosmic::app::Settings::default(), file_path)?;
+    // End right here. The usual way first takes the window's libraries apart while threads that listen
+    // to the clipboard or to sound still run, and one of them can crash then.
+    unsafe extern "C" {
+        fn _exit(code: std::ffi::c_int) -> !;
+    }
+    unsafe { _exit(0) }
 }
 
 #[cfg(test)]

@@ -26,5 +26,11 @@ fn main() -> cosmic::iced::Result {
         cosmic::app::run_single_instance::<app::AppModel>(settings, flags)
     } else {
         cosmic::app::run::<app::AppModel>(settings, flags)
+    }?;
+    // End right here. The usual way first takes the window's libraries apart while threads that listen
+    // to the clipboard or to sound still run, and one of them can crash then.
+    unsafe extern "C" {
+        fn _exit(code: std::ffi::c_int) -> !;
     }
+    unsafe { _exit(0) }
 }
