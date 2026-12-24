@@ -901,6 +901,10 @@ systemctl daemon-reload; systemctl restart polkit; pkill -x cosmic-osd; sleep 5;
             click(at // 1000, at % 1000, wait)
         return at
 
+    def wheel(by):
+        do("move", x=700, y=400)        # over the page, not over the list at the side
+        do("wheel", by=by)
+
     def until(what, seconds):
         end = time.time() + seconds
         while time.time() < end:
@@ -927,7 +931,7 @@ systemctl daemon-reload; systemctl restart polkit; pkill -x cosmic-osd; sleep 5;
     button()
     check(until(lambda s: s.get("links"), 20), "From Windows: the shortcuts are made")
     shot("fw-links")
-    do("wheel", by=15)
+    wheel(15)
     time.sleep(1)
     shot("fw-files-more")
     # One program, the way the button "Set up" does it. The page shows it as set up when it is looked at again.
@@ -936,14 +940,14 @@ systemctl daemon-reload; systemctl restart polkit; pkill -x cosmic-osd; sleep 5;
     for page in "programs", "delete", "move":
         click(320, pages[page], 3)
         shot("fw-" + page)
-        do("wheel", by=8)
+        wheel(8)
         time.sleep(1)
         shot("fw-" + page + "-more")
-        do("wheel", by=60)
+        wheel(60)
         time.sleep(1)
         shot("fw-" + page + "-end")
     click(320, pages["move"], 2)
-    do("wheel", by=-60)
+    wheel(-60)
     time.sleep(1)
     check(button(wait=1), "From Windows: there is a button to move everything")
     shot("fw-moving")
@@ -954,14 +958,14 @@ systemctl daemon-reload; systemctl restart polkit; pkill -x cosmic-osd; sleep 5;
     say(json.dumps(status())[:2500])
     click(320, pages["delete"], 6)
     shot("fw-delete-ready")
-    do("wheel", by=60)
+    wheel(60)
     time.sleep(1)
     shot("fw-delete-ready-end")
     if installed:
         device = status().get("device") or "/dev/nothing"
         # The field to write in is right above the red button, which is grey until the words are right.
         at = int(do("find", colour="red")) or 520 * 1000 + 610
-        click(at // 1000 + 60, at % 1000 - 42, 1)
+        click(at // 1000 + 60, at % 1000 - 48, 1)
         write("delete windows", 2)
         shot("fw-delete-wrong")
         button("red", 3)

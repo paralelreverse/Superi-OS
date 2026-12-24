@@ -23,6 +23,14 @@ use ultima_backup_core::privileged::HelperVerb;
 
 pub const SIDEBAR_WIDTH: f32 = 210.0;
 
+/// A page that is opened starts at its top, not where the one before was scrolled to.
+fn to_the_top() -> Task<Message> {
+    cosmic::iced::widget::scrollable::scroll_to(
+        cosmic::iced::widget::Id::new("page"),
+        cosmic::iced::widget::scrollable::AbsoluteOffset { x: None, y: Some(0.0) },
+    )
+}
+
 fn gold() -> Color {
     Color::from_rgb8(0xD4, 0xA8, 0x53)
 }
@@ -556,7 +564,7 @@ impl BackupApp {
         for c in cards {
             col = col.push(c);
         }
-        scrollable(col).height(Length::Fill).into()
+        scrollable(col).id(cosmic::iced::widget::Id::new("page")).height(Length::Fill).into()
     }
 
     fn dashboard(&self) -> Element<'_, Message> {
@@ -830,7 +838,7 @@ impl BackupApp {
                     self.reset_prompt = false;
                     self.reset_input.clear();
                 }
-                Task::none()
+                to_the_top()
             }
             Message::Refresh => self.refresh(),
             Message::SystemLoaded(snapshot) => {

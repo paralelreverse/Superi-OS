@@ -30,6 +30,14 @@ fn card<'a>(content: Column<'a, Message, cosmic::Theme, cosmic::Renderer>) -> El
     container(content.spacing(10)).padding(16).width(Length::Fill).class(cosmic::theme::Container::Card).into()
 }
 
+/// A page that is opened starts at its top, not where the one before was scrolled to.
+fn to_the_top() -> Task<Message> {
+    cosmic::iced::widget::scrollable::scroll_to(
+        cosmic::iced::widget::Id::new("page"),
+        cosmic::iced::widget::scrollable::AbsoluteOffset { x: None, y: Some(0.0) },
+    )
+}
+
 /// How far something is, drawn as the gold bar of the start screen.
 fn bar<'a>(part: f32) -> Element<'a, Message> {
     let part = (part.clamp(0.0, 1.0) * 1000.0) as u16;
@@ -224,7 +232,7 @@ impl FromWindows {
         for c in cards {
             col = col.push(c);
         }
-        scrollable(col).height(Length::Fill).into()
+        scrollable(col).id(cosmic::iced::widget::Id::new("page")).height(Length::Fill).into()
     }
 
     /// Before the Windows disk is open.
@@ -573,10 +581,13 @@ impl cosmic::Application for FromWindows {
             Message::Navigate(page) => {
                 self.page = page;
                 self.phrase.clear();
+                // What went well was read on the page where it happened. What did not stays.
+                self.notice = self.notice.take().filter(|(good, _)| !good);
                 if page == Page::Delete {
                     self.look = None;
-                    return self.look_again();
+                    return Task::batch([to_the_top(), self.look_again()]);
                 }
+                return to_the_top();
             }
             Message::Loaded(status) => {
                 let open = status.attached.is_some();
