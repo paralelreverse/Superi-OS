@@ -232,7 +232,11 @@ impl FromWindows {
         let Some(s) = &self.status else {
             return self.shell("From Windows", "Looking for Windows…", Vec::new());
         };
-        let content = if s.could_be_windows.is_empty() && !s.locked.is_empty() {
+        let content = if ops::from_the_stick() {
+            Column::new()
+                .push(text("Install ProtOS first").size(16))
+                .push(text("ProtOS is running from the installer now. Install it next to Windows: choose \"Share disk with other operating systems\". Then open this window again to use your Windows files and programs here.").size(13))
+        } else if s.could_be_windows.is_empty() && !s.locked.is_empty() {
             Column::new()
                 .push(text("Windows is locked").size(16))
                 .push(text("The Windows on this PC is protected with BitLocker, so ProtOS cannot see into it.").size(13))

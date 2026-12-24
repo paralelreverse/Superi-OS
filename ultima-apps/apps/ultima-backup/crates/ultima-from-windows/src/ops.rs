@@ -172,6 +172,9 @@ fn run(program: &str, args: &[&str]) -> Result<String, String> {
     if out.status.code() == Some(126) {
         return Err(String::new());
     }
+    if program == "pkexec" && out.status.code() == Some(127) {
+        return Err("Only an administrator of this PC can do this.".into());
+    }
     let said = String::from_utf8_lossy(&out.stderr);
     Err(said.lines().filter(|l| !l.trim().is_empty() && !l.starts_with("copied ")).last().unwrap_or("It did not work.").to_string())
 }
@@ -182,6 +185,11 @@ fn read<T: for<'a> Deserialize<'a>>(text: &str) -> Result<T, String> {
 
 pub fn status() -> Status {
     run("ultima-port", &["status"]).and_then(|t| read(&t)).unwrap_or_default()
+}
+
+/// Started from the USB stick: nothing would last, and there is no room to move anything to.
+pub fn from_the_stick() -> bool {
+    Path::new("/run/initramfs/live").exists()
 }
 
 pub fn attach() -> Result<(), String> {

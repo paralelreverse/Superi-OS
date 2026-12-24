@@ -889,7 +889,7 @@ get /usr/share/polkit-1/actions/org.ultima.port.policy 644 /usr/share/polkit-1/a
 [ -e /usr/share/polkit-1/actions/org.ultima.windows-next.policy ] || chcon --reference=/usr/share/polkit-1/actions/org.freedesktop.policykit.policy /usr/share/polkit-1/actions/org.ultima.port.policy
 get /usr/share/applications/org.ultima.FromWindows.desktop 644 /usr/share/applications/org.ultima.Backup.desktop
 get /usr/share/icons/hicolor/scalable/apps/org.ultima.FromWindows.svg 644 /usr/share/icons/hicolor/scalable/apps/org.ultima.Backup.svg
-systemctl restart polkit"""))
+systemctl daemon-reload; systemctl restart polkit; pkill -x cosmic-osd; sleep 5; pgrep -a cosmic-osd"""))      # which asks for the password and has to tell the new polkit that it is there
     status = lambda: json.loads(user("ultima-port", "status")[1] or "{}")
     # Only an installed system asks for a password.
     installed = not os.path.exists("/run/initramfs/live")
