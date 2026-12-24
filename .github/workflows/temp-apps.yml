@@ -1,26 +1,27 @@
 name: Temporary - every app
-on: {push: {branches: [ci/people]}}
+on: {push: {branches: [ci/sets]}}
 permissions: {contents: read, actions: read}
 jobs:
   test:
     name: ${{ matrix.part }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 170
     strategy:
       fail-fast: false
+      max-parallel: 12
       matrix:
-        part: ["installed-use:people"]
+        part: ["beside-clicks"]
     steps:
       - uses: actions/checkout@v4
       - run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf ntfs-3g dosfstools exfatprogs
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf ntfs-3g dosfstools exfatprogs grub-common grub-efi-amd64-bin
           sudo chmod 666 /dev/kvm; echo "tag=$(echo '${{ matrix.part }}' | tr ':/' '--')" >> "$GITHUB_ENV"
       - timeout-minutes: 8
         run: bash scripts/make-samples.sh
         if: contains(matrix.part, 'files') || contains(matrix.part, 'use:windows') || contains(matrix.part, 'media') || contains(matrix.part, 'others')
       - uses: actions/download-artifact@v8
-        with: {name: protos-0.1-x86_64.iso, run-id: "51512867988", github-token: "${{ github.token }}"}
+        with: {name: protos-0.1-x86_64.iso, run-id: "51634535660", github-token: "${{ github.token }}"}
       - run: mkdir -p www
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "${{ matrix.part }}"
       - uses: actions/upload-artifact@v4
