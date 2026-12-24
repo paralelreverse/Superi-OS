@@ -114,7 +114,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8000), Quiet).serve_forever, daemon=True).start()
 
 SHIFTED = {"|": "backslash", ">": "dot", "&": "7", "_": "minus", ":": "semicolon", **{c: c.lower() for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}}
-PLAIN = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ";": "semicolon", "=": "equal", "\n": "ret"}
+PLAIN = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ",": "comma", ";": "semicolon", "=": "equal", "\n": "ret"}
 
 
 class PC:
