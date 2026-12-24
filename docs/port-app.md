@@ -25,10 +25,10 @@ Status: started 2026-12-24. Internal name `ultima-port`.
 |---|---|---|
 | P1 | **Scan.** Reads the Windows registry and disk: programs, how each is opened, whose files are where, what is only online | `ultima-port` |
 | P2 | **Try.** Shortcuts to the files; programs run from the Windows partition in the box every Windows program gets | `ultima-port`, `ultima-winbox` |
-| P3 | **Window** for P1 and P2 in ProtOS: "From Windows" | app |
+| P3 | **Window** for all of this in ProtOS: "From Windows" | `ultima-from-windows`, in the workspace of the Backup app |
 | P4 | **Move.** Copy, compare, continue after an interruption, then point the shortcuts and boxes at the copies | `ultima-port` |
-| P5 | **Delete Windows.** Remove its partitions and start entry, give the room to ProtOS (`btrfs device add`, so nothing is moved) | helper with administrator rights |
-| P6 | **Setup in Windows** (`ProtOS Setup.exe`): checks, shrinks C: with Windows' own tool, puts the installer on the disk, starts it once | Windows program |
+| P5 | **Delete Windows.** Remove its partitions and start entry, give the room to ProtOS (`btrfs device add`, so nothing is moved) | `ultima-port-helper`, with administrator rights |
+| P6 | **Setup in Windows** (`ProtOS-Setup.exe`): checks, shrinks C: with Windows' own tool, puts the installer on the disk, starts it once | `windows-setup` |
 
 P5 and P6 change partitions, so they get their own tests with real Windows disks in virtual PCs before anybody else runs them.
 
@@ -61,9 +61,45 @@ same engine (Wine), and each program is closed off from the files and from the o
 - Its settings (`AppData`, `ProgramData`) are copied, so the first start already knows the person.
 - The person's folder has the same name inside the box (`C:\Users\Anna`), so paths in settings keep working.
 
+## P5: deleting Windows
+
+`ultima-port-helper delete` trusts nobody, not even the window. It looks at the disk and at Windows again itself and refuses when
+anything in Windows is not in ProtOS, has changed since, or is still open.
+
+- ProtOS on the same disk: the partition joins its file system. Nothing is moved, so a power cut cannot hurt ProtOS.
+- ProtOS encrypted: the room becomes a second encrypted drive, "Storage". Its key lies on the encrypted disk of ProtOS, so it opens
+  by itself. It does not join, because a mistake there could keep ProtOS from starting.
+- Windows on another disk: that room becomes the drive "Storage" too.
+
+## P6: ProtOS Setup
+
+One small .NET Framework program, because that is part of Windows 10 and 11. For PCs with UEFI; others need a USB stick.
+
+1. Windows makes its own partition smaller (`Resize-Partition`).
+2. The ISO is written into a partition of its own **at the end** of the free room, read back and compared. ProtOS gets the rest in one piece.
+3. The first step (shim, GRUB, a menu) goes to `EFI\ProtOS-Setup` on the start partition, and `BootNext` leads there, for one start only.
+   If it does not work, the start after that is Windows again.
+4. When ProtOS runs from the disk, `ultima-setup-cleanup` takes that partition away and ProtOS grows into its place.
+
+"Take it away" in the program undoes 1 to 3. When a step fails it does that by itself.
+
+## Tests
+
+| Test | What it proves |
+|---|---|
+| `scripts/test-port-scan.sh` | the scan and the move, on the disk of a real Windows with about 70 programs; the disk stays the same byte for byte |
+| `scripts/test-port-delete.sh` | nine wrong ways to delete are refused, the right one works; once more with an encrypted ProtOS |
+| `test-live-iso.py … apps-use:from_windows` | programs from the Windows disk open in ProtOS with their settings |
+| `test-live-iso.py … installed-use:windows_window` | the window, on an installed ProtOS |
+| `scripts/test-windows-setup.ps1` | ProtOS Setup on a virtual disk, in Windows |
+| `test-live-iso.py … setup-clicks` | the PC starts from what ProtOS Setup left, installs, tidies up, and Windows still starts |
+| `scripts/test-setup-cleanup.sh` | the tidying up alone |
+
 ## Known limits
 
 - Activation: many paid programs notice the new system and ask for the licence again.
 - Passwords that Windows has locked to the person (saved in Chrome or Edge, for example) cannot be taken along.
-- With BitLocker the partition has to be unlocked with the recovery key.
-- A Windows that was only paused (fast startup) has to be shut down fully first.
+- BitLocker has to be turned off in Windows first.
+- A Windows that was only paused (fast startup) has to be shut down fully first. ProtOS Setup switches fast startup off.
+- Moving needs as much free room in ProtOS as the files take. Windows keeps its copy until the very end.
+- Files on further Windows drives (D:) get shortcuts and stay where they are.

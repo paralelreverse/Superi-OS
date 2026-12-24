@@ -19,9 +19,10 @@ INSTALL = sys.argv[3] if len(sys.argv) > 3 else ""
 BASIC = INSTALL.startswith("basic-")            # basic-apps-use:panel: starts with "basic graphics" from the menu
 SECURE = ".ms" if INSTALL.startswith("secure-") else ""   # secure-clicks: Secure Boot is on, with the keys that PCs come with
 BESIDE = INSTALL.startswith("beside-")          # beside-clicks: Windows gets smaller and stays
+SETUP = INSTALL.startswith("setup-")            # setup-clicks: ProtOS Setup has put the installer on the disk of Windows (test-windows-setup.ps1)
 OLD_WINDOWS = INSTALL.startswith("windows-") or BESIDE    # windows-clicks: the disk is full of an old Windows, which goes away
 ENCRYPTED = INSTALL.startswith("encrypted-")    # encrypted-clicks: the disk gets a password
-INSTALL = INSTALL.removeprefix("secure-").removeprefix("encrypted-").removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
+INSTALL = INSTALL.removeprefix("secure-").removeprefix("encrypted-").removeprefix("basic-").removeprefix("windows-").removeprefix("beside-").removeprefix("setup-")
 PASSWORD = "protostest1"
 SLOW = float(os.environ.get("SLOW", "1"))      # stretches every wait
 os.makedirs("shots", exist_ok=True)
@@ -595,17 +596,26 @@ def read(pc):
 THEN = ""
 if INSTALL.startswith("installed-"):       # installed-use:store: like text, then that part of test-apps.py on the installed system
     INSTALL, THEN = "text", INSTALL[10:]
-subprocess.run(["truncate", "-s", "64G", "disk.img"], check=True)
-if OLD_WINDOWS:
+if not SETUP:
+    subprocess.run(["truncate", "-s", "64G", "disk.img"], check=True)
+if OLD_WINDOWS or SETUP:
     # A stand-in for Windows: it writes one line where the test can read it, and waits.
     open("windows.cfg", "w").write("serial --unit=0 --speed=115200\nterminal_output serial console\necho WINDOWS STARTS HERE\nsleep 600\n")
     subprocess.run("grub-mkstandalone -O x86_64-efi -o windows.efi --modules='serial terminal echo sleep' boot/grub/grub.cfg=windows.cfg", shell=True, check=True)
+if SETUP:
+    subprocess.run("""set -e; qemu-img convert -O raw pc.vhdx disk.img; rm pc.vhdx; mkdir -p mnt; sfdisk -l disk.img
+l=$(sudo losetup -fP --show disk.img); sudo mount ${l}p1 mnt; sudo mkdir -p mnt/EFI/Microsoft/Boot; sudo cp windows.efi mnt/EFI/Microsoft/Boot/bootmgfw.efi; find mnt; sudo umount mnt; sudo losetup -d $l""", shell=True, check=True)
+    # What the Windows program writes into the start list of a real PC.
+    var = lambda name, data: {"name": name, "guid": "8be4df61-93ca-11d2-aa0d-00e098032b8c", "attr": 7, "data": data.hex()}
+    json.dump({"version": 2, "variables": [var("Boot0050", open("entry.bin", "rb").read()), var("BootNext", b"\x50\x00")]}, open("next.json", "w"))
+    subprocess.run(["virt-fw-vars", "-i", f"/usr/share/OVMF/OVMF_VARS_4M{SECURE}.fd", "-o", "vars.fd", "--set-json", "next.json"], check=True)
+elif OLD_WINDOWS:
     subprocess.run("""set -e; printf 'label: gpt\nsize=100M,type=U\nsize=16M,type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE\ntype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n' | sfdisk -q disk.img
 l=$(sudo losetup -fP --show disk.img); sudo mkfs.vfat -n SYSTEM ${l}p1 > /dev/null; sudo mkfs.ntfs -Q -L Windows ${l}p3 > /dev/null; mkdir -p mnt
 sudo mount ${l}p1 mnt; sudo mkdir -p mnt/EFI/Microsoft/Boot; sudo cp windows.efi mnt/EFI/Microsoft/Boot/bootmgfw.efi; sudo umount mnt
 sudo ntfs-3g ${l}p3 mnt; sudo mkdir -p mnt/Windows/System32 mnt/Users/Anna/Documents; echo old | sudo tee mnt/Users/Anna/Documents/old.txt; sudo umount mnt; sudo losetup -d $l
 """, shell=True, check=True)
-pc = PC("live", True)
+pc = PC("live", not SETUP)
 pc.watch(12, 3)
 if BASIC:
     pc.key("down")
@@ -794,7 +804,20 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
     need("cosmic-panel" in read(pc), "installed system reaches the desktop")
     if ENCRYPTED:
         need("crypto_LUKS" in read(pc), "the disk is encrypted")
-    if BESIDE:
+    if SETUP:
+        open("www/room.sh", "w").write("""exec > /dev/ttyS0 2>&1; export LC_ALL=C SYSTEMD_PAGER=cat
+systemctl status ultima-setup-cleanup | head -20; lsblk -b -o NAME,SIZE,PARTTYPE,FSTYPE,LABEL; df -h /var; efibootmgr; ls -R /boot/efi/EFI | head -40
+lsblk -nro PARTTYPE | grep -qi 50726f74 || echo "@@ installer is gone"
+[ $(df --output=size -B1G /var | tail -1) -ge 50 ] && echo "@@ ProtOS has grown"
+[ -e /boot/efi/EFI/ProtOS-Setup ] || echo "@@ first step is gone"
+d=$(lsblk -nrpo NAME,FSTYPE | awk '$2 == "ntfs" { print $1; exit }'); mkdir -p /run/w; mount -t ntfs3 -o ro $d /run/w && cat /run/w/Users/Anna/Documents/letter.txt && ls /run/w/Users/Anna/Pictures | wc -l
+echo "@@ ROOM-DONE"
+""")
+        need(pc.run("tester", PASSWORD, "room.sh", "@@ ROOM-DONE", 90), "ProtOS runs from the disk")
+        need("Dear Bob" in read(pc), "the files of Windows are still there")
+        need("@@ installer is gone" in read(pc) and "@@ first step is gone" in read(pc), "the installer has taken itself off the disk")
+        need("@@ ProtOS has grown" in read(pc), "ProtOS has its room")
+    if BESIDE or SETUP:
         pc = into_windows(pc)
         pc.off()
         sys.exit(1 if failures else 0)
