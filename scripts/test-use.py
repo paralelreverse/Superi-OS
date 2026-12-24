@@ -696,18 +696,13 @@ def kept_open(password):
 
 def kept_ask(what, old, new):
     """Speaks to the store as the login does: 0 = open, 1 = change the password."""
-    import socket, struct
     message = bytes([what]) + WHO.pw_name.encode() + b"\0"
     ends = [len(message), len(message) + len(old)]
     message += old.encode() + new.encode() + bytes(reversed(ends))
-    with socket.socket(socket.AF_UNIX) as s:
-        s.settimeout(15)
-        s.connect(f"/run/user/{WHO.pw_uid}/oo7-pam.sock")
-        s.sendall(struct.pack("<I", len(message)) + message)
-        try:
-            return s.recv(500)
-        except OSError as why:
-            return why
+    message = len(message).to_bytes(4, "little") + message
+    return user("python3", "-c", """import socket, sys
+s = socket.socket(socket.AF_UNIX); s.settimeout(15); s.connect(sys.argv[1]); s.sendall(bytes.fromhex(sys.argv[2])); print(s.recv(500))""",
+                f"/run/user/{WHO.pw_uid}/oo7-pam.sock", message.hex())
 
 
 def new_password():

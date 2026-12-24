@@ -17,10 +17,11 @@ import http.server, json, os, re, socket, subprocess, sys, threading, time, urll
 ISO, FIRMWARE = sys.argv[1:3]
 INSTALL = sys.argv[3] if len(sys.argv) > 3 else ""
 BASIC = INSTALL.startswith("basic-")            # basic-apps-use:panel: starts with "basic graphics" from the menu
+SECURE = ".ms" if INSTALL.startswith("secure-") else ""   # secure-clicks: Secure Boot is on, with the keys that PCs come with
 BESIDE = INSTALL.startswith("beside-")          # beside-clicks: Windows gets smaller and stays
 OLD_WINDOWS = INSTALL.startswith("windows-") or BESIDE    # windows-clicks: the disk is full of an old Windows, which goes away
 ENCRYPTED = INSTALL.startswith("encrypted-")    # encrypted-clicks: the disk gets a password
-INSTALL = INSTALL.removeprefix("encrypted-").removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
+INSTALL = INSTALL.removeprefix("secure-").removeprefix("encrypted-").removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
 PASSWORD = "protostest1"
 SLOW = float(os.environ.get("SLOW", "1"))      # stretches every wait
 os.makedirs("shots", exist_ok=True)
@@ -32,6 +33,7 @@ echo; echo "@@ $1"; cat /etc/os-release /proc/cmdline; uname -r
 echo "@@ failed units"; systemctl --failed --no-legend --plain
 echo "@@ start check"; systemctl show -p LoadState,ActiveState,SubState,Result,UnitFileState,ExecMainStatus greenboot-healthcheck; journalctl -b --no-pager -u "greenboot*" | tail -40
 echo "@@ time"; systemd-analyze; systemctl get-default; systemctl is-active graphical.target
+echo "@@ secure"; mokutil --sb-state; cat /sys/kernel/security/lockdown; dmesg | grep -iE "secure boot|lockdown|module verification|Loading of unsigned"
 echo "@@ gpu"; lsmod | grep -E '^(nvidia|nouveau|amdgpu|i915|xe|virtio_gpu)'
 echo "@@ disks"; lsblk -o NAME,SIZE,TYPE,FSTYPE,TRAN,MOUNTPOINTS; df -h / /var/tmp; findmnt -no OPTIONS /sysroot
 echo "@@ memory"; free -m; swapon --show; ps -eo rss,comm --sort=-rss | head -40
@@ -121,7 +123,7 @@ class PC:
     def __init__(self, name, with_iso):
         self.name, self.t0 = name, time.time()
         self.serial = f"serial-{name}.log"
-        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "4", "-m", os.environ.get("MEMORY", "8192"),
+        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm" + (",smm=on" if SECURE else ""), "-cpu", "host", "-smp", "4", "-m", os.environ.get("MEMORY", "8192"),
                "-device", "qemu-xhci,id=xhci", "-device", "usb-tablet", "-device", os.environ.get("SCREEN", "virtio-vga"), "-display", "none", "-no-reboot",
                "-nic", "user,model=virtio-net-pci", "-audiodev", "none,id=a0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=a0",
                "-serial", f"file:{self.serial}", "-qmp", f"unix:{name}.sock,server,nowait",
@@ -134,8 +136,10 @@ class PC:
             cmd += ["-drive", "if=none,id=second,format=raw,file=second.img", "-device", "usb-storage,bus=xhci.0,drive=second,removable=on"]
         if FIRMWARE == "uefi":
             if not os.path.exists("vars.fd"):
-                subprocess.run(["cp", "/usr/share/OVMF/OVMF_VARS_4M.fd", "vars.fd"], check=True)
-            cmd += ["-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd", "-drive", "if=pflash,format=raw,file=vars.fd"]
+                subprocess.run(["cp", f"/usr/share/OVMF/OVMF_VARS_4M{SECURE}.fd", "vars.fd"], check=True)
+            if SECURE:
+                cmd += ["-global", "driver=cfi.pflash01,property=secure,value=on"]
+            cmd += ["-drive", f"if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M{SECURE}.fd", "-drive", "if=pflash,format=raw,file=vars.fd"]
         self.vm = subprocess.Popen(cmd)
         time.sleep(2)
         s = socket.socket(socket.AF_UNIX)

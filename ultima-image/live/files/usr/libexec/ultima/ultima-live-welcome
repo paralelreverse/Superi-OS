@@ -8,6 +8,14 @@ if [ "${1:-}" != install ]; then
     --ok-label="Install ProtOS" --cancel-label="Try it first" || exit 0
 fi
 
+# Windows that is locked with BitLocker can ask for its recovery key once the start of the PC has
+# changed. Without the key everything on it is lost, and many people do not know they have one.
+if lsblk -rno FSTYPE | grep -qi bitlocker; then
+  zenity --question --title="Windows on this PC is locked with BitLocker" --icon=dialog-warning --width=520 \
+    --text="Windows can ask for its <b>recovery key</b> after you have installed ProtOS next to it. Without that key, everything on it is lost.\n\nGet the key first: open <b>aka.ms/myrecoverykey</b>, sign in with the Microsoft account you use in Windows, and write the key down on paper.\n\nYou do not need it if you want to replace Windows and have a copy of your files." \
+    --ok-label="Continue" --cancel-label="Not now" || exit 0
+fi
+
 # The installer guesses the place from the internet address, and that guess can be on another
 # continent: the clock was 8 hours wrong. So ask, and switch the guessing off.
 zone=$(/usr/libexec/ultima/ultima-live-zone) || exit 0

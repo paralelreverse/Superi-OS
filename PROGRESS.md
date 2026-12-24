@@ -177,7 +177,9 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 **Learned the hard way:**
 - Without a 3D driver the desktop must not ask Mesa for shared fences (`ultima-image/build/comp-blur.py`), or it crashes when windows open during the overview.
 - An app that uses the toolkit must end with `end_now()`; the usual way out crashes now and then in libwayland.
-- `oo7-daemon.service` keeps the passwords of apps and has to be enabled for all users.
+- `oo7-daemon.service` keeps the passwords of apps and has to be enabled for all users. Since version 0.7 its socket wants GVariant messages, and it only accepts the person themself (root arrives as 65534).
+- The installer's `%post` runs without SELinux labels: `usermod` there left `/etc/shadow` as `etc_t`, and nobody could change their password. `setfiles` at its end puts that right; the part `installed-use:saving` checks it.
+- `secure-clicks` and `secure-text` run a test with Secure Boot on, with the keys that PCs come with.
 - What works on the live USB can fail when installed: /usr is a composefs there. SELinux then asks a second time, for the kernel (`kernel_t`), when Wine adjusts its libraries in memory; `ultima-image/build/protoswine.cil` allows that half. Test Windows programs with `installed-use:windows`.
 - COSMIC gives every new window the keyboard. `comp-blur.py` leaves it alone for small windows without a title of Windows programs, or typed letters get lost.
 - `firewall-cmd --state` asks for the administrator's password, `--get-default-zone` does not.
