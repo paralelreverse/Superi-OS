@@ -827,8 +827,8 @@ def pwprobe():
     # A disk that says it is locked with BitLocker.
     import struct
     disk = bytearray(64 << 20)
-    disk[0:11] = b"\\xeb\\x58\\x90-FVE-FS-"
-    disk[510:512] = b"\\x55\\xaa"
+    disk[0:11] = b"\xeb\x58\x90-FVE-FS-"
+    disk[510:512] = b"\x55\xaa"
     disk[160:176] = bytes.fromhex("3bd6674929 2ed84a83 99f6a339e3d001".replace(" ", ""))
     disk[176:200] = struct.pack("<QQQ", 1 << 20, 2 << 20, 3 << 20)
     for at in 1 << 20, 2 << 20, 3 << 20:
