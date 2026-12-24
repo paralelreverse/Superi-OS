@@ -83,6 +83,9 @@ systemctl set-default graphical.target
 awk -F: '\$3 == 1000 { print \$1 }' /etc/passwd | while read -r user; do
   usermod --home "/var/home/\$user" "\$user"
 done
+# The commands above write the account files anew, without their security label. Then nobody could
+# change their own password on the installed system. The home folder comes without its label too.
+setfiles /etc/selinux/targeted/contexts/files/file_contexts /etc /var/home || echo "The security labels could not be set"
 %end
 
 %post --nochroot

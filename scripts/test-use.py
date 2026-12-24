@@ -681,6 +681,8 @@ def saving():
 
 def new_password():
     """A new login password in Settings: the wrong old one is refused, and the kept passwords follow the new one."""
+    wrong = subprocess.run("restorecon -nvR /etc; restorecon -nv /var/home /var/home/*", shell=True, capture_output=True, text=True).stdout
+    check("Would relabel" not in wrong, "Installer: the account files and the home folder have their security labels " + wrong[:900])
     u = window("users", "cosmic-settings users", settle=5)
     click(1068, 204, 3)
     shot("password-page")
@@ -699,6 +701,19 @@ def new_password():
     said = user("journalctl", "--user", "-b", "--no-pager", "-u", "oo7-daemon")[1]
     say("  ", said[-1500:])
     check("Successfully changed password" in said, "Settings: the kept passwords follow the new login password")
+    click(*PASSWORD["change"], 3)
+    for (x, y), text in zip(PASSWORD["fields"], ("protostest2", "password123", "password123")):
+        click(x, y)
+        write(text)
+    click(*PASSWORD["save"], 6)
+    shot("password-weak")
+    check(user("python3", "-c", ask_right, "protostest2")[0] == 0, "Settings: a password that is easy to guess is not taken at once")
+    click(*PASSWORD["save"], 6)
+    shot("password-weak-again")
+    write("protostest2")
+    keys("ret", 6)
+    shot("password-weak-taken")
+    check(user("python3", "-c", ask_right, "password123")[0] == 0, "Settings: saved again, it is taken after all")
     close(u)
 
 
