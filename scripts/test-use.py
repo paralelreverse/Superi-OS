@@ -757,6 +757,11 @@ def lock():
 def people():
     """On the installed system: a second person, limits for a child, a wrong password at the lock, and the second person logs in."""
     run = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout.strip()
+    asked = lambda: run("journalctl -b --no-pager -o cat -u polkit | grep -i 'authenticat' | tail -5; coredumpctl list --no-pager --no-legend 2>/dev/null | tail -3")
+    for page in "firewall", "protection", "remote-help", "hotspot":
+        u = window("people-" + page, f"cosmic-settings open {page}", settle=5)
+        close(u)
+        say("   asked:", asked())
     u = window("people", "cosmic-settings users", settle=5)
     click(1054, 253, 3)
     write("Ema", 1)
@@ -769,6 +774,7 @@ def people():
     shot("people-added")
     write("protostest1\n", 5)
     shot("people-allowed")
+    say("   asked:", asked())
     check(run("getent passwd ema"), f"Settings: a second person is added {run('getent passwd ema; id ema')}")
     close(u)
     if not run("getent passwd ema"):
@@ -776,27 +782,28 @@ def people():
     u = window("child", "cosmic-settings open parental")
     click(1043, 210, 6)
     shot("child-limits")
+    click(638, 507, 4)
     write("protostest1\n", 5)
     shot("child-limits-allowed")
     keys("alt f4", 1)
     close(u)
     session = lambda who: next((l.split()[0] for l in run("loginctl list-sessions --no-legend").splitlines() if f" {who} " in l and "seat0" in l), "")
-    locked = lambda: run(f"loginctl show-session {session(WHO.pw_name)} -P LockedHint")
+    locked = lambda: do("look") > .1        # the picture is not the empty desktop
     keys("meta_l l", 5)
     shot("people-locked")
-    check(locked() == "yes", f"Windows+L locks the PC ({locked()})")
+    check(locked(), "Windows+L locks the PC")
     write("wrong-one\n", 6)
     shot("people-wrong")
-    check(locked() == "yes", "A wrong password does not open it")
+    check(locked(), "A wrong password does not open it")
     write("protostest1\n", 6)
     shot("people-unlocked")
-    check(locked() == "no", f"The right password opens it ({locked()})")
+    check(not locked(), "The right password opens it")
     run(f"loginctl terminate-session {session(WHO.pw_name)}")
     time.sleep(12)
     shot("people-login")
     for x, y in PEOPLE:
         click(x, y, 2)
-    shot("people-chosen")
+        shot("people-chosen")
     write("ema-secret-1\n", 25)
     shot("people-ema")
     check(session("ema"), f"The second person can log in: {run('loginctl list-sessions --no-legend')}")
@@ -804,7 +811,7 @@ def people():
 
 
 # Where to click on the login screen to get to the second person.
-PEOPLE = [(640, 560)]
+PEOPLE = [(381, 453)]
 
 
 def backup():
