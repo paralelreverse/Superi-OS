@@ -181,6 +181,7 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 - The installer's `%post` runs without SELinux labels: `usermod` there left `/etc/shadow` as `etc_t`, and nobody could change their password. `setfiles` at its end puts that right; the part `installed-use:saving` checks it.
 - An update that crashes before the start check is counted by nobody in greenboot. `ultima-start-menu` counts it itself (`protos_tries`) and goes back after three; `installed-nostart` tests it.
 - The taskbar reads the list of icon folders once, at login. `ultima-icons.conf` makes the folder for the icons of Windows programs before that.
+- Two partitions of one btrfs share a link in `/dev/disk/by-uuid`. If the one marked incomplete finishes last, it takes the link, and the start waits for ever or gives up. It happened once in two starts, and not once in 60 on a small disk. `65-ultima-two-parts.rules` settles it. A start that worked once proves nothing: force the race (a udev rule that sleeps on `ID_BTRFS_READY=0`).
 - The installer locks the whole disk that it was started from. `ultima-image/live/own-partition.py` makes that only its own partition when ProtOS Setup has put it on the PC's disk.
 - `secure-clicks` and `secure-text` run a test with Secure Boot on, with the keys that PCs come with.
 - The menu at power-on is fixed (bootupd) and only reads `/boot/grub2/custom.cfg`. `ultima-start-menu` writes that file: basic graphics, Windows, and more time when the last start did not get as far as a login. "Restart into Windows" goes through it too.
