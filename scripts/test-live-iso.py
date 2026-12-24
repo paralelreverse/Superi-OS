@@ -472,8 +472,9 @@ echo "@@ no chip: $(udevadm test --action=add $card 2>&1 | grep -E "modprobe wl|
     need("--id protos-basic" in read(pc), "basic graphics is in the start menu")
     need("@@ wl loads" in read(pc) and "@@ wl without" not in read(pc), "Broadcom's Wi-Fi driver fits the kernel and only runs when needed")
     said = dict(re.findall(r"@@ (chip|no chip): (.*)", read(pc)))
-    need("modprobe wl" in said.get("chip", "") and "kmod load" not in said.get("chip", ""), "a Broadcom chip gets Broadcom's driver and no other")
-    need("modprobe wl" not in said.get("no chip", "modprobe wl"), "other cards keep their driver")
+    # "RUN{…} :" is what is left at the end. Before that it says what each rule wanted.
+    need("RUN{program} : /usr/bin/modprobe wl" in said.get("chip", "") and "RUN{builtin} : kmod load" not in said.get("chip", ""), "a Broadcom chip gets Broadcom's driver and no other")
+    need("RUN{builtin} : kmod load" in said.get("no chip", "") and "modprobe wl" not in said.get("no chip", ""), "other cards keep their driver")
     pc.key("ctrl", "alt", "f1")
     time.sleep(4)
     pc.key("esc")
