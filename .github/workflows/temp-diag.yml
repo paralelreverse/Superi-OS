@@ -1,0 +1,25 @@
+name: Temp setup
+on: {push: {branches: [ci/diag]}}
+permissions: {contents: read, actions: read}
+env: {ISO: "51634535660"}
+jobs:
+  vm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf ntfs-3g dosfstools grub-common grub-efi-amd64-bin pipx cpio
+          sudo chmod 666 /dev/kvm; pipx install virt-firmware
+      - uses: actions/download-artifact@v8
+        with: {name: pc-disk, run-id: "51655260508", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v8
+        with: {name: setup, path: setup, run-id: "51655260508", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v8
+        with: {name: programs, path: www, run-id: "51655260508", github-token: "${{ github.token }}"}
+      - run: bash mkcpio.sh; python3 patch-test.py; python3 -m py_compile scripts/test-live-iso.py
+      - run: cp $(find setup -name entry.bin) .; find www; ls -la; { echo "python3 - <<'EOF' > /dev/ttyS0 2>&1"; cat ultima-image/live/own-partition.py; echo EOF; } > patch.sh; LIVE_PATCH=patch.sh python3 scripts/test-live-iso.py none.iso uefi setup-clicks
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: vm, path: "shots\nserial-*.log"}
