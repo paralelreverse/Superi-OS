@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["apps-open", "apps-settings", "apps-files", "apps-use:text", "apps-use:files", "apps-use:media", "apps-use:others", "apps-use:plan", "apps-use:panel", "apps-use:backup", "installed-use:store", "installed-use:saving", "windows-clicks", "basic-apps-use:panel"]
+        part: ["apps-open", "apps-settings", "apps-files", "apps-use:text", "apps-use:files", "apps-use:media", "apps-use:others", "apps-use:plan", "apps-use:panel", "apps-use:backup", "installed-use:store", "installed-use:saving", "installed-use:windows", "windows-clicks", "beside-clicks", "basic-apps-use:panel", "apps-use:overview", "basic-apps-use:overview", "apps-use:closing"]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -18,9 +18,9 @@ jobs:
           sudo chmod 666 /dev/kvm; echo "tag=$(echo '${{ matrix.part }}' | tr ':/' '--')" >> "$GITHUB_ENV"
       - timeout-minutes: 8
         run: bash scripts/make-samples.sh
-        if: contains(matrix.part, 'files') || contains(matrix.part, 'media') || contains(matrix.part, 'others')
+        if: contains(matrix.part, 'files') || contains(matrix.part, 'use:windows') || contains(matrix.part, 'media') || contains(matrix.part, 'others')
       - uses: actions/download-artifact@v8
-        with: {name: protos-0.1-x86_64.iso, run-id: "51471513045", github-token: "${{ github.token }}"}
+        with: {name: protos-0.1-x86_64.iso, run-id: "51496256834", github-token: "${{ github.token }}"}
       - run: mkdir -p www
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "${{ matrix.part }}"
       - uses: actions/upload-artifact@v4
