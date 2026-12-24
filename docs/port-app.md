@@ -92,9 +92,7 @@ One small .NET Framework program, because that is part of Windows 10 and 11. For
 | `test-live-iso.py … setup-clicks` | after `test-windows-setup.ps1`: the PC starts the installer from its own disk, installs next to Windows, tidies up, moves everything, deletes Windows and starts again |
 | `test-live-iso.py … installed-use:windows_window` | the window "From Windows", clicked through |
 | `test-live-iso.py … apps-use:from_windows` | programs from the Windows disk open in ProtOS with their settings |
-| `test-live-iso.py … installed-use:windows_window` | the window, on an installed ProtOS |
 | `scripts/test-windows-setup.ps1` | ProtOS Setup on a virtual disk, in Windows |
-| `test-live-iso.py … setup-clicks` | the PC starts from what ProtOS Setup left, installs, tidies up, and Windows still starts |
 | `scripts/test-setup-cleanup.sh` | the tidying up alone |
 
 ## Known limits
