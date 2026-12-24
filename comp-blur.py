@@ -73,3 +73,12 @@ change("wayland/handlers/virtual_keyboard.rs", ("impl VirtualKeyboardHandler for
 
 impl VirtualKeyboardHandler for State {
 """), done=lambda code: "impl smithay::wayland::virtual_pointer" in code)
+
+# Windows programs show lists of suggestions in small windows without a title, and Windows leaves the keyboard where it
+# was. COSMIC gave it to the list, and the letters typed at that moment were lost.
+change("shell/mod.rs", ("        let maybe_focused = workspace.focus_stack.get(&seat).iter().next().cloned();\n        if let Some(FocusTarget::Window(focused)) = maybe_focused\n", """        let maybe_focused = workspace.focus_stack.get(&seat).iter().next().cloned();
+        let leaves_keyboard = window.title().is_empty()
+            && window.app_id().to_lowercase().ends_with(".exe")
+            && matches!(&maybe_focused, Some(FocusTarget::Window(focused)) if focused.active_window().app_id() == window.app_id());
+        if let Some(FocusTarget::Window(focused)) = maybe_focused
+"""), ("        let new_target = if should_be_minimized {\n", "        let new_target = if should_be_minimized || leaves_keyboard {\n"))

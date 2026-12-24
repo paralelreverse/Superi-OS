@@ -15,15 +15,16 @@ jobs:
     name: ${{ matrix.part }} ${{ matrix.n }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
-    strategy: {fail-fast: false, matrix: {part: ["apps-use:helping"], n: [1]}}
+    strategy: {fail-fast: false, matrix: {part: ["apps-use:typing"], n: [1]}}
     steps:
       - uses: actions/checkout@v4
       - run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf
           sudo chmod 666 /dev/kvm; echo "tag=${{ matrix.n }}-$(echo '${{ matrix.part }}' | tr ':/' '--')" >> "$GITHUB_ENV"
+      - run: bash scripts/make-samples.sh
       - uses: actions/download-artifact@v8
-        with: {name: protos-0.1-x86_64.iso, run-id: "51496256834", github-token: "${{ github.token }}"}
+        with: {name: protos-0.1-x86_64.iso, run-id: "51522582332", github-token: "${{ github.token }}"}
       - uses: actions/download-artifact@v8
         with: {name: comp, path: www}
       - env: {LIVE_PATCH: patch-comp.sh}

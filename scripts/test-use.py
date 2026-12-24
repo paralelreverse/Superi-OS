@@ -723,14 +723,21 @@ def windows():
     keys("ret", 15)
     shot("windows-open")
     keys("ctrl n", 2)
-    write("written in windows", 2)
+    write("written in windows, with every letter where it belongs", 2)
+    shot("windows-typed")
     keys("ctrl s", 4)
+    shot("windows-save-as")
+    click(541, 270, 3)          # "Documents" in the list at the side
+    click(1040, 591, 1)
+    keys("ctrl a", .5)
     write("fromwindows.txt", 1)
     shot("windows-save")
     keys("ret", 4)
     shot("windows-saved")
     saved = user("sh", "-c", "find ~/Documents -name 'fromwindows*'; ls -la ~/Documents ~/Documents/*/")[1]
     check("fromwindows" in saved.split("total")[0], f"Windows: what is saved lands in Documents {saved[:600]}")
+    text = user("sh", "-c", "cat ~/Documents/*/fromwindows*")[1]
+    check(text == "written in windows, with every letter where it belongs", f"Windows: every typed letter arrives {text!r}")
     keys("alt f4", 3)
     say(user("systemctl", "--user", "--no-pager", "list-units", "app-ultima-bottle*")[1])
     begin(f"ultima-winbox install-exe putty {HOME}/Downloads/putty.exe --name PuTTY > {HOME}/putty.txt 2>&1")
@@ -741,6 +748,42 @@ def windows():
     check(glob.glob(menu + "/ultima-winapp-putty.desktop"), "Windows: a program without installer is kept in the menu")
     shot("windows-end")
     say(user("sh", "-c", "du -sh ~/.local/share/ultima/winapps/*")[1])
+
+
+def typing():
+    """Do all typed letters arrive in a Windows program, with Wayland and with X11, with and without a list of suggestions?"""
+    user("curl", "-sSf", "--create-dirs", "-o", f"{HOME}/Downloads/npp.exe", "http://10.0.2.2:8000/samples/windows/npp.exe")
+    b = begin(f"ultima-winbox install-exe npp {HOME}/Downloads/npp.exe --name Notepad++ > {HOME}/npp.txt 2> {HOME}/npp.err")
+    for n in range(14):
+        time.sleep(8)
+        if n > 1:
+            keys("ret", 1)
+        if glob.glob(HOME + "/.local/share/applications/ultima-winapp-npp*.desktop"):
+            break
+    time.sleep(5)
+    close(b)
+    subprocess.run("pkill -f [n]otepad; pkill wineserver", shell=True)
+    time.sleep(3)
+    root = HOME + "/.local/share/ultima/winapps/npp/prefix"
+    wanted = "written in windows, with every letter where it belongs in windows"
+    npp, plain = "C:/Program Files/Notepad++/notepad++.exe", "notepad"
+    for name, env, exe in [("wayland", "env -u DISPLAY", npp), ("x11", "env -u WAYLAND_DISPLAY", npp), ("wayland-plain", "env -u DISPLAY", plain), ("x11-plain", "env -u WAYLAND_DISPLAY", plain)]:
+        user("sh", "-c", f"rm -f {root}/drive_c/t-{name}.txt; echo -n x > {root}/drive_c/t-{name}.txt")
+        b = begin(f"cd {root}/drive_c; WINEPREFIX={root} WINEDEBUG=-all {env} wine '{exe}' 'C:\\\\t-{name}.txt'")
+        time.sleep(14)
+        keys("ctrl a", .5)
+        for part in wanted.split(" "):
+            write(part + (" " if part != wanted.split(" ")[-1] else ""), 0)
+            shot(f"typing-{name}")
+        time.sleep(1)
+        keys("ctrl s", 3)
+        shot(f"typing-{name}-end")
+        text = read(f"{root}/drive_c/t-{name}.txt")
+        check(text.strip() == wanted or text.strip() == "written in windows, with every letter where it belongs in windows", f"typing {name}: {text!r}")
+        keys("alt f4", 2)
+        close(b)
+        subprocess.run("pkill -f [n]otepad; pkill wineserver", shell=True)
+        time.sleep(3)
 
 
 def lock():
@@ -757,6 +800,11 @@ def lock():
 def people():
     """On the installed system: a second person, limits for a child, a wrong password at the lock, and the second person logs in."""
     run = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout.strip()
+    asked = lambda: run("journalctl -b --no-pager -o cat -u polkit | grep -i 'authenticat' | tail -5; coredumpctl list --no-pager --no-legend 2>/dev/null | tail -3")
+    for page in "firewall", "protection", "remote-help":
+        u = window("people-" + page, f"cosmic-settings open {page}", settle=5)
+        close(u)
+    check(not asked(), f"Settings: looking at a page asks for no password {asked()}")
     u = window("people", "cosmic-settings users", settle=5)
     click(1054, 253, 3)
     write("Ema", 1)
@@ -769,6 +817,7 @@ def people():
     shot("people-added")
     write("protostest1\n", 5)
     shot("people-allowed")
+    say("   asked:", asked())
     check(run("getent passwd ema"), f"Settings: a second person is added {run('getent passwd ema; id ema')}")
     close(u)
     if not run("getent passwd ema"):
@@ -776,27 +825,30 @@ def people():
     u = window("child", "cosmic-settings open parental")
     click(1043, 210, 6)
     shot("child-limits")
+    click(638, 507, 4)
     write("protostest1\n", 5)
     shot("child-limits-allowed")
     keys("alt f4", 1)
     close(u)
     session = lambda who: next((l.split()[0] for l in run("loginctl list-sessions --no-legend").splitlines() if f" {who} " in l and "seat0" in l), "")
-    locked = lambda: run(f"loginctl show-session {session(WHO.pw_name)} -P LockedHint")
+    locked = lambda: do("look") > .01        # the picture is not the empty desktop
+    time.sleep(2)
+    do("desktop")
     keys("meta_l l", 5)
     shot("people-locked")
-    check(locked() == "yes", f"Windows+L locks the PC ({locked()})")
+    check(locked(), f"Windows+L locks the PC ({do('look'):.3f})")
     write("wrong-one\n", 6)
     shot("people-wrong")
-    check(locked() == "yes", "A wrong password does not open it")
+    check(locked(), "A wrong password does not open it")
     write("protostest1\n", 6)
     shot("people-unlocked")
-    check(locked() == "no", f"The right password opens it ({locked()})")
+    check(not locked(), f"The right password opens it ({do('look'):.3f})")
     run(f"loginctl terminate-session {session(WHO.pw_name)}")
     time.sleep(12)
     shot("people-login")
     for x, y in PEOPLE:
         click(x, y, 2)
-    shot("people-chosen")
+        shot("people-chosen")
     write("ema-secret-1\n", 25)
     shot("people-ema")
     check(session("ema"), f"The second person can log in: {run('loginctl list-sessions --no-legend')}")
@@ -804,7 +856,7 @@ def people():
 
 
 # Where to click on the login screen to get to the second person.
-PEOPLE = [(640, 560)]
+PEOPLE = [(381, 453), (320, 493)]
 
 
 def backup():
@@ -820,7 +872,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping", "people"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping", "people", "typing"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
