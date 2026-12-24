@@ -694,6 +694,7 @@ SAVING = {"choose": [(1167, 165)], "passwords": [(600, 443), (600, 485)], "go": 
 def windows():
     """Real Windows programs: an installer with a window, a program without one, a file saved in it."""
     f = "/usr/libexec/ultima/ultima-windows-run"
+    say(subprocess.run("curl -sSf -o /var/tmp/wine.cil http://10.0.2.2:8000/wine.cil && semodule -i /var/tmp/wine.cil && semodule -l | grep -w wine; getenforce", shell=True, capture_output=True, text=True))
     say(subprocess.run(f"curl -sSf -o /var/tmp/wr http://10.0.2.2:8000/windows-run.txt && chmod 755 /var/tmp/wr && chcon --reference={f} /var/tmp/wr && mount --bind /var/tmp/wr {f} && grep -c mono {f}", shell=True, capture_output=True, text=True))
     for name in "npp.exe", "7z.exe", "putty.exe":
         user("curl", "-sSf", "--create-dirs", "-o", f"{HOME}/Downloads/{name}", f"http://10.0.2.2:8000/samples/windows/{name}")

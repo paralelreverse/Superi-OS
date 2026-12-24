@@ -1,0 +1,6 @@
+; Windows programs on an installed system. /usr is a composefs there: when Wine adjusts its own libraries in memory, SELinux
+; asks twice, once for the person's program and once more for the kernel, which holds the real file underneath. The second
+; answer was no, and Wine could not load its parts. This allows only the kernel's half, for the system's own read-only files;
+; the question about the person's program is asked as before.
+(allow kernel_t lib_t (file (execmod)))
+(allow kernel_t usr_t (file (execmod)))
