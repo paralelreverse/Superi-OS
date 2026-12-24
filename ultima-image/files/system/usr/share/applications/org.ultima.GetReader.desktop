@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Get a book reader
-Comment=Opens the Store at Foliate, a free reader for this kind of book
-Exec=sh -c "exec ultima-store com.github.johnfactotum.Foliate" open %f
-Icon=x-office-document
-Terminal=false
-NoDisplay=true
-MimeType=application/epub+zip;application/x-mobipocket-ebook;application/vnd.amazon.mobi8-ebook;

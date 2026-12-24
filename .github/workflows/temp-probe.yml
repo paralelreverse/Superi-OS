@@ -1,0 +1,20 @@
+name: Probe
+on: {push: {branches: [ci/btrfs]}}
+permissions: {contents: read, actions: read}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-x86 btrfs-progs zstd cpio > /dev/null || sudo apt-get install -y -qq qemu-system-x86 btrfs-progs zstd; sudo chmod 666 /dev/kvm
+      - uses: actions/download-artifact@v8
+        with: {name: boot, path: boot, run-id: "51666132325", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v8
+        with: {name: programs, path: programs, run-id: "51655393278", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v8
+        with: {name: windows-disk, path: windows-disk, run-id: "51634647228", github-token: "${{ github.token }}"}
+      - run: bash probe.sh 2>&1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: logs, path: "logs"}

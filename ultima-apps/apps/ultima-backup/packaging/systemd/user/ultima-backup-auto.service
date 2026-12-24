@@ -1,9 +1,0 @@
-[Unit]
-Description=Backup: automatic encrypted backup to the USB backup drive
-Documentation=https://borgbackup.readthedocs.io/
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/ultima-backup --scheduled
-Nice=10
-IOSchedulingClass=idle

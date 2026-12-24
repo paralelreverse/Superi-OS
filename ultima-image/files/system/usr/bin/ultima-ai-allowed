@@ -1,7 +1,0 @@
-#!/usr/bin/bash
-# Says (exit 0) whether AI is on on this PC: what a person chose in Settings, or else what the PC can
-# handle. The same rule as in ultima-ai.socket: 8 GB of memory, of which about 6.5 GB are usable.
-[ -e /var/lib/ultima/ai-off ] && exit 1
-[ -e /var/lib/ultima/ai-on ] && exit 0
-read -r _ kb _ < /proc/meminfo
-[ "$kb" -ge 6815744 ]

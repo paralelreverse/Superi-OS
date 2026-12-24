@@ -1,9 +1,0 @@
-[Desktop Entry]
-Name=Downloads Stack
-Comment=Aqua Downloads Stack watching ~/Downloads
-Type=Application
-Exec=ultima-applet-downloads
-Icon=folder-download-symbolic
-Terminal=false
-NoDisplay=true
-X-CosmicApplet=true

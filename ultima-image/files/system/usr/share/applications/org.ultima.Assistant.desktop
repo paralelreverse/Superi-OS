@@ -1,9 +1,0 @@
-[Desktop Entry]
-Name=Assistant
-Comment=Local AI assistant powered by LFM3-VL (offline by default)
-Type=Application
-Exec=systemd-run --user --scope --collect --unit=app-ultima-assistant.scope /usr/bin/ultima-assistant
-Icon=starred-symbolic
-Terminal=false
-Categories=Utility;
-StartupWMClass=org.ultima.Assistant

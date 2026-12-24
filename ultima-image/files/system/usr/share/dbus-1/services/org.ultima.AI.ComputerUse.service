@@ -1,4 +1,0 @@
-[D-BUS Service]
-Name=org.ultima.AI.ComputerUse
-Exec=/usr/bin/ultima-computer-use
-SystemdService=ultima-computer-use.service

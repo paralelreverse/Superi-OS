@@ -1,9 +1,0 @@
-[Desktop Entry]
-Name=The Hub
-Comment=Far-right notification bell trigger for The Hub
-Type=Application
-Exec=ultima-applet-hub
-Icon=preferences-system-notifications-symbolic
-Terminal=false
-NoDisplay=true
-X-CosmicApplet=true

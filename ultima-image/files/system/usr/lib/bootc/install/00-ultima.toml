@@ -1,4 +1,0 @@
-# Default root filesystem for `bootc install` and bootc-image-builder.
-# Fedora Atomic desktops use btrfs; ultima-hibernate-setup expects it.
-[install.filesystem.root]
-type = "btrfs"

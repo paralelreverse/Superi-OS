@@ -1,4 +1,0 @@
-#!/usr/bin/bash
-# Waking up from hibernation goes through the start menu too. The screen works, so there is no need to wait there.
-[ "$1" = pre ] && [ "${2:-}" != suspend ] && [ -f /boot/grub2/custom.cfg ] && /usr/libexec/ultima/ultima-start-menu stop
-exit 0

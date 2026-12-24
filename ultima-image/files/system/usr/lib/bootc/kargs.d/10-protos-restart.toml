@@ -1,3 +1,0 @@
-# A crash while starting would leave a frozen screen for ever. With these the PC restarts by itself, and after
-# three failed starts of an update the menu goes back to the version before it (ultima-start-menu).
-kargs = ["panic=10", "rd.shell=0", "rd.emergency=reboot"]

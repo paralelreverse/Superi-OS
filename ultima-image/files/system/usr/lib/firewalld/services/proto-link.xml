@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<service>
-  <short>Proto-link</short>
-  <description>The phone app of ProtOS: finds this PC and connects to it.</description>
-  <port protocol="tcp" port="47800"/>
-  <port protocol="udp" port="47801"/>
-</service>

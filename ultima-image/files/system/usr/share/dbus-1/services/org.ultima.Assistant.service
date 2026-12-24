@@ -1,3 +1,0 @@
-[D-BUS Service]
-Name=org.ultima.Assistant
-Exec=systemd-run --user --scope --collect --unit=app-ultima-assistant.scope /usr/bin/ultima-assistant
