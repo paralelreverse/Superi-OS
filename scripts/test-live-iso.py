@@ -17,10 +17,11 @@ import http.server, json, os, re, socket, subprocess, sys, threading, time, urll
 ISO, FIRMWARE = sys.argv[1:3]
 INSTALL = sys.argv[3] if len(sys.argv) > 3 else ""
 BASIC = INSTALL.startswith("basic-")            # basic-apps-use:panel: starts with "basic graphics" from the menu
+SECURE = ".ms" if INSTALL.startswith("secure-") else ""   # secure-clicks: Secure Boot is on, with the keys that PCs come with
 BESIDE = INSTALL.startswith("beside-")          # beside-clicks: Windows gets smaller and stays
 OLD_WINDOWS = INSTALL.startswith("windows-") or BESIDE    # windows-clicks: the disk is full of an old Windows, which goes away
 ENCRYPTED = INSTALL.startswith("encrypted-")    # encrypted-clicks: the disk gets a password
-INSTALL = INSTALL.removeprefix("encrypted-").removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
+INSTALL = INSTALL.removeprefix("secure-").removeprefix("encrypted-").removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
 PASSWORD = "protostest1"
 SLOW = float(os.environ.get("SLOW", "1"))      # stretches every wait
 os.makedirs("shots", exist_ok=True)
@@ -32,6 +33,7 @@ echo; echo "@@ $1"; cat /etc/os-release /proc/cmdline; uname -r
 echo "@@ failed units"; systemctl --failed --no-legend --plain
 echo "@@ start check"; systemctl show -p LoadState,ActiveState,SubState,Result,UnitFileState,ExecMainStatus greenboot-healthcheck; journalctl -b --no-pager -u "greenboot*" | tail -40
 echo "@@ time"; systemd-analyze; systemctl get-default; systemctl is-active graphical.target
+echo "@@ secure"; mokutil --sb-state; cat /sys/kernel/security/lockdown; dmesg | grep -iE "secure boot|lockdown|module verification|Loading of unsigned"
 echo "@@ gpu"; lsmod | grep -E '^(nvidia|nouveau|amdgpu|i915|xe|virtio_gpu)'
 echo "@@ disks"; lsblk -o NAME,SIZE,TYPE,FSTYPE,TRAN,MOUNTPOINTS; df -h / /var/tmp; findmnt -no OPTIONS /sysroot
 echo "@@ memory"; free -m; swapon --show; ps -eo rss,comm --sort=-rss | head -40
@@ -114,14 +116,14 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8000), Quiet).serve_forever, daemon=True).start()
 
 SHIFTED = {"|": "backslash", ">": "dot", "&": "7", "_": "minus", ":": "semicolon", **{c: c.lower() for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}}
-PLAIN = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ";": "semicolon", "=": "equal", "\n": "ret"}
+PLAIN = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ",": "comma", ";": "semicolon", "=": "equal", "\n": "ret"}
 
 
 class PC:
     def __init__(self, name, with_iso):
         self.name, self.t0 = name, time.time()
         self.serial = f"serial-{name}.log"
-        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "4", "-m", os.environ.get("MEMORY", "8192"),
+        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm" + (",smm=on" if SECURE else ""), "-cpu", "host", "-smp", "4", "-m", os.environ.get("MEMORY", "8192"),
                "-device", "qemu-xhci,id=xhci", "-device", "usb-tablet", "-device", os.environ.get("SCREEN", "virtio-vga"), "-display", "none", "-no-reboot",
                "-nic", "user,model=virtio-net-pci", "-audiodev", "none,id=a0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=a0",
                "-serial", f"file:{self.serial}", "-qmp", f"unix:{name}.sock,server,nowait",
@@ -134,8 +136,10 @@ class PC:
             cmd += ["-drive", "if=none,id=second,format=raw,file=second.img", "-device", "usb-storage,bus=xhci.0,drive=second,removable=on"]
         if FIRMWARE == "uefi":
             if not os.path.exists("vars.fd"):
-                subprocess.run(["cp", "/usr/share/OVMF/OVMF_VARS_4M.fd", "vars.fd"], check=True)
-            cmd += ["-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd", "-drive", "if=pflash,format=raw,file=vars.fd"]
+                subprocess.run(["cp", f"/usr/share/OVMF/OVMF_VARS_4M{SECURE}.fd", "vars.fd"], check=True)
+            if SECURE:
+                cmd += ["-global", "driver=cfi.pflash01,property=secure,value=on"]
+            cmd += ["-drive", f"if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M{SECURE}.fd", "-drive", "if=pflash,format=raw,file=vars.fd"]
         self.vm = subprocess.Popen(cmd)
         time.sleep(2)
         s = socket.socket(socket.AF_UNIX)
@@ -388,6 +392,95 @@ def open_disk(pc):
         pc.type("\n")
 
 
+def into_windows(pc):
+    """Windows is in the start menu, and "Restart into Windows" works, with and without the help of the firmware."""
+    head = "exec > /dev/ttyS0 2>&1; "
+    look = head + "cat /proc/cmdline /boot/grub2/custom.cfg; grub2-editenv /boot/grub2/grubenv list; efibootmgr; ls -l /run/ultima/; systemctl --no-pager status ultima-start-menu | head -20; pgrep -a cosmic-panel; lsmod | grep '^wl ' && echo '@@ wl without a chip'; modprobe wl && echo '@@ wl loads'; modprobe -r wl; "
+    # The virtual PC has no Broadcom chip, so its network card plays one.
+    chip = r"""
+card=$(readlink -f /sys/class/net/e*/device | head -1); while [ ! -e $card/vendor ]; do card=${card%/*}; done
+sed "s/0x14e4/$(cat $card/vendor)/; s/0x43a0/$(cat $card/device)/" /usr/lib/udev/rules.d/81-ultima-broadcom.rules > /run/udev/rules.d/81-ultima-broadcom.rules
+udevadm control --reload; echo "@@ chip: $(udevadm test --action=add $card 2>&1 | grep -E "^ *(RUN|.*modprobe wl|.*kmod load)" | tr '\n' ' ')"
+rm /run/udev/rules.d/81-ultima-broadcom.rules; udevadm control --reload
+echo "@@ no chip: $(udevadm test --action=add $card 2>&1 | grep -E "modprobe wl|kmod load" | tr '\n' ' ')"
+"""
+    open("www/menu.sh", "w").write(look + chip + 'echo "@@ MENU-DONE"\n')
+    open("www/entry.sh", "w").write(look + "d=$(blkid -L SYSTEM); efibootmgr --create-only -d ${d%[0-9]} -p ${d: -1} -L 'Windows Boot Manager' -l '\\EFI\\Microsoft\\Boot\\bootmgfw.efi'; /usr/libexec/ultima/ultima-start-menu windows-next; efibootmgr; echo \"@@ ENTRY-DONE\"\n")
+
+    def in_menu(*keys):
+        """Choose in the menu at power-on."""
+        end = time.time() + 60
+        while time.time() < end and "basic graphics" not in read(pc):
+            time.sleep(.2)
+        for key in keys:
+            pc.key(key)
+            time.sleep(.3)
+        pc.shot("-menu")
+        pc.key("ret")
+
+    def in_windows():
+        # The firmware may write every word twice: once for the screen, once for the cable.
+        return re.search(r"WINDOWS\s+(STARTS)+\s+HERE", read(pc))
+
+    def windows_starts(how):
+        pc.watch(40, 5)
+        need(in_windows(), how + ": Windows starts")
+        pc.off()
+
+    def goes_off(how):
+        try:
+            pc.vm.wait(180)
+        except subprocess.TimeoutExpired:
+            pc.shot("-no-restart")
+        need(pc.vm.poll() is not None, how + ": the PC restarts")
+        pc.off()
+
+    need(pc.run("tester", PASSWORD, "menu.sh", "@@ MENU-DONE", 60), "the start menu can be read")
+    need("--id windows" in read(pc), "Windows is in the start menu")
+    need("--id protos-basic" in read(pc), "basic graphics is in the start menu")
+    need("@@ wl loads" in read(pc) and "@@ wl without" not in read(pc), "Broadcom's Wi-Fi driver fits the kernel and only runs when needed")
+    said = dict(re.findall(r"@@ (chip|no chip): (.*)", read(pc)))
+    need("modprobe wl" in said.get("chip", "") and "kmod load" not in said.get("chip", ""), "a Broadcom chip gets Broadcom's driver and no other")
+    need("modprobe wl" not in said.get("no chip", "modprobe wl"), "other cards keep their driver")
+    pc.key("ctrl", "alt", "f1")
+    time.sleep(4)
+    pc.key("esc")
+    time.sleep(2)
+    pc.click(24, 776)                   # Start
+    time.sleep(4)
+    pc.click(550, 708)                  # the power button
+    time.sleep(3)
+    pc.shot("-power")
+    pc.click(192, 664)                  # "Restart into Windows"
+    time.sleep(3)
+    pc.shot("-clicked")
+    goes_off("Restart into Windows")
+    pc = PC("windows-1", False)
+    windows_starts("Restart into Windows")
+    pc = PC("windows-2", False)
+    in_menu("end")
+    windows_starts("chosen in the menu")
+    pc = PC("basic", False)
+    in_menu("end", "up")
+    pc.watch(60, 5)
+    pc.watch(30, 10)
+    pc.type(PASSWORD + "\n")
+    pc.watch(60, 5)
+    time.sleep(100)
+    need(pc.run("tester", PASSWORD, "entry.sh", "@@ ENTRY-DONE", 90), "ProtOS starts with basic graphics")
+    need("nomodeset" in read(pc) and "cosmic-panel" in read(pc), "basic graphics reaches the desktop")
+    need("BootNext" in read(pc), "the firmware is told to start Windows next")
+    pc.type("sudo systemctl reboot\n")
+    goes_off("After basic graphics")
+    pc = PC("windows-3", False)
+    windows_starts("through the firmware")
+    pc = PC("protos", False)
+    time.sleep(40)
+    pc.shot("-start")
+    need("GRUB version" in read(pc) and not in_windows(), "after that ProtOS starts again")
+    return pc
+
+
 def updates(pc):
     """An update, the way back, and an update that is broken and has to undo itself."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -412,7 +505,11 @@ state""")
 make 4 'ln -sf /usr/bin/false /usr/bin/cosmic-comp'
 bootc switch --transport containers-storage localhost/protos:test && echo "@@ broken update is in"
 state""")
-    script("up4", "state; health")
+    script("up4", """state; health
+make 5 'f=$(ls /usr/lib/modules/*/initramfs.img); truncate -s 3M $f; ls -l $f'
+bootc switch --transport containers-storage localhost/protos:test && echo "@@ update without a start is in"
+state""")
+    script("up5", "state; health; cat /proc/cmdline")
 
     def again(name):
         """Restart and log in again."""
@@ -443,18 +540,27 @@ state""")
     need(login("up3", 1500), "ProtOS starts after going back")
     need("@@ version original, files: papers changed" in read(pc), "the old version runs again, with all files and settings")
     need("@@ broken update is in" in read(pc), "a broken update is put in")
-    again("broken-0")
-    for n in range(1, 8):                   # every restart ends the virtual PC
-        try:
-            pc.vm.wait(330)
-        except subprocess.TimeoutExpired:
-            break
-        print("   the PC restarts itself", flush=True)
-        pc.off()
-        pc = PC(f"broken-{n}", False)
-        pc.watch(60, 10)
-    need(login("up4", 200), "ProtOS starts again after the broken update")
+    def until_it_stays(name, seconds):
+        """Every restart ends the virtual PC, so start it again until it keeps running."""
+        nonlocal pc
+        again(name + "-0")
+        for n in range(1, 8):
+            try:
+                pc.vm.wait(seconds)
+            except subprocess.TimeoutExpired:
+                break
+            print("   the PC restarts itself", flush=True)
+            pc.off()
+            pc = PC(f"{name}-{n}", False)
+            pc.watch(60, 10)
+
+    until_it_stays("broken", 330)
+    need(login("up4", 1500), "ProtOS starts again after the broken update")
     need("@@ version original, files: papers changed" in read(pc), "the broken update has undone itself")
+    need("@@ update without a start is in" in read(pc), "an update that cannot even start is put in")
+    until_it_stays("nostart", 200)
+    need(login("up5", 200), "ProtOS starts again after the update that could not start")
+    need("@@ version original, files: papers changed" in read(pc), "the update that could not start has undone itself")
     pc.key("ctrl", "alt", "f1")
     time.sleep(5)
     pc.shot("-end")
@@ -470,9 +576,12 @@ if INSTALL.startswith("installed-"):       # installed-use:store: like text, the
     INSTALL, THEN = "text", INSTALL[10:]
 subprocess.run(["truncate", "-s", "64G", "disk.img"], check=True)
 if OLD_WINDOWS:
+    # A stand-in for Windows: it writes one line where the test can read it, and waits.
+    open("windows.cfg", "w").write("serial --unit=0 --speed=115200\nterminal_output serial console\necho WINDOWS STARTS HERE\nsleep 600\n")
+    subprocess.run("grub-mkstandalone -O x86_64-efi -o windows.efi --modules='serial terminal echo sleep' boot/grub/grub.cfg=windows.cfg", shell=True, check=True)
     subprocess.run("""set -e; printf 'label: gpt\nsize=100M,type=U\nsize=16M,type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE\ntype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n' | sfdisk -q disk.img
 l=$(sudo losetup -fP --show disk.img); sudo mkfs.vfat -n SYSTEM ${l}p1 > /dev/null; sudo mkfs.ntfs -Q -L Windows ${l}p3 > /dev/null; mkdir -p mnt
-sudo mount ${l}p1 mnt; sudo mkdir -p mnt/EFI/Microsoft/Boot; sudo cp /etc/os-release mnt/EFI/Microsoft/Boot/bootmgfw.efi; sudo umount mnt
+sudo mount ${l}p1 mnt; sudo mkdir -p mnt/EFI/Microsoft/Boot; sudo cp windows.efi mnt/EFI/Microsoft/Boot/bootmgfw.efi; sudo umount mnt
 sudo ntfs-3g ${l}p3 mnt; sudo mkdir -p mnt/Windows/System32 mnt/Users/Anna/Documents; echo old | sudo tee mnt/Users/Anna/Documents/old.txt; sudo umount mnt; sudo losetup -d $l
 """, shell=True, check=True)
 pc = PC("live", True)
@@ -664,6 +773,10 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
     need("cosmic-panel" in read(pc), "installed system reaches the desktop")
     if ENCRYPTED:
         need("crypto_LUKS" in read(pc), "the disk is encrypted")
+    if BESIDE:
+        pc = into_windows(pc)
+        pc.off()
+        sys.exit(1 if failures else 0)
     if THEN == "update":
         updates(pc)
         sys.exit(1 if failures else 0)
