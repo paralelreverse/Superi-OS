@@ -811,6 +811,37 @@ def windows():
     say(user("sh", "-c", "du -sh ~/.local/share/ultima/winapps/*")[1])
 
 
+def pwprobe():
+    sh = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True)
+    user("systemctl", "--user", "stop", "oo7-daemon")
+    subprocess.Popen(["runuser", "-u", WHO.pw_name, "--", "sh", "-c", "printf protostest1 | timeout 25 /usr/libexec/oo7-daemon --login --replace > /tmp/oo7.log 2>&1"], env=ENV, cwd=HOME)
+    time.sleep(6)
+    say(user("sh", "-c", "printf backup-secret-1 | timeout 12 secret-tool store --label=Test service org.ultima.Backup; echo stored $?"))
+    time.sleep(20)
+    say(sh("cat /tmp/oo7.log").stdout)
+    say("right one:", repr(kept_open("protostest1")))
+    say("changed:", kept_ask(1, "protostest1", "protostest2"))
+    say(kept_log())
+    check(kept_open("protostest1") == "", "the old one no longer opens")
+    check("backup-secret-1" in kept_open("protostest2"), "the new one opens")
+    # A disk that says it is locked with BitLocker.
+    import struct
+    disk = bytearray(64 << 20)
+    disk[0:11] = b"\\xeb\\x58\\x90-FVE-FS-"
+    disk[510:512] = b"\\x55\\xaa"
+    disk[160:176] = bytes.fromhex("3bd6674929 2ed84a83 99f6a339e3d001".replace(" ", ""))
+    disk[176:200] = struct.pack("<QQQ", 1 << 20, 2 << 20, 3 << 20)
+    for at in 1 << 20, 2 << 20, 3 << 20:
+        disk[at:at + 12] = b"-FVE-FS-" + struct.pack("<HH", 64, 2)
+    open("/var/tmp/bl.img", "wb").write(disk)
+    say(sh("losetup -f --show /var/tmp/bl.img; udevadm settle; lsblk -o NAME,FSTYPE,SIZE; blkid -p /var/tmp/bl.img; curl -sSf -o /var/tmp/wel http://10.0.2.2:8000/welcome.txt; chmod 755 /var/tmp/wel; bash -n /var/tmp/wel; echo $?"))
+    begin("/var/tmp/wel install")
+    time.sleep(6)
+    shot("bitlocker")
+    keys("ret", 5)
+    shot("bitlocker-next")
+
+
 def lock():
     """On the installed system: the live one has no password and does not lock."""
     keys("meta_l l", 5)
@@ -897,7 +928,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping", "people"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping", "people", "pwprobe"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
