@@ -543,6 +543,8 @@ btrfs filesystem show /var; df -h /var; lsblk -o NAME,SIZE,FSTYPE; systemctl --f
 [ "$(find /home/tester -name '*.jpg' -size +40M | wc -l)" = 20 ] && find /home/tester -name letter.txt -exec grep -h "Dear Bob" {} + && find /home/tester -name memo.txt -exec grep -h "do not lose" {} + && echo "@@ files are here"
 btrfs scrub start -B /var | tail -4
 grep -q -- "--id windows" /boot/grub2/custom.cfg || echo "@@ no Windows in the start menu"
+printf '[Unit]\nAfter=graphical.target\n[Service]\nType=oneshot\nExecStart=/usr/bin/bash -c "echo @@ STARTED > /dev/ttyS0"\n[Install]\nWantedBy=graphical.target\n' > /etc/systemd/system/protos-test.service
+systemctl enable protos-test.service
 echo "@@ LATER-DONE"
 """)
     desktop()
@@ -562,6 +564,28 @@ echo "@@ LATER-DONE"
     need("@@ files are here" in read(pc), "the files from Windows are in ProtOS")
     need("no errors found" in read(pc), "the file system is healthy")
     need("@@ no Windows in the start menu" in read(pc), "the start menu does not offer Windows any more")
+    # Which partition comes first is a matter of luck, so one start that worked proves little.
+    pc.type("sudo systemctl poweroff\n")
+    time.sleep(5)
+    pc.type(PASSWORD + "\n")
+    try:
+        pc.vm.wait(180)
+    except subprocess.TimeoutExpired:
+        pass
+    pc.off()
+    before, good = os.environ.get("DISK_OPTS", ""), 0
+    os.environ["DISK_OPTS"] = before + ",snapshot=on"
+    for n in range(20):
+        pc = PC(f"again-{n}", False)
+        end = time.time() + 120
+        while time.time() < end and "@@ STARTED" not in read(pc) and pc.vm.poll() is None:
+            time.sleep(1)
+        good += "@@ STARTED" in read(pc)
+        if "@@ STARTED" not in read(pc) and pc.vm.poll() is None:
+            pc.shot("-stuck")
+        pc.off()
+    os.environ["DISK_OPTS"] = before
+    need(good == 20, f"it starts every time ({good} of 20)")
     return pc
 
 
