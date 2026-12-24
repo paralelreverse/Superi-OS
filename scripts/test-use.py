@@ -355,6 +355,7 @@ def overview():
     """The overview again and again, with windows that open and close meanwhile: nothing may crash."""
     desktop = lambda: user("pgrep", "-x", "cosmic-comp")[1].split()
     first, end, n = desktop(), time.time() + 420, 0
+    say("  the desktop runs with:", subprocess.run("tr \"\\\\0\" \"\\\\n\" < /proc/$(pgrep -ox cosmic-comp)/environ | grep -E \"^(LP_|GALLIUM|COSMIC_DISABLE)\"", shell=True, capture_output=True, text=True).stdout)
     while time.time() < end and desktop() == first:
         how = n % 4
         opened = [begin("cosmic-edit"), begin("ultima-clock")]
