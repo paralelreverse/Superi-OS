@@ -51,7 +51,7 @@ none "something is only under /var, where the installer loses it" bash -c "find 
 ok "the AI may not open its door (SELinux)" bash -c "semanage boolean -l -C | grep -c 'systemd_socket_proxyd.*on' | grep -qx 2"
 ok "blocking an app's internet would ask for a password" test -x /usr/libexec/ultima/ultima-netguard-helper
 ok "the AI's door stays in the wrong SELinux role" bash -c "semodule -l | grep -qw door"
-ok "Windows programs may not load their parts (SELinux)" bash -c "semodule -l | grep -qw wine"
+ok "Windows programs may not load their parts (SELinux)" bash -c "semodule -l | grep -qw protoswine"
 
 ok "nobody opens PDFs" test -s /usr/share/applications/org.gnome.Evince.desktop
 ok "nobody shows fonts" test -s /usr/share/applications/org.gnome.font-viewer.desktop
