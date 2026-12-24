@@ -510,6 +510,16 @@ make 5 'f=$(ls /usr/lib/modules/*/initramfs.img); truncate -s 3M $f; ls -l $f'
 bootc switch --transport containers-storage localhost/protos:test && echo "@@ update without a start is in"
 state""")
     script("up5", "state; health; cat /proc/cmdline")
+    # Only the last part of all this, in a third of the time.
+    script("quick", """echo papers > /home/tester/mine.txt; echo changed > /etc/mine.conf
+bootc image copy-to-storage
+make 5 'f=$(ls /usr/lib/modules/*/initramfs.img); truncate -s 3M $f; ls -l $f'
+bootc switch --transport containers-storage localhost/protos:test && echo "@@ update without a start is in"
+if curl -sf 10.0.2.2:8000/ultima-start-menu > start-menu; then
+    chmod 755 start-menu; chcon --reference=/usr/libexec/ultima/ultima-start-menu start-menu
+    mount --bind start-menu /usr/libexec/ultima/ultima-start-menu; systemctl start ultima-start-menu; /usr/libexec/ultima/ultima-start-menu; cat /boot/grub2/custom.cfg
+fi
+state""")
 
     def again(name):
         """Restart and log in again."""
@@ -530,16 +540,6 @@ state""")
         pc.watch(40, 5)
         return pc.run("tester", PASSWORD, name + ".sh", f"@@ {name}-DONE", seconds)
 
-    need(pc.run("tester", PASSWORD, "up1.sh", "@@ up1-DONE", 3000), "the update gets ready")
-    need("@@ switched" in read(pc) and "@@ updated" in read(pc), "the update is downloaded and waits for the restart")
-    again("updated")
-    need(login("up2", 300), "ProtOS starts after the update")
-    need("@@ version 3, files: papers changed" in read(pc), "the new version runs, with all files and settings")
-    need("@@ rolled back" in read(pc), "going back is accepted")
-    again("back")
-    need(login("up3", 1500), "ProtOS starts after going back")
-    need("@@ version original, files: papers changed" in read(pc), "the old version runs again, with all files and settings")
-    need("@@ broken update is in" in read(pc), "a broken update is put in")
     def until_it_stays(name, seconds):
         """Every restart ends the virtual PC, so start it again until it keeps running."""
         nonlocal pc
@@ -554,13 +554,32 @@ state""")
             pc = PC(f"{name}-{n}", False)
             pc.watch(60, 10)
 
+    def without_a_start():
+        until_it_stays("nostart", 200)
+        need(login("up5", 200), "ProtOS starts again after the update that could not start")
+        need("@@ version original, files: papers changed" in read(pc), "the update that could not start has undone itself")
+
+    if THEN == "nostart":
+        need(pc.run("tester", PASSWORD, "quick.sh", "@@ quick-DONE", 3000), "an update that cannot even start is put in")
+        without_a_start()
+        pc.off()
+        return
+
+    need(pc.run("tester", PASSWORD, "up1.sh", "@@ up1-DONE", 3000), "the update gets ready")
+    need("@@ switched" in read(pc) and "@@ updated" in read(pc), "the update is downloaded and waits for the restart")
+    again("updated")
+    need(login("up2", 300), "ProtOS starts after the update")
+    need("@@ version 3, files: papers changed" in read(pc), "the new version runs, with all files and settings")
+    need("@@ rolled back" in read(pc), "going back is accepted")
+    again("back")
+    need(login("up3", 1500), "ProtOS starts after going back")
+    need("@@ version original, files: papers changed" in read(pc), "the old version runs again, with all files and settings")
+    need("@@ broken update is in" in read(pc), "a broken update is put in")
     until_it_stays("broken", 330)
     need(login("up4", 1500), "ProtOS starts again after the broken update")
     need("@@ version original, files: papers changed" in read(pc), "the broken update has undone itself")
     need("@@ update without a start is in" in read(pc), "an update that cannot even start is put in")
-    until_it_stays("nostart", 200)
-    need(login("up5", 200), "ProtOS starts again after the update that could not start")
-    need("@@ version original, files: papers changed" in read(pc), "the update that could not start has undone itself")
+    without_a_start()
     pc.key("ctrl", "alt", "f1")
     time.sleep(5)
     pc.shot("-end")
@@ -777,7 +796,7 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
         pc = into_windows(pc)
         pc.off()
         sys.exit(1 if failures else 0)
-    if THEN == "update":
+    if THEN in ("update", "nostart"):
         updates(pc)
         sys.exit(1 if failures else 0)
     if THEN:

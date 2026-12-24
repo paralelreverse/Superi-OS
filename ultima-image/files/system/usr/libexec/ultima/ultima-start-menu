@@ -55,7 +55,9 @@ chosen='  set protos_ok=1
   if [ "${boot_counter}" -a "${boot_counter}" != "-1" ]; then
     increment boot_counter
     save_env boot_counter
-  fi'
+  fi
+  set protos_tries=${protos_before}
+  save_env protos_tries'
 
 windows() {
   local dev
@@ -113,6 +115,22 @@ else
 fi
 set protos_ok=0
 save_env protos_ok
+# At shutdown greenboot writes down "fallback=1" for an update that has just been put in place, and takes it away
+# once the new version runs far enough to check itself. Until then nobody else counts: after three starts that
+# never got there, start the version before it. greenboot sees that and keeps it.
+set protos_before="\${protos_tries}"
+if [ "\${fallback}" = "1" ]; then
+  if [ "\${protos_tries}" = "3" ]; then
+    set default=1
+  elif [ "\${protos_tries}" = "2" ]; then
+    set protos_tries=3
+  elif [ "\${protos_tries}" = "1" ]; then
+    set protos_tries=2
+  else
+    set protos_tries=1
+  fi
+  save_env protos_tries
+fi
 if [ "\${protos_next}" ]; then
   set default="\${protos_next}"
   set timeout=1
@@ -139,6 +157,8 @@ else
 fi
 
 if [ -z "${1:-}" ]; then
+  # This start got far enough.
+  if grub2-editenv "$dir/grubenv" list | grep -q '^protos_tries='; then grub2-editenv "$dir/grubenv" unset protos_tries; fi
   mkdir -p /run/ultima
   if [ -n "$other" ] || [ -n "$(firmware_entry)" ]; then touch /run/ultima/windows; else rm -f /run/ultima/windows; fi
 fi
