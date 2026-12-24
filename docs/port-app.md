@@ -89,6 +89,8 @@ One small .NET Framework program, because that is part of Windows 10 and 11. For
 |---|---|
 | `scripts/test-port-scan.sh` | the scan and the move, on the disk of a real Windows with about 70 programs; the disk stays the same byte for byte |
 | `scripts/test-port-delete.sh` | nine wrong ways to delete are refused, the right one works; once more with an encrypted ProtOS |
+| `test-live-iso.py … setup-clicks` | after `test-windows-setup.ps1`: the PC starts the installer from its own disk, installs next to Windows, tidies up, moves everything, deletes Windows and starts again |
+| `test-live-iso.py … installed-use:windows_window` | the window "From Windows", clicked through |
 | `test-live-iso.py … apps-use:from_windows` | programs from the Windows disk open in ProtOS with their settings |
 | `test-live-iso.py … installed-use:windows_window` | the window, on an installed ProtOS |
 | `scripts/test-windows-setup.ps1` | ProtOS Setup on a virtual disk, in Windows |

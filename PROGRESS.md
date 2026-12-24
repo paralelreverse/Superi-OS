@@ -179,6 +179,9 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 - An app that uses the toolkit must end with `end_now()`; the usual way out crashes now and then in libwayland.
 - `oo7-daemon.service` keeps the passwords of apps and has to be enabled for all users. Since version 0.7 its socket wants GVariant messages, and it only accepts the person themself (root arrives as 65534).
 - The installer's `%post` runs without SELinux labels: `usermod` there left `/etc/shadow` as `etc_t`, and nobody could change their password. `setfiles` at its end puts that right; the part `installed-use:saving` checks it.
+- An update that crashes before the start check is counted by nobody in greenboot. `ultima-start-menu` counts it itself (`protos_tries`) and goes back after three; `installed-nostart` tests it.
+- The taskbar reads the list of icon folders once, at login. `ultima-icons.conf` makes the folder for the icons of Windows programs before that.
+- The installer locks the whole disk that it was started from. `ultima-image/live/own-partition.py` makes that only its own partition when ProtOS Setup has put it on the PC's disk.
 - `secure-clicks` and `secure-text` run a test with Secure Boot on, with the keys that PCs come with.
 - The menu at power-on is fixed (bootupd) and only reads `/boot/grub2/custom.cfg`. `ultima-start-menu` writes that file: basic graphics, Windows, and more time when the last start did not get as far as a login. "Restart into Windows" goes through it too.
 - Without `panic=10 rd.shell=0 rd.emergency=reboot` (`/usr/lib/bootc/kargs.d`) an update that cannot start hangs for ever, and greenboot never gets to its three tries.
@@ -188,6 +191,8 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 - `firewall-cmd --state` asks for the administrator's password, `--get-default-zone` does not.
 - A drop-down inside a clickable row of Settings opens in the wrong place (libcosmic); use `popup_dropdown`.
 - COSMIC's Terminal, panel and window manager are built from their own source with a small repair each (`ultima-image/build/*.py`). The build stops if a new version no longer fits the repair.
+
+**Moving from Windows** (`docs/port-app.md`): `ProtOS-Setup.exe` (`windows-setup/`, built with the ISO) installs from within Windows without a USB stick; the app "From Windows" (`ultima-from-windows`, `ultima-security/crates/ultima-port`) shows files and runs programs of the Windows on the same PC, moves everything over and deletes Windows. `scripts/test-windows-setup.ps1` and then `setup-clicks` go the whole way.
 
 **What remains:**
 1. Results from the real test PC (Gigabyte GB-BACE-3160, 4 GB, hard drive): speed, sound, Wi-Fi, Bluetooth, sleep.
