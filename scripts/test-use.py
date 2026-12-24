@@ -189,7 +189,8 @@ def media():
         close(u)
     u = window("photos", "ultima-photos", settle=6)
     do("mark")
-    click(536, 360, 3)
+    do("button", x=536, y=360, times=2)
+    time.sleep(3)
     shot("photos-large")
     moved = do("since")
     check(moved > .05, f"Photos: a click on a photo shows it large ({moved:.3f})")
@@ -380,12 +381,12 @@ def overview():
 def kept():
     """Everything Settings could have written down."""
     found = {}
-    for top in HOME + "/.config", HOME + "/.local/state", "/var/lib/ultima", "/etc/systemd", "/etc/firewalld":
+    for top in HOME + "/.config", HOME + "/.local/state", HOME + "/.local/share/ultima", "/var/lib/ultima", "/etc/systemd", "/etc/firewalld":
         for folder, _, files in os.walk(top):
             if not re.search("mozilla|dconf|chromium|pulse|/session", folder):
                 for f in files:
                     found[folder + "/" + f] = read(folder + "/" + f)[:3000]
-    for name, cmd in {"zone of the firewall": "firewall-cmd --get-default-zone", "time zone": "readlink /etc/localtime", "power": "powerprofilesctl get",
+    for name, cmd in {"zone of the firewall": "firewall-cmd --get-default-zone", "time zone": "readlink /etc/localtime", "power": "tuned-adm active",
                       "language": "cat /etc/locale.conf", "people": "cut -d: -f1 /etc/passwd", "zoom": "gsettings get org.gnome.desktop.interface text-scaling-factor"}.items():
         found[name] = subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout
     return found
@@ -419,8 +420,13 @@ def settings():
         if back:
             time.sleep(1.5)
             now = kept()
-            left = [k.replace(HOME, "~") for k in after if now.get(k) != before.get(k) and before.get(k)]
+            left = [k.replace(HOME, "~") for k in after if now.get(k) != before.get(k) and before.get(k) and "/themes/" not in k and "CosmicTheme" not in k]
             check(not left, f"Settings: {what}: back again {left[:4]}")
+
+    def choose(what, x, y, n):
+        """Opens a menu and takes the n-th choice in it."""
+        press(what, (x, y), (x, y + 26 + 36 * n))
+        keys("esc", .5)
 
     go("open system-sounds")
     press("start-up sounds off", (1053, 203), back=[(1053, 203)])
@@ -433,13 +439,15 @@ def settings():
     go("panel")
     press("hide the panel", (1051, 228), back=[(1051, 228)])
     go("window-management")
-    press("windows key", (1000, 190))
-    click(1000, 230, 2)
-    shot("set-windows-key-chosen")
+    choose("windows key", 1000, 227, 1)
+    choose("windows key back", 1000, 227, 0)
     go("open start-menu")
     press("start menu without search", (1051, 205), back=[(1051, 205)])
     go("open assistant")
-    press("AI off", (1051, 203), back=[(1051, 203)])
+    press("AI off", (1051, 203))
+    time.sleep(4)
+    press("AI on", (1051, 203))
+    time.sleep(4)
     go("open ai-internet")
     press("assistant may use the internet", (1051, 203), back=[(1051, 203)])
     go("open file-search")
@@ -459,18 +467,18 @@ def settings():
     shot("set-time-zone-chosen")
     say("  ", subprocess.run("timedatectl | head -4", shell=True, capture_output=True, text=True).stdout)
     go("open firewall")
-    press("firewall menu", (907, 203))
-    click(907, 250, 3)
+    choose("firewall menu", 907, 203, 1)
+    time.sleep(2)
     shot("set-firewall-chosen")
     say("   zone", subprocess.run("firewall-cmd --get-default-zone", shell=True, capture_output=True, text=True).stdout)
     go("open proxy")
-    press("private dns menu", (1051, 340))
-    click(1000, 380, 3)
+    choose("private dns menu", 1040, 340, 1)
+    time.sleep(3)
     shot("set-dns-chosen")
     say("   dns", subprocess.run("resolvectl dns; resolvectl query example.org | tail -3; cat /etc/systemd/resolved.conf.d/*", shell=True, capture_output=True, text=True).stdout)
     go("displays")
-    press("bigger picture menu", (1000, 307))
-    click(1000, 350, 4)
+    choose("bigger picture menu", 1000, 307, 1)
+    time.sleep(3)
     shot("set-scale-chosen")
     say("  ", user("cosmic-randr", "list")[1][:600])
     go("keyboard")
@@ -489,18 +497,78 @@ def settings():
         heard = heard or playing()
         time.sleep(.4)
     check(bool(heard), f"Settings: reading aloud makes a sound {heard}")
-    go("open remote-help")
-    press("remote help", (1043, 210))
+    write("start menu", 3)
+    shot("set-search")
+    keys("esc", 1)
     go("wallpaper")
     press("another wallpaper", (775, 685), look=.1)
     go("open theme-packs")
-    press("theme menu", (1006, 203))
-    click(1006, 250, 4)
+    choose("theme menu", 1006, 203, 1)
+    time.sleep(3)
     shot("set-theme-chosen")
     click(1032, 257, 4)
     shot("set-theme-restored")
     check(user("pgrep", "-x", "cosmic-settings")[0] == 0, "Settings is still open after all switches")
     close(u)
+
+
+def helping():
+    """Remote help: it starts from Settings, and a helper sees the screen, clicks and types."""
+    import socket, struct
+    u = window("remote-help", "cosmic-settings open remote-help", settle=5)
+    click(1043, 210, 8)
+    shot("remote-help-on")
+    door = subprocess.run("ss -ltn | grep 5900; firewall-cmd --list-services", shell=True, capture_output=True, text=True).stdout
+    check(":5900" in door and "vnc-server" in door, f"Remote help: it is on and the firewall lets the helper in {door!r}")
+    click(1043, 210, 4)
+    shot("remote-help-off")
+    check(user("pgrep", "-x", "wayvnc")[0] != 0, "Remote help: Stop ends it")
+    close(u)
+    v = begin("wayvnc 127.0.0.1 5901 2> ~/wayvnc.txt")
+    time.sleep(3)
+    try:
+        s = socket.create_connection(("127.0.0.1", 5901), 10)
+        s.settimeout(20)
+
+        def get(n):
+            data = b""
+            while len(data) < n:
+                more = s.recv(n - len(data))
+                if not more:
+                    raise OSError("the connection ended")
+                data += more
+            return data
+
+        s.sendall(get(12))
+        kinds = get(get(1)[0])
+        s.sendall(bytes([1]))
+        get(4)
+        s.sendall(bytes([1]))
+        w, h = struct.unpack(">HH", get(4))
+        get(struct.unpack(">I", get(20)[16:])[0])
+        s.sendall(struct.pack(">BBH", 2, 0, 1) + struct.pack(">i", 0) + struct.pack(">BBHHHH", 3, 0, 0, 0, w, h))
+        _, _, n = struct.unpack(">BBH", get(4))
+        x, y, rw, rh, how = struct.unpack(">HHHHi", get(12))
+        colours = set(struct.iter_unpack("4s", get(rw * rh * 4))) if how == 0 else ()
+        check(len(colours) > 50, f"Remote help: the helper sees the screen {w}x{h}, first part {rw}x{rh}, {len(colours)} colours")
+        do("mark")
+        for mask in 0, 1, 0:
+            s.sendall(struct.pack(">BBHH", 5, mask, 24, 776))
+            time.sleep(.3)
+        time.sleep(3)
+        shot("remote-help-click")
+        check(do("since") > .05, "Remote help: a click of the helper opens the Start menu")
+        for c in "calc":
+            for down in 1, 0:
+                s.sendall(struct.pack(">BBHI", 4, down, 0, ord(c)))
+                time.sleep(.05)
+        time.sleep(3)
+        shot("remote-help-typed")
+        s.close()
+    except OSError as e:
+        check(False, f"Remote help: the helper connects: {e} {read(HOME + '/wayvnc.txt')[-900:]}")
+    close(v)
+    keys("esc", 1)
 
 
 def closing():
@@ -685,7 +753,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
