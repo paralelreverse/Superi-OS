@@ -14,7 +14,7 @@ function Files { (Get-ChildItem P:\Users -Recurse -File | Get-FileHash | ForEach
 foreach ($page in 'check', 'trouble', 'room', 'work', 'ready', 'problem') { Start-Process $Exe -ArgumentList "/show:$page", "/picture:$here\setup-$page.png" -Wait }
 Ok 'the window draws all its pages' ((Get-ChildItem setup-*.png).Count -eq 6)
 
-"create vdisk file=`"$disk`" maximum=92160 type=expandable`nselect vdisk file=`"$disk`"`nattach vdisk`nconvert gpt`ncreate partition efi size=100`nformat quick fs=fat32 label=SYSTEM`ncreate partition msr size=16`ncreate partition primary size=91300`nformat quick fs=ntfs label=Windows`nassign letter=P`ncreate partition primary size=600`nset id=de94bba4-06d1-4d40-a16a-bfd50179d6ac" | Set-Content dp.txt -Encoding ascii
+"create vdisk file=`"$disk`" maximum=92160 type=expandable`nselect vdisk file=`"$disk`"`nattach vdisk`nconvert gpt`nselect partition 1`ndelete partition override`ncreate partition efi size=100`nformat quick fs=fat32 label=SYSTEM`ncreate partition msr size=16`ncreate partition primary size=91300`nformat quick fs=ntfs label=Windows`nassign letter=P`ncreate partition primary size=600`nset id=de94bba4-06d1-4d40-a16a-bfd50179d6ac" | Set-Content dp.txt -Encoding ascii
 diskpart /s dp.txt | Out-Host
 $n = (Get-Partition -DriveLetter P).DiskNumber
 New-Item -ItemType Directory P:\Users\Anna\Documents, P:\Users\Anna\Pictures, P:\Windows\System32 -Force | Out-Null

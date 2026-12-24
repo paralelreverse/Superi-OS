@@ -262,7 +262,7 @@ try {{
   $names = @{{ 'BOOTX64.EFI' = 'shimx64.efi'; 'grubx64.efi' = 'grubx64.efi'; 'mmx64.efi' = 'mmx64.efi' }}
   foreach ($n in $names.Keys) {{ [IO.File]::WriteAllBytes(""$to\$($names[$n])"", [IO.File]::ReadAllBytes(""${{letter}}:\EFI\BOOT\$n"")) }}
   $menu = [IO.File]::ReadAllText(""${{letter}}:\EFI\BOOT\grub.cfg"")
-  $menu = $menu.Replace('set timeout=8', 'set timeout=3').Replace('rd.live.image', 'rd.live.image protos.setup=1')
+  $menu = $menu.Replace('set timeout=8', 'set timeout=3').Replace('rd.live.image', 'rd.live.image protos.setup=1').Replace('Check this USB stick', 'Check the installer')
   [IO.File]::WriteAllText(""$to\grub.cfg"", $menu)
 }} finally {{ [void](Dismount-DiskImage -ImagePath {quoted}) }}");
         }

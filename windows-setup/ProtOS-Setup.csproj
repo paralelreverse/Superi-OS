@@ -10,6 +10,7 @@
     <AssemblyName>ProtOS-Setup</AssemblyName>
     <RootNamespace>ProtOS</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>protos.ico</ApplicationIcon>
     <Product>ProtOS Setup</Product>
     <AssemblyTitle>ProtOS Setup</AssemblyTitle>
     <Version>0.1.0</Version>

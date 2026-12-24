@@ -93,7 +93,7 @@ namespace ProtOS
             var row = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, BackColor = Card, Margin = new Padding(0, 0, 0, 8), Padding = new Padding(12, 9, 12, 5), MinimumSize = new Size(Wide, 0), MaximumSize = new Size(Wide, 0) };
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            row.Controls.Add(new Label { Text = sign.ToString(), AutoSize = true, ForeColor = sign == '✓' ? Gold : Alarm, Font = new Font("Segoe UI Symbol", 12f) }, 0, 0);
+            row.Controls.Add(new Label { Text = sign.ToString(), AutoSize = true, ForeColor = sign == '✓' || char.IsDigit(sign) ? Gold : Alarm, Font = new Font("Segoe UI Symbol", 12f) }, 0, 0);
             var words = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0) };
             foreach (var l in new[] { Words(title, Bright, 10.5f, true), below == null ? null : Words(below, Quiet, 9.5f) }.Where(l => l != null))
             {

@@ -19,16 +19,24 @@ setup=$(lsblk -nrpo NAME,PARTTYPE "$disk" | awk -v kind="$kind" 'tolower($2) == 
 if findmnt -S "$setup" > /dev/null; then say "$setup is in use"; exit 0; fi
 
 say "taking away the installer in $setup"
-old=$(sys "$setup" partition)
-wipefs --quiet --all --force "$setup" && sfdisk --quiet --no-reread --force --delete "$disk" "$old" || exit 1
-# The kernel usually knows by now.
-if [ -e "/sys/class/block/${setup##*/}" ]; then partx --delete --nr "$old" "$disk"; fi
+old=$(sys "$setup" partition); before=$(sys "$part" size)
+wipefs --quiet --all --force "$setup" || exit 1
+# First the kernel forgets it. Whatever looks at new partitions can hold it for a moment.
+for _ in {1..20}; do
+  udevadm settle --timeout=5
+  partx --delete --nr "$old" "$disk" 2> /dev/null
+  [ -e "/sys/class/block/${setup##*/}" ] || break
+  sleep .5
+done
+sfdisk --quiet --no-reread --no-tell-kernel --force --delete "$disk" "$old" || exit 1
 
-# Is the room behind ProtOS free now? Then ProtOS takes it, up to the next partition.
-before=$(sys "$part" size); number=$(sys "$part" partition)
-if echo ', +' | sfdisk --quiet --no-reread --force -N "$number" "$disk" && { partx --update --nr "$number" "$disk"; [ "$(sys "$part" size)" -gt "$before" ]; }; then
-  if [ "$root" = "$part" ]; then btrfs filesystem resize max /var; else mkdir -p "${later%/*}"; touch "$later"; fi
-fi
+# Then ProtOS takes the room, up to the next partition. If the kernel does not go along, or the disk is encrypted,
+# the partition has its new size at the next start, and the file system follows then.
+mkdir -p "${later%/*}"; touch "$later"
+number=$(sys "$part" partition)
+echo ', +' | sfdisk --quiet --no-reread --no-tell-kernel --force -N "$number" "$disk"
+partx --update --nr "$number" "$disk"
+if [ "$root" = "$part" ] && [ "$(sys "$part" size)" -gt "$before" ]; then btrfs filesystem resize max /var && rm "$later"; fi
 
 # The first step on the start partition, and the entry in the PC's own start list.
 for esp in /boot/efi /efi; do rm -rf "$esp/EFI/ProtOS-Setup" 2> /dev/null; done
