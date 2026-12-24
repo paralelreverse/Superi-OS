@@ -520,10 +520,15 @@ def helping():
     shot("remote-help-on")
     door = subprocess.run("ss -ltn | grep 5900; firewall-cmd --list-services", shell=True, capture_output=True, text=True).stdout
     check(":5900" in door and "vnc-server" in door, f"Remote help: it is on and the firewall lets the helper in {door!r}")
-    click(1043, 210, 4)
+    # The sentence with the password is above it now.
+    for y in 272, 293, 314, 336:
+        if user("pgrep", "-x", "wayvnc")[0] == 0:
+            click(1043, y, 4)
     shot("remote-help-off")
     check(user("pgrep", "-x", "wayvnc")[0] != 0, "Remote help: Stop ends it")
     close(u)
+    subprocess.run("pkill -x wayvnc", shell=True)
+    time.sleep(1)
     v = begin("wayvnc 127.0.0.1 5901 2> ~/wayvnc.txt")
     time.sleep(3)
     try:
@@ -670,7 +675,7 @@ def new_password():
 
 
 # Where to click on the page "You and other people" and in its dialog.
-PASSWORD = {"change": (1001, 386), "fields": [(640, 330), (640, 390), (640, 450)], "save": (770, 520)}
+PASSWORD = {"change": (1001, 386), "fields": [(640, 304), (640, 380), (640, 456)], "save": (868, 528)}
 
 
 # Where to click in the full window of Backup & Recovery.

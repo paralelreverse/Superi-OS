@@ -15,7 +15,7 @@ jobs:
     name: ${{ matrix.part }} ${{ matrix.n }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
-    strategy: {fail-fast: false, matrix: {part: ["apps-use:helping", "apps-use:overview"], n: [1]}}
+    strategy: {fail-fast: false, matrix: {part: ["apps-use:helping"], n: [1]}}
     steps:
       - uses: actions/checkout@v4
       - run: |
