@@ -487,11 +487,6 @@ def settings():
     time.sleep(3)
     shot("set-dns-chosen")
     say("   dns", subprocess.run("resolvectl dns; resolvectl query example.org | tail -3; cat /etc/systemd/resolved.conf.d/*", shell=True, capture_output=True, text=True).stdout)
-    go("displays")
-    choose("bigger picture menu", 1035, 307, 1)
-    time.sleep(3)
-    shot("set-scale-chosen")
-    say("  ", user("cosmic-randr", "list")[1][:600])
     go("keyboard")
     click(1027, 276, 2)
     write("slovak", 2)
@@ -527,6 +522,11 @@ def settings():
     keys("esc", 1)
     click(1032, 327, 5)
     shot("set-theme-restored")
+    go("displays")          # last: afterwards everything is somewhere else on the screen
+    choose("bigger picture menu", 1035, 307, 1)
+    time.sleep(3)
+    shot("set-scale-chosen")
+    say("  ", user("cosmic-randr", "list")[1][:600])
     check(user("pgrep", "-x", "cosmic-settings")[0] == 0, "Settings is still open after all switches")
     close(u)
 
