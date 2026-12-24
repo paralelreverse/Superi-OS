@@ -551,11 +551,20 @@ def helping():
         s.sendall(bytes([1]))
         w, h = struct.unpack(">HH", get(4))
         get(struct.unpack(">I", get(20)[16:])[0])
-        s.sendall(struct.pack(">BBH", 2, 0, 1) + struct.pack(">i", 0) + struct.pack(">BBHHHH", 3, 0, 0, 0, w, h))
-        _, _, n = struct.unpack(">BBH", get(4))
-        x, y, rw, rh, how = struct.unpack(">HHHHi", get(12))
-        colours = set(struct.iter_unpack("4s", get(rw * rh * 4))) if how == 0 else ()
-        check(len(colours) > 50, f"Remote help: the helper sees the screen {w}x{h}, first part {rw}x{rh}, {len(colours)} colours")
+        s.sendall(struct.pack(">BBH", 2, 0, 1) + struct.pack(">i", 0))
+        colours, pictures, end = set(), 0, time.time() + 25
+        while len(colours) < 50 and time.time() < end:      # the first picture may still be empty
+            s.sendall(struct.pack(">BBHHHH", 3, 0, 0, 0, w, h))
+            kind = get(1)[0]
+            if kind == 0:
+                for _ in range(struct.unpack(">H", get(3)[1:])[0]):
+                    _, _, rw, rh, how = struct.unpack(">HHHHi", get(12))
+                    colours |= set(struct.iter_unpack("4s", get(rw * rh * 4))) if how == 0 else set()
+                pictures += 1
+            elif kind == 3:
+                get(struct.unpack(">I", get(7)[3:])[0])
+            time.sleep(1)
+        check(len(colours) > 50, f"Remote help: the helper sees the screen {w}x{h}, {len(colours)} colours after {pictures} pictures {read(HOME + '/wayvnc.txt')[-600:]}")
         do("mark")
         for mask in 0, 1, 0:
             s.sendall(struct.pack(">BBHH", 5, mask, 24, 776))
@@ -684,6 +693,8 @@ SAVING = {"choose": [(1167, 165)], "passwords": [(600, 443), (600, 485)], "go": 
 
 def windows():
     """Real Windows programs: an installer with a window, a program without one, a file saved in it."""
+    f = "/usr/libexec/ultima/ultima-windows-run"
+    say(subprocess.run(f"curl -sSf -o /var/tmp/wr http://10.0.2.2:8000/windows-run.txt && chmod 755 /var/tmp/wr && chcon --reference={f} /var/tmp/wr && mount --bind /var/tmp/wr {f} && grep -c mono {f}", shell=True, capture_output=True, text=True))
     for name in "npp.exe", "7z.exe", "putty.exe":
         user("curl", "-sSf", "--create-dirs", "-o", f"{HOME}/Downloads/{name}", f"http://10.0.2.2:8000/samples/windows/{name}")
     menu = HOME + "/.local/share/applications"
