@@ -19,9 +19,10 @@ INSTALL = sys.argv[3] if len(sys.argv) > 3 else ""
 BASIC = INSTALL.startswith("basic-")            # basic-apps-use:panel: starts with "basic graphics" from the menu
 SECURE = ".ms" if INSTALL.startswith("secure-") else ""   # secure-clicks: Secure Boot is on, with the keys that PCs come with
 BESIDE = INSTALL.startswith("beside-")          # beside-clicks: Windows gets smaller and stays
+SETUP = INSTALL.startswith("setup-")            # setup-clicks: ProtOS Setup has put the installer on the disk of Windows (test-windows-setup.ps1)
 OLD_WINDOWS = INSTALL.startswith("windows-") or BESIDE    # windows-clicks: the disk is full of an old Windows, which goes away
 ENCRYPTED = INSTALL.startswith("encrypted-")    # encrypted-clicks: the disk gets a password
-INSTALL = INSTALL.removeprefix("secure-").removeprefix("encrypted-").removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
+INSTALL = INSTALL.removeprefix("secure-").removeprefix("encrypted-").removeprefix("basic-").removeprefix("windows-").removeprefix("beside-").removeprefix("setup-")
 PASSWORD = "protostest1"
 SLOW = float(os.environ.get("SLOW", "1"))      # stretches every wait
 os.makedirs("shots", exist_ok=True)
@@ -134,6 +135,8 @@ class PC:
         if INSTALL == "apps-use:backup" or THEN == "use:saving" and not with_iso:
             subprocess.run("truncate -s 3G second.img && mkfs.exfat -L Backup second.img > /dev/null", shell=True, check=True)
             cmd += ["-drive", "if=none,id=second,format=raw,file=second.img", "-device", "usb-storage,bus=xhci.0,drive=second,removable=on"]
+        if INSTALL == "apps-use:from_windows" or INSTALL == "apps-use:windows_window" or THEN == "use:windows_window" and not with_iso:   # made by make-test-windows.ps1
+            cmd += ["-drive", "if=none,id=windows,format=vhdx,snapshot=on,file=windows.vhdx", "-device", "virtio-blk-pci,drive=windows"]
         if FIRMWARE == "uefi":
             if not os.path.exists("vars.fd"):
                 subprocess.run(["cp", f"/usr/share/OVMF/OVMF_VARS_4M{SECURE}.fd", "vars.fd"], check=True)
@@ -234,7 +237,36 @@ class PC:
             self.key(*how["names"].split())
         elif what == "type":
             self.type(how["text"])
+        elif what == "find":
+            return self.find(how["colour"])
         return 0
+
+    def find(self, colour):
+        """Middle of the lowest button of that colour, as x * 1000 + y; 0 if there is none."""
+        fits = {"gold": lambda r, g, b: abs(r - 212) + abs(g - 168) + abs(b - 83) < 24,
+                "red": lambda r, g, b: r > 90 and r - g > 30 and r - b > 30 and abs(g - b) < 45}[colour]
+        data, rows = self.screen_all(), []
+        for y in range(40, 740):
+            line, start, best = data[y * 3840:(y + 1) * 3840], None, (0, 0)
+            for x in range(0, 1281):
+                if x < 1280 and fits(*line[x * 3:x * 3 + 3]):
+                    start = x if start is None else start
+                elif start is not None:
+                    best, start = max(best, (x - start, start)), None
+            if best[0] >= 60:
+                rows.append((y, best[1], best[1] + best[0]))
+        found = []
+        for y, left, right in rows:         # the writing on a button interrupts its rows
+            if found and y - found[-1][1] < 24 and left < found[-1][3] and right > found[-1][2]:
+                found[-1][1:] = [y, min(left, found[-1][2]), max(right, found[-1][3])]
+            else:
+                found.append([y, y, left, right])
+        found = [f for f in found if f[1] - f[0] >= 20]
+        return (found[-1][2] + found[-1][3]) // 2 * 1000 + (found[-1][0] + found[-1][1]) // 2 if found else 0
+
+    def screen_all(self):
+        self.call("screendump", filename=os.path.abspath("now.ppm"))
+        return open("now.ppm", "rb").read().split(b"\n", 3)[3]
 
     def lit(self):
         """Is there a picture on the screen, or is it black?"""
@@ -481,6 +513,57 @@ echo "@@ no chip: $(udevadm test --action=add $card 2>&1 | grep -E "modprobe wl|
     return pc
 
 
+def without_windows(pc):
+    """Move everything over and delete the Windows next to ProtOS. Then ProtOS is on two partitions, and has to start."""
+    def desktop():
+        pc.watch(60, 5)
+        pc.watch(30, 10)
+        pc.type(PASSWORD + "\n")
+        pc.watch(40, 5)
+        time.sleep(40)
+
+    open("www/gone.sh", "w").write(r"""exec > /dev/ttyS0 2>&1; export LC_ALL=C
+b=/usr/bin; h=/usr/libexec/ultima
+if [ ! -x $h/ultima-port-helper ]; then      # not in this ISO yet
+  b=/var/tmp/port; h=$b; mkdir -p $b; for f in ultima-port ultima-port-helper; do curl -s 10.0.2.2:8000/$f > $b/$f; done; chmod -R a+rx $b
+fi
+me() { runuser -u tester -- env HOME=/home/tester XDG_RUNTIME_DIR=/run/user/1000 "$@"; }
+export PKEXEC_UID=$(id -u tester)
+$h/ultima-port-helper attach; w=$(findmnt -nro SOURCE /var/mnt/windows); echo "Windows is on $w"; before=$(df --output=size -BG /var | tail -1)
+me $b/ultima-port move | tail -30; me $b/ultima-port status | cut -c1-1500; echo
+cp /boot/grub2/custom.cfg /tmp/custom.cfg
+$h/ultima-port-helper look $w; echo; $h/ultima-port-helper delete $w --lost 0 && echo "@@ deleted"
+lsblk -o NAME,SIZE,FSTYPE,PARTTYPENAME; btrfs filesystem show /var; echo "before $before now $(df --output=size -BG /var | tail -1)"; cat /etc/fstab; efibootmgr; cat /etc/kernel/cmdline /proc/cmdline 2>/dev/null
+echo "@@ GONE-DONE"
+""")
+    open("www/later.sh", "w").write(r"""exec > /dev/ttyS0 2>&1; export LC_ALL=C
+btrfs filesystem show /var; df -h /var; lsblk -o NAME,SIZE,FSTYPE; systemctl --failed --no-pager; cat /boot/grub2/custom.cfg; journalctl -b -p err --no-pager | tail -20
+[ "$(btrfs filesystem show /var | grep -c 'path ')" = 2 ] && [ $(df --output=size -BG /var | tail -1 | tr -d ' G') -ge 80 ] && echo "@@ has the room"
+[ "$(find /home/tester -name '*.jpg' -size +40M | wc -l)" = 20 ] && find /home/tester -name letter.txt -exec grep -h "Dear Bob" {} + && find /home/tester -name memo.txt -exec grep -h "do not lose" {} + && echo "@@ files are here"
+btrfs scrub start -B /var | tail -4
+grep -q -- "--id windows" /boot/grub2/custom.cfg || echo "@@ no Windows in the start menu"
+echo "@@ LATER-DONE"
+""")
+    desktop()
+    need(pc.run("tester", PASSWORD, "gone.sh", "@@ GONE-DONE", 400) and "@@ deleted" in read(pc), "everything is moved over and Windows is deleted")
+    pc.type("sudo systemctl reboot\n")
+    time.sleep(5)
+    pc.type(PASSWORD + "\n")
+    try:
+        pc.vm.wait(180)
+    except subprocess.TimeoutExpired:
+        pc.shot("-no-restart")
+    pc.off()
+    pc = PC("alone", False)
+    desktop()
+    need(pc.run("tester", PASSWORD, "later.sh", "@@ LATER-DONE", 300), "without Windows ProtOS starts, on two partitions")
+    need("@@ has the room" in read(pc), "ProtOS has the room of Windows")
+    need("@@ files are here" in read(pc), "the files from Windows are in ProtOS")
+    need("no errors found" in read(pc), "the file system is healthy")
+    need("@@ no Windows in the start menu" in read(pc), "the start menu does not offer Windows any more")
+    return pc
+
+
 def updates(pc):
     """An update, the way back, and an update that is broken and has to undo itself."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -593,17 +676,26 @@ def read(pc):
 THEN = ""
 if INSTALL.startswith("installed-"):       # installed-use:store: like text, then that part of test-apps.py on the installed system
     INSTALL, THEN = "text", INSTALL[10:]
-subprocess.run(["truncate", "-s", "64G", "disk.img"], check=True)
-if OLD_WINDOWS:
+if not SETUP:
+    subprocess.run(["truncate", "-s", "64G", "disk.img"], check=True)
+if OLD_WINDOWS or SETUP:
     # A stand-in for Windows: it writes one line where the test can read it, and waits.
     open("windows.cfg", "w").write("serial --unit=0 --speed=115200\nterminal_output serial console\necho WINDOWS STARTS HERE\nsleep 600\n")
     subprocess.run("grub-mkstandalone -O x86_64-efi -o windows.efi --modules='serial terminal echo sleep' boot/grub/grub.cfg=windows.cfg", shell=True, check=True)
+if SETUP:
+    subprocess.run("""set -e; qemu-img convert -O raw pc.vhdx disk.img; rm pc.vhdx; mkdir -p mnt; sfdisk -l disk.img
+l=$(sudo losetup -fP --show disk.img); sudo mount ${l}p1 mnt; sudo mkdir -p mnt/EFI/Microsoft/Boot; sudo cp windows.efi mnt/EFI/Microsoft/Boot/bootmgfw.efi; find mnt; sudo umount mnt; sudo losetup -d $l""", shell=True, check=True)
+    # What the Windows program writes into the start list of a real PC.
+    var = lambda name, data: {"name": name, "guid": "8be4df61-93ca-11d2-aa0d-00e098032b8c", "attr": 7, "data": data.hex()}
+    json.dump({"version": 2, "variables": [var("Boot0050", open("entry.bin", "rb").read()), var("BootNext", b"\x50\x00")]}, open("next.json", "w"))
+    subprocess.run(["virt-fw-vars", "-i", f"/usr/share/OVMF/OVMF_VARS_4M{SECURE}.fd", "-o", "vars.fd", "--set-json", "next.json"], check=True)
+elif OLD_WINDOWS:
     subprocess.run("""set -e; printf 'label: gpt\nsize=100M,type=U\nsize=16M,type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE\ntype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n' | sfdisk -q disk.img
 l=$(sudo losetup -fP --show disk.img); sudo mkfs.vfat -n SYSTEM ${l}p1 > /dev/null; sudo mkfs.ntfs -Q -L Windows ${l}p3 > /dev/null; mkdir -p mnt
 sudo mount ${l}p1 mnt; sudo mkdir -p mnt/EFI/Microsoft/Boot; sudo cp windows.efi mnt/EFI/Microsoft/Boot/bootmgfw.efi; sudo umount mnt
 sudo ntfs-3g ${l}p3 mnt; sudo mkdir -p mnt/Windows/System32 mnt/Users/Anna/Documents; echo old | sudo tee mnt/Users/Anna/Documents/old.txt; sudo umount mnt; sudo losetup -d $l
 """, shell=True, check=True)
-pc = PC("live", True)
+pc = PC("live", not SETUP)
 pc.watch(12, 3)
 if BASIC:
     pc.key("down")
@@ -792,8 +884,23 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
     need("cosmic-panel" in read(pc), "installed system reaches the desktop")
     if ENCRYPTED:
         need("crypto_LUKS" in read(pc), "the disk is encrypted")
-    if BESIDE:
+    if SETUP:
+        open("www/room.sh", "w").write("""exec > /dev/ttyS0 2>&1; export LC_ALL=C SYSTEMD_PAGER=cat
+systemctl status ultima-setup-cleanup | head -20; lsblk -b -o NAME,SIZE,PARTTYPE,FSTYPE,LABEL; df -h /var; efibootmgr; ls -R /boot/efi/EFI | head -40
+lsblk -nro PARTTYPE | grep -qi 50726f74 || echo "@@ installer is gone"
+[ $(df --output=size -B1G /var | tail -1) -ge 50 ] && echo "@@ ProtOS has grown"
+[ -e /boot/efi/EFI/ProtOS-Setup ] || echo "@@ first step is gone"
+d=$(lsblk -nrpo NAME,FSTYPE | awk '$2 == "ntfs" { print $1; exit }'); mkdir -p /run/w; mount -t ntfs3 -o ro $d /run/w && cat /run/w/Users/Anna/Documents/letter.txt && ls /run/w/Users/Anna/Pictures | wc -l
+echo "@@ ROOM-DONE"
+""")
+        need(pc.run("tester", PASSWORD, "room.sh", "@@ ROOM-DONE", 90), "ProtOS runs from the disk")
+        need("Dear Bob" in read(pc), "the files of Windows are still there")
+        need("@@ installer is gone" in read(pc) and "@@ first step is gone" in read(pc), "the installer has taken itself off the disk")
+        need("@@ ProtOS has grown" in read(pc), "ProtOS has its room")
+    if BESIDE or SETUP:
         pc = into_windows(pc)
+        if SETUP:
+            pc = without_windows(pc)
         pc.off()
         sys.exit(1 if failures else 0)
     if THEN in ("update", "nostart"):

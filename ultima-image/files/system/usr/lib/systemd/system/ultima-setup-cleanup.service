@@ -1,0 +1,14 @@
+[Unit]
+Description=Take the installer off the disk after ProtOS Setup
+ConditionPathExists=/run/ostree-booted
+ConditionPathExists=!/run/initramfs/live
+RequiresMountsFor=/boot/efi /var
+After=multi-user.target greenboot-healthcheck.service
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/bash -c 'test -e /var/lib/ultima/grow-at-next-start || lsblk -nro PARTTYPE | grep -qi 50726f74-4f53-4e65-7874-536574757001'
+ExecStart=/usr/libexec/ultima/ultima-setup-cleanup
+
+[Install]
+WantedBy=graphical.target

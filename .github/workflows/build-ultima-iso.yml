@@ -81,6 +81,16 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # For PCs with Windows: puts the installer on the disk, without a USB stick.
+  windows-program:
+    name: ProtOS Setup for Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet build windows-setup -c Release -o out
+      - uses: actions/upload-artifact@v7
+        with: {path: out/ProtOS-Setup.exe, archive: false, if-no-files-found: error, retention-days: 14}
+
   test:
     name: Test (${{ matrix.firmware }} ${{ matrix.install }}${{ matrix.pc }})
     needs: iso

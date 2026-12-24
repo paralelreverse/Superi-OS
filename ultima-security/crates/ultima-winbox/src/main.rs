@@ -78,7 +78,16 @@ impl Winbox {
         fs::create_dir_all(&self.root)?;
         fs::create_dir_all(&self.paths.shared_dir)?;
         programs::prepare_prefix(&self.root)?;
-        let (args, drives) = build_winbox_bwrap_args(&self.slug, &self.policy, &self.paths, installer, inner);
+        let (mut args, drives) = build_winbox_bwrap_args(&self.slug, &self.policy, &self.paths, installer, inner);
+        for folder in programs::from_windows(&self.root) {
+            if !folder.from.is_dir() {
+                return Err(io::Error::new(io::ErrorKind::NotFound, "The disk with Windows is not there. This program is still on it."));
+            }
+            // Right after the folder of the box itself, which it lies in.
+            let at = args.iter().position(|a| a == "WINEPREFIX").map_or(0, |n| n + 2);
+            let bind = ["--ro-bind".to_string(), folder.from.to_string_lossy().into(), folder.to.to_string_lossy().into()];
+            args.splice(at..at, bind);
+        }
         sync_wine_dosdevices(&programs::prefix_dir(&self.root).join("dosdevices"), &drives, installer.is_some())?;
         Ok(build_systemd_scoped_winbox_args(&format!("app-ultima-bottle-{}{suffix}.scope", self.slug), &args))
     }
@@ -175,6 +184,26 @@ impl Winbox {
     }
 }
 
+/// The first start of a program that `ultima-port` has taken along from Windows.
+fn adopt(raw_slug: &str) -> Result<Vec<Program>, String> {
+    let winbox = Winbox::new(raw_slug);
+    let mut found = programs::load(&winbox.root);
+    if found.is_empty() {
+        return Err("There is nothing to set up.".into());
+    }
+    let argv = winbox.command(&words(&[INSIDE, "adopt"]), None, "").map_err(|e| e.to_string())?;
+    let status = Command::new(&argv[0]).args(&argv[1..]).stdin(Stdio::null()).stdout(Stdio::null()).status().map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err("Its settings could not be taken along.".into());
+    }
+    // One picture is enough: further entries mostly open the same program.
+    found[0].icon = winbox.picture_of(&found[0].windows_path.clone());
+    let picture = found[0].icon.clone();
+    found.iter_mut().for_each(|p| p.icon = picture.clone());
+    winbox.publish(&found);
+    Ok(found)
+}
+
 fn install(args: &[String]) -> Result<Vec<Program>, String> {
     let (Some(raw_slug), Some(file)) = (args.get(1), args.get(2)) else {
         return Err("Usage: ultima-winbox install-exe <slug> <file> [--name <name>] [--run-once] [--network]".into());
@@ -224,6 +253,11 @@ fn main() -> ExitCode {
             tell(&result);
             if result.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
+        Some("adopt") if args.len() > 1 => {
+            let result = adopt(&args[1]);
+            tell(&result);
+            if result.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+        }
         Some(sub @ ("run" | "print-args")) if args.len() > 1 => {
             let winbox = Winbox::new(&args[1]);
             let n: usize = parse_flag_value(&args, "--program").and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -243,6 +277,11 @@ fn main() -> ExitCode {
                 Ok(argv) => exec_command(&argv),
                 Err(e) => {
                     eprintln!("ultima-winbox: {e}");
+                    // From the start menu nobody sees the line above.
+                    if sub == "run" {
+                        let name = programs::load(&winbox.root).first().map(|p| p.name.clone()).unwrap_or_default();
+                        let _ = Command::new("notify-send").args(["--app-name=Windows programs", &format!("{name} cannot be opened"), &e.to_string()]).status();
+                    }
                     ExitCode::FAILURE
                 }
             }
@@ -260,7 +299,7 @@ fn main() -> ExitCode {
             exec_command(&build_systemd_scoped_winbox_args(&scope, &bwrap_args))
         }
         _ => {
-            eprintln!("Usage: ultima-winbox <run|install-exe|umu|print-args> ...");
+            eprintln!("Usage: ultima-winbox <run|install-exe|adopt|umu|print-args> ...");
             ExitCode::FAILURE
         }
     }

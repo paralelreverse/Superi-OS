@@ -60,6 +60,7 @@ if rpm -q anaconda-webui; then echo "web installer"; else echo "classic installe
 
 # While the system is copied, the installer showed one line that never changed. Say how far it is.
 python3 /tmp/live/progress.py
+python3 /tmp/live/own-partition.py
 du -sxB1 --exclude=/proc --exclude=/sys --exclude=/tmp / | cut -f1 > /usr/share/ultima/size-all
 du -sxB1 /usr/share/ultima/ai | cut -f1 > /usr/share/ultima/size-ai
 

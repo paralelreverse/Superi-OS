@@ -811,6 +811,176 @@ def windows():
     say(user("sh", "-c", "du -sh ~/.local/share/ultima/winapps/*")[1])
 
 
+def from_windows():
+    """The disk of a real Windows is in the PC: its programs run from there, and its files open."""
+    run = lambda c: (lambda r: (r.stdout + r.stderr).strip())(subprocess.run(c, shell=True, capture_output=True, text=True))
+    windows, menu, apps = "/var/mnt/windows", HOME + "/.local/share/applications", HOME + "/.local/share/ultima/winapps"
+    port = next((p for p in ("/usr/bin/ultima-port", "/usr/local/bin/ultima-port") if os.path.exists(p)), "ultima-port")
+    part = run("blkid -L Windows")
+    say(run(f"mkdir -p {windows}; mount -t ntfs3 -o ro,nosuid,nodev,uid={WHO.pw_uid},gid={WHO.pw_gid} {part} {windows}; findmnt {windows}; ls {windows}/Users"))
+    before = run(f"sha256sum {part} | cut -c1-20")
+    code, out, err = user(port, "scan", windows, "--json")
+    check(code == 0, f"From Windows: the scan works {err[-500:]}")
+    found = json.loads(out or '{"programs": []}')
+    say(user(port, "link", windows))
+    check("Anna" in user("sh", "-c", "cat ~/Documents/*/Letters/*")[1], "From Windows: a letter opens through the shortcut")
+    u = window("from-windows-files", f"gio open '{HOME}/Documents/From Windows'", settle=5)
+    close(u)
+
+    def carry(start):
+        name = next((p["name"] for p in found["programs"] if p["name"].startswith(start)), "")
+        began = time.time()
+        code, out, err = user(port, "carry", windows, "--program", name)
+        slug = out.strip().split("\n")[-1]
+        say("  ", name, "|", slug, "|", err[-900:], f"| {time.time() - began:.0f} s")
+        entries = glob.glob(f"{menu}/ultima-winapp-{slug}*.desktop") if slug else []
+        check(code == 0 and entries, f"From Windows: {name} is in the start menu {[os.path.basename(e) for e in entries]}")
+        for e in entries:
+            say("     ", read(e).replace("\n", " | "))
+        say(run(f"du -sh {apps}/{slug}; cat {apps}/{slug}/from-windows.json; ls {apps}/{slug}/prefix/drive_c/users -la"))
+        return slug
+
+    def open_from_menu(word, tag, seconds=20):
+        do("desktop")
+        click(24, 776, 4)
+        write(word, 4)
+        shot(f"{tag}-menu")
+        keys("ret", seconds)
+        shot(f"{tag}-open")
+
+    npp = carry("Notepad++")
+    open_from_menu("notepad", "npp")
+    keys("ctrl n", 2)
+    write("a program from windows, read from the windows disk", 2)
+    shot("npp-typed")
+    say(run(f"find {apps}/{npp}/prefix/drive_c/users -name 'from-anna.txt' -o -name config.xml | head"))
+    check(run(f"find {apps}/{npp}/prefix/drive_c/users -name from-anna.txt 2>/dev/null"), "From Windows: the settings of Notepad++ came along")
+    keys("alt f4", 3)
+    shot("npp-closing")
+    keys("n", 3)                # "Save?" - no
+    run("pkill -f [n]otepad")
+    time.sleep(3)
+    merge = carry("WinMerge")
+    open_from_menu("winmerge", "winmerge", 25)
+    text = run(f"grep -a -i -A3 'ProtOSTest' {apps}/{merge}/prefix/user.reg")
+    check("taken along" in text, f"From Windows: the registry of WinMerge came along {text}")
+    keys("alt f4", 4)
+    run("pkill -f [W]inMerge")
+    tiny = carry("Tiny tool")
+    open_from_menu("tiny", "tiny")
+    keys("alt f4", 5)
+    check(run(f"sha256sum {part} | cut -c1-20") == before, "From Windows: not a byte has changed on the Windows disk")
+    say(run(f"umount {windows}"))
+    time.sleep(8)
+    open_from_menu("notepad", "without-disk", 4)
+
+
+def windows_window():
+    """The window "From Windows" on an installed system, from the first look to deleting Windows."""
+    run = lambda c: (lambda r: (r.stdout + r.stderr).strip())(subprocess.run(c, shell=True, capture_output=True, text=True))
+    if not os.path.exists("/usr/bin/ultima-from-windows"):
+        # Not in this ISO yet: put on top until the next restart.
+        say(run(r"""bootc usr-overlay || { mkdir -p /run/ov/u /run/ov/w; mount -t overlay overlay -o lowerdir=/usr,upperdir=/run/ov/u,workdir=/run/ov/w /usr; }
+U=http://10.0.2.2:8000
+get() { curl -s "$U/${1##*/}" > "$1.new" && chmod "$2" "$1.new" && chcon --reference="$3" "$1.new"; mv "$1.new" "$1"; ls -laZ "$1"; }
+for b in ultima-port ultima-winbox ultima-from-windows; do get /usr/bin/$b 755 /usr/bin/ultima-backup; done
+for b in ultima-port-helper ultima-windows-run; do get /usr/libexec/ultima/$b 755 /usr/libexec/ultima/ultima-start-menu; done
+get /usr/share/polkit-1/actions/org.ultima.port.policy 644 /usr/share/polkit-1/actions/org.ultima.windows-next.policy
+[ -e /usr/share/polkit-1/actions/org.ultima.windows-next.policy ] || chcon --reference=/usr/share/polkit-1/actions/org.freedesktop.policykit.policy /usr/share/polkit-1/actions/org.ultima.port.policy
+get /usr/share/applications/org.ultima.FromWindows.desktop 644 /usr/share/applications/org.ultima.Backup.desktop
+get /usr/share/icons/hicolor/scalable/apps/org.ultima.FromWindows.svg 644 /usr/share/icons/hicolor/scalable/apps/org.ultima.Backup.svg
+systemctl daemon-reload; systemctl restart polkit; pkill -x cosmic-osd; sleep 5; pgrep -a cosmic-osd"""))      # which asks for the password and has to tell the new polkit that it is there
+    status = lambda: json.loads(user("ultima-port", "status")[1] or "{}")
+    # Only an installed system asks for a password.
+    installed = not os.path.exists("/run/initramfs/live")
+
+    def button(colour="gold", wait=2):
+        """Click the lowest button of that colour; the red one is at the end of a long page."""
+        at = int(do("find", colour=colour))
+        if at:
+            click(at // 1000, at % 1000, wait)
+        return at
+
+    def until(what, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            now = status()
+            if what(now):
+                return True
+            time.sleep(2)
+        return False
+
+    def password(name):
+        if installed:
+            time.sleep(3)
+            shot(name)
+            write("protostest1\n", 1)
+
+    say(json.dumps(status())[:600], run("lsblk -o NAME,FSTYPE,LABEL,SIZE,TRAN,RM,PARTUUID,START; cat /etc/fstab"))
+    u = window("fw-start", "ultima-from-windows", settle=4)
+    check(button(), "From Windows: there is a button to look into Windows")
+    password("fw-password")
+    check(until(lambda s: s.get("attached"), 40), "From Windows: the Windows disk is open")
+    say(run("cat /etc/fstab; findmnt /var/mnt/windows; journalctl -b --no-pager -o cat -u polkit | tail -5; ausearch -m avc -ts recent 2>/dev/null | tail -5"))
+    time.sleep(6)
+    shot("fw-files")
+    button()
+    check(until(lambda s: s.get("links"), 20), "From Windows: the shortcuts are made")
+    shot("fw-links")
+    do("wheel", by=15)
+    time.sleep(1)
+    shot("fw-files-more")
+    # One program, the way the button "Set up" does it. The page shows it as set up when it is looked at again.
+    say(user("ultima-port", "carry", "--program", "tinytool", seconds=240))
+    pages = {"files": 233, "programs": 268, "move": 304, "delete": 340}
+    for page in "programs", "delete", "move":
+        click(320, pages[page], 3)
+        shot("fw-" + page)
+        do("wheel", by=8)
+        time.sleep(1)
+        shot("fw-" + page + "-more")
+        do("wheel", by=60)
+        time.sleep(1)
+        shot("fw-" + page + "-end")
+    click(320, pages["move"], 2)
+    do("wheel", by=-60)
+    time.sleep(1)
+    check(button(wait=1), "From Windows: there is a button to move everything")
+    shot("fw-moving")
+    everything = lambda s: s.get("moves") and all(m["state"] == "moved" for m in s["moves"]) and not s["still_in_windows"]
+    check(until(everything, 400), "From Windows: everything is moved")
+    time.sleep(3)
+    shot("fw-moved")
+    say(json.dumps(status())[:2500])
+    click(320, pages["delete"], 6)
+    shot("fw-delete-ready")
+    do("wheel", by=60)
+    time.sleep(1)
+    shot("fw-delete-ready-end")
+    if installed:
+        device = status().get("device") or "/dev/nothing"
+        # The field to write in is right above the red button, which is grey until the words are right.
+        at = int(do("find", colour="red")) or 520 * 1000 + 610
+        click(at // 1000 + 60, at % 1000 - 42, 1)
+        write("delete windows", 2)
+        shot("fw-delete-wrong")
+        button("red", 3)
+        check(run(f"blkid -s TYPE -o value {device}") == "ntfs", "From Windows: other words delete nothing")
+        keys("ctrl a", .5)
+        write("DELETE WINDOWS", 2)
+        shot("fw-delete-typed")
+        check(button("red", 1), "From Windows: with the right words the button is there")
+        password("fw-delete-password")
+        time.sleep(25)
+        shot("fw-deleted")
+        say(run(f"lsblk -o NAME,FSTYPE,LABEL,SIZE,MOUNTPOINTS; cat /etc/fstab; ls -la /var/mnt/storage; journalctl -b --no-pager -o cat -u polkit | tail -5"))
+        check(run(f"blkid -c /dev/null -s TYPE -o value {device}") == "btrfs", "From Windows: Windows is deleted")
+        if os.path.isdir("/var/mnt/storage"):
+            check(user("touch", "/var/mnt/storage/mine")[0] == 0, "From Windows: the room of Windows is a drive that can be used")
+        check(run(f"find {HOME}/Documents -name 'to Anna*' | head -1"), "From Windows: the letter is in Documents")
+    close(u)
+
+
 def lock():
     """On the installed system: the live one has no password and does not lock."""
     keys("meta_l l", 5)
@@ -897,7 +1067,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping", "people"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")

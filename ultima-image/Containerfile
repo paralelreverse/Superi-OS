@@ -65,7 +65,9 @@ RUN set -euo pipefail && \
         find /tmp/cargo-target/release -maxdepth 1 -type f -executable -name 'ultima-*' \
             -exec cp -f {} /out/usr/bin/ \; || exit 1; \
     done && \
-    if [ -e /out/usr/bin/ultima-netguard-helper ]; then install -Dm0755 /out/usr/bin/ultima-netguard-helper /out/usr/libexec/ultima/ultima-netguard-helper && rm /out/usr/bin/ultima-netguard-helper; fi && \
+    for helper in ultima-netguard-helper ultima-port-helper; do \
+        if [ -e "/out/usr/bin/${helper}" ]; then install -Dm0755 "/out/usr/bin/${helper}" "/out/usr/libexec/ultima/${helper}" && rm "/out/usr/bin/${helper}" || exit 1; fi; \
+    done && \
     rm -rf /tmp/cargo-target
 
 # COSMIC cannot show SVG wallpapers, so draw this one as a 4K picture.
@@ -398,6 +400,7 @@ RUN dnf5 install -y \
         /usr/libexec/ultima/ultima-hibernate-setup \
         /usr/libexec/ultima/ultima-settings-helper \
         /usr/libexec/ultima/ultima-start-menu \
+        /usr/libexec/ultima/ultima-setup-cleanup \
         /usr/lib/systemd/system-sleep/80-ultima-start-menu \
         /usr/libexec/ultima/ultima-startup-sound \
         /usr/libexec/ultima/ultima-search-deep \
@@ -410,7 +413,7 @@ RUN dnf5 install -y \
     systemctl enable cups.socket ipp-usb.service podman.socket pcscd.socket \
         ultima-hibernate-setup.timer ultima-store-list.timer ultima-flatpak-theme-sync.service \
         ultima-ai.socket ultima-sound-start.service ultima-sound-greeter.service firewalld.service \
-        ultima-start-menu.service ultima-emergency-restart.service && \
+        ultima-start-menu.service ultima-emergency-restart.service ultima-setup-cleanup.service && \
     systemctl disable fedora-atomic-desktop-mandb-update.service fedora-atomic-desktop-appstream-cache-refresh.service && \
     for unit in greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
                 greenboot-task-runner.service greenboot-grub2-set-counter.service \

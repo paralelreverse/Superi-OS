@@ -73,7 +73,7 @@ impl Hardware {
             ethernet: any_in("/sys/class/net", ethernet),
             bluetooth: any_in("/sys/class/bluetooth", |_| true),
             backlight: any_in("/sys/class/backlight", |_| true),
-            windows: exists("/boot/efi/EFI/Microsoft") || exists("/efi/EFI/Microsoft"),
+            windows: exists("/run/ultima/windows") || exists("/boot/efi/EFI/Microsoft") || exists("/efi/EFI/Microsoft"),
         }
     }
 }
