@@ -65,7 +65,8 @@ pub fn parse_show(stdout: &str) -> GreenbootStatus {
     if load.is_empty() || load == "not-found" {
         return GreenbootStatus::Unknown;
     }
-    if active == "failed" || (!result.is_empty() && result != "success") {
+    // "exec-condition": there was nothing to check, because no update came before this start.
+    if active == "failed" || !matches!(result.as_str(), "" | "success" | "exec-condition") {
         return GreenbootStatus::Failed;
     }
     if matches!(file_state.as_str(), "disabled" | "masked" | "masked-runtime") || load == "masked" {
@@ -84,6 +85,8 @@ mod tests {
     #[test]
     fn healthy() {
         let out = "LoadState=loaded\nActiveState=active\nResult=success\nUnitFileState=enabled\n";
+        assert_eq!(parse_show(out), GreenbootStatus::Healthy);
+        let out = "LoadState=loaded\nActiveState=inactive\nResult=exec-condition\nUnitFileState=enabled\n";
         assert_eq!(parse_show(out), GreenbootStatus::Healthy);
         // oneshot without RemainAfterExit
         let out = "LoadState=loaded\nActiveState=inactive\nResult=success\nUnitFileState=enabled\n";

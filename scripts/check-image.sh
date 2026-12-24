@@ -55,6 +55,8 @@ ok "the AI's door stays in the wrong SELinux role" bash -c "semodule -l | grep -
 ok "nobody opens PDFs" test -s /usr/share/applications/org.gnome.Evince.desktop
 ok "nobody shows fonts" test -s /usr/share/applications/org.gnome.font-viewer.desktop
 ok "the text editor calls itself COSMIC" bash -c "! grep -aq 'cosmic-text-editor = COSMIC Text Editor' /usr/bin/cosmic-edit"
+ok "nobody keeps passwords: Backup and others cannot save theirs" test -L /etc/systemd/user/default.target.wants/oo7-daemon.service -a -e /usr/lib64/security/pam_oo7.so
+ok "the login screen does not unlock the passwords" grep -rq pam_oo7 /etc/pam.d/cosmic-greeter /usr/lib/pam.d/cosmic-greeter
 ok "Windows programs cannot start: Wine is missing" test -x /usr/bin/wineserver -a -x /usr/libexec/ultima/ultima-windows-run -a -d /usr/lib64/wine-wow64/wine/i386-windows
 ok "Wine still carries its debug data (900 MB)" bash -c "[ $(du -sm /usr/lib64/wine-wow64 | cut -f1) -lt 800 ]"
 ok "the calculator is missing" test -x /usr/bin/gnome-calculator

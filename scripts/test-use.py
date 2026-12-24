@@ -390,8 +390,7 @@ def saving():
     ask("org.ultima.Backup", "open_page", page="backups")
     time.sleep(3)
     shot("saving-set-up")
-    click(*SAVING["open"], 6)
-    shot("saving-opened")
+    say("  passwords:", user("sh", "-c", "systemctl --user is-active oo7-daemon; busctl --user get-property org.freedesktop.secrets /org/freedesktop/secrets/collection/login org.freedesktop.Secret.Collection Locked; ls -la ~/.local/share/keyrings"))
     for x, y in SAVING["passwords"]:
         click(x, y)
         write("backup-secret-1")
@@ -420,7 +419,7 @@ def saving():
 
 
 # Where to click in the full window of Backup & Recovery.
-SAVING = {"choose": [(1167, 165)], "open": (314, 415), "passwords": [(600, 440), (600, 480)], "go": (340, 522), "browse": (480, 278)}
+SAVING = {"choose": [(1167, 165)], "passwords": [(600, 443), (600, 485)], "go": (350, 528), "browse": (480, 278)}
 
 
 def windows():

@@ -471,7 +471,6 @@ if INSTALL == "look":
     need(pc.run("liveuser", "", "after.sh", "@@ AFTER-DONE", 60), "desktop is still alive after clicking around")
     need("@@ CRASHED" not in read(pc), "nothing crashed")
 if INSTALL == "clicks":
-    BESIDE_CLICKS = [(790, 520), (173, 565)]
     NEXT = 405, 702                     # stays in place on every page
     pc.click(764, 343)                  # "Install ProtOS" in the welcome question
     time.sleep(5)
@@ -489,10 +488,15 @@ if INSTALL == "clicks":
             pc.click(1105, 469)         # make the large partition smaller
             time.sleep(4)
             pc.shot("-shrink")
-            for at in BESIDE_CLICKS:
-                pc.click(*at)
-                time.sleep(4)
-                pc.shot("-shrunk")
+            pc.click(660, 463)          # the size, in GB
+            pc.key("ctrl", "a")
+            pc.type("30\n")
+            time.sleep(2)
+            pc.shot("-shrink-typed")
+            pc.click(951, 463)          # "Resize"
+            time.sleep(4)
+            pc.shot("-shrunk")
+            pc.click(173, 565)          # "Reclaim space"
             time.sleep(8)
         elif page == "4-storage" and OLD_WINDOWS:
             pc.click(283, 417)          # "Use entire disk"
@@ -511,6 +515,10 @@ if INSTALL == "clicks":
     pc.click(*NEXT)
     time.sleep(10)
     pc.shot("-page6-review")
+    if OLD_WINDOWS:
+        pc.click(283, 658)              # "I understand that all existing data will be erased"
+        time.sleep(2)
+        pc.shot("-understood")
     pc.click(*NEXT)
     pc.watch(30, 5)
     # The first of the four progress marks is green while installing; at the end the
