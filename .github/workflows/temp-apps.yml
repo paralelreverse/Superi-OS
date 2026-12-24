@@ -1,15 +1,16 @@
 name: Temporary - every app
-on: {push: {branches: [ci/people]}}
+on: {push: {branches: [ci/round2]}}
 permissions: {contents: read, actions: read}
 jobs:
   test:
     name: ${{ matrix.part }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 170
     strategy:
       fail-fast: false
+      max-parallel: 9
       matrix:
-        part: ["installed-use:people"]
+        part: ["apps-open", "apps-files", "apps-use:text", "apps-use:files", "apps-use:others", "apps-use:plan", "apps-use:panel", "apps-use:backup", "apps-use:closing", "apps-use:settings", "installed-use:store", "installed-use:windows", "installed-use:people", "windows-clicks", "basic-apps-use:panel"]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -20,7 +21,7 @@ jobs:
         run: bash scripts/make-samples.sh
         if: contains(matrix.part, 'files') || contains(matrix.part, 'use:windows') || contains(matrix.part, 'media') || contains(matrix.part, 'others')
       - uses: actions/download-artifact@v8
-        with: {name: protos-0.1-x86_64.iso, run-id: "51512867988", github-token: "${{ github.token }}"}
+        with: {name: protos-0.1-x86_64.iso, run-id: "51551139962", github-token: "${{ github.token }}"}
       - run: mkdir -p www
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "${{ matrix.part }}"
       - uses: actions/upload-artifact@v4
