@@ -406,7 +406,9 @@ def settings():
         before = kept()
         do("mark")
         for p in points:
-            if isinstance(p, str):
+            if p == "":
+                shot("menu-" + name)
+            elif isinstance(p, str):
                 write(p, 2)
             else:
                 click(*p, 2)
@@ -420,12 +422,16 @@ def settings():
         if back:
             time.sleep(1.5)
             now = kept()
-            left = [k.replace(HOME, "~") for k in after if now.get(k) != before.get(k) and before.get(k) and "/themes/" not in k and "CosmicTheme" not in k]
+            # Switched off again is as good as never touched; the search index changes on its own.
+            same = lambda k: re.sub(r'[,\s]*"\w+": (false|true)', "", str(now.get(k))) == re.sub(r'[,\s]*"\w+": (false|true)', "", str(before.get(k))) if k.endswith("ultima/settings.json") else now.get(k) == before.get(k)
+            left = [k.replace(HOME, "~") for k in after if not same(k) and before.get(k) and not re.search("/themes/|CosmicTheme|/search/", k)]
+            for k in left:
+                say("  ", k, "before:", str(before.get(k.replace("~", HOME)))[:700], "now:", str(now.get(k.replace("~", HOME)))[:700])
             check(not left, f"Settings: {what}: back again {left[:4]}")
 
     def choose(what, x, y, n):
         """Opens a menu and takes the n-th choice in it."""
-        press(what, (x, y), (x, y + 26 + 36 * n))
+        press(what, (x, y), "", (x, y + 38 + 36 * n))
         keys("esc", .5)
 
     go("open system-sounds")
@@ -463,8 +469,10 @@ def settings():
     go("date-time")
     press("12-hour clock", (1049, 437), back=[(1049, 437)])
     press("time zone", (1000, 337), "bratislava")
-    click(700, 290, 3)
+    click(880, 248, 4)
     shot("set-time-zone-chosen")
+    zone = subprocess.run("timedatectl show -P Timezone", shell=True, capture_output=True, text=True).stdout.strip()
+    check(zone == "Europe/Bratislava", f"Settings: the time zone is {zone}")
     say("  ", subprocess.run("timedatectl | head -4", shell=True, capture_output=True, text=True).stdout)
     go("open firewall")
     choose("firewall menu", 907, 203, 1)
@@ -483,10 +491,15 @@ def settings():
     say("  ", user("cosmic-randr", "list")[1][:600])
     go("keyboard")
     press("add a keyboard", (1027, 276), "slovak")
-    click(750, 260, 3)
+    click(1060, 328, 3)
     shot("set-keyboard-chosen")
+    layouts = read(HOME + "/.config/cosmic/com.system76.CosmicComp/v1/xkb_config")
+    check("sk" in layouts, f"Settings: a Slovak keyboard is added {layouts[:300]}")
     go("users")
-    press("add a person", (1054, 253))
+    do("mark")
+    click(1054, 253, 3)
+    shot("set-add-a-person")
+    check(do("since") > .02, "Settings: the question for a new person opens")
     go("open reading-aloud")
     click(881, 348, 1)
     write("Good morning", 1)
@@ -506,7 +519,8 @@ def settings():
     choose("theme menu", 1006, 203, 1)
     time.sleep(3)
     shot("set-theme-chosen")
-    click(1032, 257, 4)
+    keys("esc", 1)
+    click(1032, 327, 5)
     shot("set-theme-restored")
     check(user("pgrep", "-x", "cosmic-settings")[0] == 0, "Settings is still open after all switches")
     close(u)

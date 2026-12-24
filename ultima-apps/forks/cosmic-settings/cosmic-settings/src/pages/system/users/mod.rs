@@ -688,21 +688,28 @@ impl Page {
                         }
                     }
 
-                    let Ok(conn) = zbus::Connection::system().await else {
-                        return Message::None;
-                    };
+                    let (current, new) = (user.password_current.clone(), user.password.clone());
+                    let done = own
+                        && tokio::task::spawn_blocking(move || change_own_password(&current, &new))
+                            .await
+                            .unwrap_or(false);
+                    if !done {
+                        let Ok(conn) = zbus::Connection::system().await else {
+                            return Message::None;
+                        };
 
-                    let Ok(proxy) = accounts_zbus::UserProxy::from_uid(&conn, uid).await else {
-                        return Message::None;
-                    };
+                        let Ok(proxy) = accounts_zbus::UserProxy::from_uid(&conn, uid).await else {
+                            return Message::None;
+                        };
 
-                    if let Err(why) = request_permission_on_denial(&conn, || {
-                        proxy.set_password(&password_hashed, "")
-                    })
-                    .await
-                    {
-                        tracing::error!(?why, "failed to set password");
-                        return Message::None;
+                        if let Err(why) = request_permission_on_denial(&conn, || {
+                            proxy.set_password(&password_hashed, "")
+                        })
+                        .await
+                        {
+                            tracing::error!(?why, "failed to set password");
+                            return Message::None;
+                        }
                     }
 
                     if own {
@@ -845,6 +852,27 @@ impl Page {
 }
 
 impl page::AutoBind<crate::pages::Message> for Page {}
+
+/// Everybody may change their own password with the current one, also without being an administrator.
+/// Says no if that did not work, for example because the system finds the new password too simple.
+fn change_own_password(current: &str, new: &str) -> bool {
+    use std::io::Write;
+    if current.is_empty() || current.contains('\n') || new.contains('\n') {
+        return false;
+    }
+    let Ok(mut child) = std::process::Command::new("/usr/bin/passwd")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    if let Some(mut answers) = child.stdin.take() {
+        _ = write!(answers, "{current}\n{new}\n{new}\n");
+    }
+    child.wait().is_ok_and(|status| status.success())
+}
 
 /// Whether this is the password `name` logs in with. Without the system's checker, any is taken as right.
 fn is_password_of(name: &str, password: &str) -> bool {
