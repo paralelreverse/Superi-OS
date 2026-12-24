@@ -4,6 +4,14 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[[bin]]
+name = "ultima-port"
+path = "src/main.rs"
+
+[[bin]]
+name = "ultima-port-helper"
+path = "src/bin/ultima-port-helper.rs"
+
 [dependencies]
 dirs.workspace = true
 serde.workspace = true

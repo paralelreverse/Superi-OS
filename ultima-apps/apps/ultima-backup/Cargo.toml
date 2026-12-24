@@ -5,12 +5,14 @@
 # - ultima-backup-helper: the tiny root helper started through pkexec (bootc rollback,
 #   systemd-factory-reset). No GUI dependencies.
 # - ultima-backup: the libcosmic app (org.ultima.Backup) and its scheduled headless mode.
+# - ultima-from-windows: the app "From Windows". Here because it is built from the same parts.
 [workspace]
 resolver = "2"
 members = [
     "crates/ultima-backup-core",
     "crates/ultima-backup-helper",
     "crates/ultima-backup",
+    "crates/ultima-from-windows",
 ]
 
 [workspace.package]

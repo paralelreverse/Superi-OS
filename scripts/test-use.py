@@ -815,13 +815,14 @@ def from_windows():
     """The disk of a real Windows is in the PC: its programs run from there, and its files open."""
     run = lambda c: (lambda r: (r.stdout + r.stderr).strip())(subprocess.run(c, shell=True, capture_output=True, text=True))
     windows, menu, apps = "/var/mnt/windows", HOME + "/.local/share/applications", HOME + "/.local/share/ultima/winapps"
+    port = next((p for p in ("/usr/bin/ultima-port", "/usr/local/bin/ultima-port") if os.path.exists(p)), "ultima-port")
     part = run("blkid -L Windows")
     say(run(f"mkdir -p {windows}; mount -t ntfs3 -o ro,nosuid,nodev,uid={WHO.pw_uid},gid={WHO.pw_gid} {part} {windows}; findmnt {windows}; ls {windows}/Users"))
     before = run(f"sha256sum {part} | cut -c1-20")
-    code, out, err = user("ultima-port", "scan", windows, "--json")
+    code, out, err = user(port, "scan", windows, "--json")
     check(code == 0, f"From Windows: the scan works {err[-500:]}")
     found = json.loads(out or '{"programs": []}')
-    say(user("ultima-port", "link", windows))
+    say(user(port, "link", windows))
     check("Anna" in user("sh", "-c", "cat ~/Documents/*/Letters/*")[1], "From Windows: a letter opens through the shortcut")
     u = window("from-windows-files", f"gio open '{HOME}/Documents/From Windows'", settle=5)
     close(u)
@@ -829,7 +830,7 @@ def from_windows():
     def carry(start):
         name = next((p["name"] for p in found["programs"] if p["name"].startswith(start)), "")
         began = time.time()
-        code, out, err = user("ultima-port", "carry", windows, "--program", name)
+        code, out, err = user(port, "carry", windows, "--program", name)
         slug = out.strip().split("\n")[-1]
         say("  ", name, "|", slug, "|", err[-900:], f"| {time.time() - began:.0f} s")
         entries = glob.glob(f"{menu}/ultima-winapp-{slug}*.desktop") if slug else []
@@ -853,7 +854,7 @@ def from_windows():
     write("a program from windows, read from the windows disk", 2)
     shot("npp-typed")
     say(run(f"find {apps}/{npp}/prefix/drive_c/users -name 'from-anna.txt' -o -name config.xml | head"))
-    check(run(f"find {apps}/{npp}/prefix/drive_c/users -name from-anna.txt"), "From Windows: the settings of Notepad++ came along")
+    check(run(f"find {apps}/{npp}/prefix/drive_c/users -name from-anna.txt 2>/dev/null"), "From Windows: the settings of Notepad++ came along")
     keys("alt f4", 3)
     shot("npp-closing")
     keys("n", 3)                # "Save?" - no

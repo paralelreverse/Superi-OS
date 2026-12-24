@@ -1,7 +1,9 @@
 //! Moving from Windows to ProtOS: what is installed on a Windows partition, whose files are where,
 //! and how to go on using both. See `docs/port-app.md`. Nothing here writes to the Windows partition.
 
+pub mod attach;
 pub mod carry;
+pub mod delete;
 pub mod files;
 pub mod hive;
 pub mod link;

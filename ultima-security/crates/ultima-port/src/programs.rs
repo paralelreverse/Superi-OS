@@ -8,6 +8,7 @@ use crate::windows::{inside, is_in, tidy, Windows};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+use ultima_security_core::windows_sandbox::sanitize_winapp_slug;
 
 /// One way to open it: an entry of the Start menu or the desktop.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +32,9 @@ pub struct Program {
     pub only_for: Option<String>,
     pub opens: Vec<Opens>,
     pub verdict: Verdict,
+    /// Its short name here, which no other program has.
+    #[serde(default)]
+    pub slug: String,
 }
 
 /// Folders that hold many programs. None of them is the folder of one.
@@ -122,6 +126,7 @@ fn read_entry(win: &Windows, key: &Key<'_>, person: Option<&Person>) -> Option<P
         only_for: person.map(|p| p.name.clone()),
         opens: Vec::new(),
         verdict: Verdict::CanBeTried,
+        slug: String::new(),
         name,
     })
 }
@@ -246,6 +251,7 @@ fn store_apps(win: &Windows) -> Vec<Program> {
             only_for: None,
             opens: Vec::new(),
             verdict: answer,
+            slug: String::new(),
         });
     }
     found
@@ -325,6 +331,7 @@ pub fn find(win: &Windows, people: &[Person]) -> Vec<Program> {
                 only_for: entry.only_for,
                 opens: vec![entry.opens],
                 verdict: Verdict::CanBeTried,
+                slug: String::new(),
             });
         }
     }
@@ -348,6 +355,11 @@ pub fn find(win: &Windows, people: &[Person]) -> Vec<Program> {
         }
     }
     found.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    for n in 0..found.len() {
+        let slug = sanitize_winapp_slug(&plain(&found[n].name));
+        let names = std::iter::once(slug.clone()).chain((2..).map(|k| format!("{slug}-{k}")));
+        found[n].slug = names.into_iter().find(|s| !found[..n].iter().any(|p| p.slug == *s)).unwrap_or_default();
+    }
     found
 }
 

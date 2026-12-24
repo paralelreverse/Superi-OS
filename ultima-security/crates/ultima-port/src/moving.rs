@@ -51,6 +51,38 @@ pub struct Order {
     pub files: u64,
     #[serde(default)]
     pub left_out: Vec<LeftOut>,
+    /// What was in Windows when it was moved. Something may be added there later.
+    #[serde(default)]
+    pub seen: Seen,
+}
+
+impl Order {
+    /// Files that will be gone with Windows. Links lead to something that is moved on its own, and what is
+    /// only online stays online.
+    pub fn lost(&self) -> usize {
+        self.left_out.iter().filter(|l| !matches!(l.why, Why::IsALink | Why::OnlyOnline)).count()
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seen {
+    pub files: u64,
+    pub bytes: u64,
+    /// Seconds since 1970.
+    pub newest: u64,
+}
+
+pub fn seen(from: &Path) -> Seen {
+    let mut all = Seen::default();
+    let mut work = Work { done: 0, tell: &mut |_, _| true, files: 0, left_out: Vec::new() };
+    let _ = each_file(from, Path::new(""), 0, &mut work, &mut |_, meta, _, _| {
+        if meta.is_file() {
+            let when = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+            all = Seen { files: all.files + 1, bytes: all.bytes + meta.len(), newest: all.newest.max(when.map_or(0, |w| w.as_secs())) };
+        }
+        Ok(())
+    });
+    all
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -276,6 +308,7 @@ pub fn run(order: &mut Order, tell: Tell<'_>) -> Result<(), Problem> {
     if let Some(folder) = to.parent() {
         fs::create_dir_all(folder).map_err(at(folder))?;
     }
+    let before = seen(&order.from);
     let mut work = Work { done: 0, tell, files: 0, left_out: Vec::new() };
     each_file(&order.from, &new, 0, &mut work, &mut copy)?;
     let left_out = std::mem::take(&mut work.left_out);
@@ -302,12 +335,13 @@ pub fn run(order: &mut Order, tell: Tell<'_>) -> Result<(), Problem> {
     }
     order.files = work.files;
     order.left_out = left_out;
+    order.seen = before;
     order.state = State::Moved;
     Ok(())
 }
 
 /// What there is to move: the shortcuts become real folders, the programs get their folders into their boxes.
-pub fn plan(links: &[Link], hidden: &[&Place], boxes: &[PathBuf], home: &Path) -> Vec<Order> {
+pub fn plan(c: &Path, links: &[Link], hidden: &[&Place], boxes: &[PathBuf], home: &Path) -> Vec<Order> {
     let order = |name: String, from: &Path, to: &Path, box_root: Option<PathBuf>| Order {
         name,
         from: from.into(),
@@ -317,9 +351,11 @@ pub fn plan(links: &[Link], hidden: &[&Place], boxes: &[PathBuf], home: &Path) -
         state: State::Waiting,
         files: 0,
         left_out: Vec::new(),
+        seen: Seen::default(),
     };
     let last = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let mut all: Vec<Order> = links.iter().map(|l| order(last(&l.to), &l.to, &l.at, None)).collect();
+    // Other partitions stay when Windows goes. What is on them can stay there too.
+    let mut all: Vec<Order> = links.iter().filter(|l| l.to.starts_with(c)).map(|l| order(last(&l.to), &l.to, &l.at, None)).collect();
     for p in hidden.iter().filter(|p| p.kind == Kind::Hidden) {
         let to = home.join("From Windows/Kept from programs").join(p.name.replace('/', "-"));
         let taken = all.iter().filter(|o| o.to == to).count();
@@ -330,6 +366,14 @@ pub fn plan(links: &[Link], hidden: &[&Place], boxes: &[PathBuf], home: &Path) -
         all.extend(from_windows(root).iter().map(|f| order(last(&f.from), &f.from, &f.to, Some(root.clone()))));
     }
     all
+}
+
+/// The boxes in this folder whose program is still on the Windows partition.
+pub fn boxes(all: &Path) -> Vec<PathBuf> {
+    let folders = fs::read_dir(all).into_iter().flatten().flatten();
+    let mut roots: Vec<_> = folders.map(|e| e.path()).filter(|r| !from_windows(r).is_empty()).collect();
+    roots.sort();
+    roots
 }
 
 /// Room this PC needs before it begins, with some to spare so that it does not fill up to the last byte.
@@ -387,7 +431,7 @@ mod tests {
             Self(dir)
         }
         fn order(&self) -> Order {
-            plan(&[Link { at: self.0.join("home/From Windows"), to: self.0.join("windows") }], &[], &[], &self.0).remove(0)
+            plan(&self.0, &[Link { at: self.0.join("home/From Windows"), to: self.0.join("windows") }], &[], &[], &self.0).remove(0)
         }
     }
     impl Drop for Place2 {

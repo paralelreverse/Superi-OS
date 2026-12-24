@@ -1,4 +1,6 @@
-//! `ultima-port scan <where Windows is mounted> [--drive D=<folder>] [--json]`
+//! `ultima-port status`      as JSON: is there a Windows, is it attached, what is done already
+//! `ultima-port scan [<where Windows is mounted> [--drive D=<folder>]] [--json]`
+//! Without a folder: where `ultima-port-helper attach` has put it.
 //! `ultima-port link <…>`     shortcuts to the files
 //! `ultima-port unlink`       takes them away again
 //! `ultima-port move <…> [--json]`   copies everything over and compares it; goes on where it was stopped
@@ -8,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use ultima_port::verdict::Verdict;
 use ultima_port::windows::Windows;
-use ultima_port::{link, moving, scan, Found};
-use ultima_security_core::windows_sandbox::{sanitize_winapp_slug, winapp_data_root};
+use ultima_port::{attach, link, moving, scan, Found};
+use ultima_security_core::windows_sandbox::winapp_data_root;
 
 fn after<'a>(args: &'a [String], flag: &str) -> Vec<&'a str> {
     args.windows(2).filter(|w| w[0] == flag).map(|w| w[1].as_str()).collect()
@@ -84,10 +86,7 @@ fn list_of_moves() -> PathBuf {
 /// The boxes of programs whose folder is still on the Windows partition.
 fn boxes() -> Vec<PathBuf> {
     let all = winapp_data_root(&dirs::data_dir().unwrap_or_default(), "x");
-    let folders = all.parent().and_then(|a| std::fs::read_dir(a).ok()).into_iter().flatten().flatten();
-    let mut roots: Vec<_> = folders.map(|e| e.path()).filter(|r| !ultima_winbox::programs::from_windows(r).is_empty()).collect();
-    roots.sort();
-    roots
+    all.parent().map(moving::boxes).unwrap_or_default()
 }
 
 /// Is a program of this box open? Its files must not change under it.
@@ -97,10 +96,18 @@ fn is_open(root: &Path) -> bool {
     Command::new("systemctl").args(["--user", "is-active", "--quiet", &scope]).status().is_ok_and(|s| s.success())
 }
 
+fn room_here() -> u64 {
+    #[cfg(unix)]
+    return dirs::home_dir().and_then(|h| moving::room(&h)).unwrap_or(0);
+    #[cfg(not(unix))]
+    0
+}
+
 #[cfg(unix)]
 fn move_all(args: &[String]) -> Result<(), String> {
     let json = args.iter().any(|a| a == "--json");
-    let found = scan(&open(args)?);
+    let win = open(args)?;
+    let found = scan(&win);
     if found.windows.not_shut_down {
         return Err("Windows was only paused. Start it, then choose Shut down while holding Shift. Otherwise the newest changes are missing.".into());
     }
@@ -110,7 +117,7 @@ fn move_all(args: &[String]) -> Result<(), String> {
     let hidden: Vec<_> = found.people.iter().flat_map(|p| &p.places).collect();
     // What was moved before stays in the list, everything new is added.
     let mut orders = moving::load(&list_of_moves());
-    for new in moving::plan(&links, &hidden, &boxes(), &home) {
+    for new in moving::plan(win.c(), &links, &hidden, &boxes(), &home) {
         if !orders.iter().any(|o| o.from == new.from && o.box_root == new.box_root) {
             orders.push(new);
         }
@@ -151,7 +158,12 @@ fn move_all(args: &[String]) -> Result<(), String> {
 }
 
 fn open(args: &[String]) -> Result<Windows, String> {
-    let c = args.get(1).filter(|a| !a.starts_with("--")).ok_or("Where is Windows mounted?")?;
+    let Some(c) = args.get(1).filter(|a| !a.starts_with("--")) else {
+        let mut drives = attach::attached();
+        let c = drives.remove(&'C').filter(|c| attach::is_mounted(c)).ok_or("The Windows disk is not open.")?;
+        drives.retain(|_, at| attach::is_mounted(at));
+        return Windows::open(&c, &drives.into_iter().collect::<Vec<_>>());
+    };
     let mut others = Vec::new();
     for drive in after(args, "--drive") {
         let (letter, folder) = drive.split_once('=').ok_or("--drive needs D=<folder>")?;
@@ -179,6 +191,28 @@ fn run(args: &[String]) -> Result<(), String> {
             made.iter().for_each(|l| println!("{} -> {}", l.at.display(), l.to.display()));
             Ok(())
         }
+        Some("status") => {
+            let all = attach::partitions();
+            let inside = |content: &str| all.iter().filter(|p| !p.outside && p.content == content).map(|p| p.device.clone()).collect::<Vec<_>>();
+            let drives = attach::attached();
+            let c = drives.get(&'C').filter(|c| attach::is_mounted(c));
+            let device = c.and_then(|c| ultima_port::delete::tool("findmnt", &["-nvro", "SOURCE", "--mountpoint", &c.to_string_lossy()]).ok());
+            let boxes = winapp_data_root(&dirs::data_dir().unwrap_or_default(), "x");
+            let names = |d: &Path| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
+            let status = serde_json::json!({
+                "could_be_windows": inside("ntfs"),
+                "locked": inside("bitlocker"),
+                "attached": c,
+                "device": device,
+                "links": link::read_list(&list_of_links()),
+                "moves": moving::load(&list_of_moves()),
+                "programs": boxes.parent().map(names).unwrap_or_default(),
+                "still_in_windows": self::boxes().iter().filter_map(|b| b.file_name()).map(|n| n.to_string_lossy().into_owned()).collect::<Vec<_>>(),
+                "room": room_here(),
+            });
+            println!("{status}");
+            Ok(())
+        }
         Some("unlink") => {
             let gone = link::remove(&list_of_links()).map_err(|e| format!("The shortcuts could not be taken away: {e}"))?;
             println!("{gone}");
@@ -190,9 +224,9 @@ fn run(args: &[String]) -> Result<(), String> {
             let win = open(args)?;
             let found = scan(&win);
             let wanted = after(args, "--program").first().map(|n| n.to_lowercase()).ok_or("--program is missing")?;
-            let same = |p: &&ultima_port::programs::Program| p.name.to_lowercase() == wanted;
+            let same = |p: &&ultima_port::programs::Program| p.name.to_lowercase() == wanted || p.slug == wanted;
             let p = found.programs.iter().find(same).ok_or("There is no such program.")?;
-            let slug = sanitize_winapp_slug(&ultima_port::programs::plain(&p.name));
+            let slug = p.slug.clone();
             let root = winapp_data_root(&dirs::data_dir().ok_or("There is no home folder.")?, &slug);
             if root.exists() {
                 return Err(format!("{} is already in ProtOS.", p.name));
@@ -210,7 +244,7 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             ready.map(|()| println!("{slug}"))
         }
-        _ => Err("Usage: ultima-port scan|link|carry|move <folder of Windows> …, or ultima-port unlink".into()),
+        _ => Err("Usage: ultima-port status|scan|link|unlink|carry|move …".into()),
     }
 }
 

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=From Windows
+GenericName=Move from Windows
+Comment=Use the files and programs of the Windows on this PC, and move them over
+Exec=ultima-from-windows
+Icon=org.ultima.FromWindows
+Terminal=false
+StartupNotify=true
+Categories=System;Utility;
+Keywords=windows;migrate;move;transfer;import;files;programs;delete;partition;
