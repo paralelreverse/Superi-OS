@@ -17,8 +17,12 @@ Ok 'the window draws all its pages' ((Get-ChildItem setup-*.png).Count -eq 6)
 "create vdisk file=`"$disk`" maximum=92160 type=expandable`nselect vdisk file=`"$disk`"`nattach vdisk`nconvert gpt`nselect partition 1`ndelete partition override`ncreate partition efi size=100`nformat quick fs=fat32 label=SYSTEM`ncreate partition msr size=16`ncreate partition primary size=91300`nformat quick fs=ntfs label=Windows`nassign letter=P`ncreate partition primary size=600`nset id=de94bba4-06d1-4d40-a16a-bfd50179d6ac" | Set-Content dp.txt -Encoding ascii
 diskpart /s dp.txt | Out-Host
 $n = (Get-Partition -DriveLetter P).DiskNumber
-New-Item -ItemType Directory P:\Users\Anna\Documents, P:\Users\Anna\Pictures, P:\Windows\System32 -Force | Out-Null
-Set-Content P:\Users\Anna\Documents\letter.txt 'Dear Bob'
+New-Item -ItemType Directory P:\Users\Anna\Documents, P:\Users\Anna\Pictures, 'P:\Users\Old account\Documents', P:\Windows\System32\config -Force | Out-Null
+# The registry, so that "From Windows" can move everything over and delete this Windows later.
+$anna = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\S-1-5-21-1-2-3-1001'
+New-Item -Force $anna | Out-Null; Set-ItemProperty $anna ProfileImagePath 'C:\Users\Anna' -Type ExpandString
+reg save HKLM\SOFTWARE P:\Windows\System32\config\SOFTWARE /y; reg save HKLM\SYSTEM P:\Windows\System32\config\SYSTEM /y; reg save HKCU P:\Users\Anna\NTUSER.DAT /y
+Set-Content P:\Users\Anna\Documents\letter.txt 'Dear Bob'; Set-Content 'P:\Users\Old account\Documents\memo.txt' 'do not lose this'
 $random = New-Object byte[] 50MB; $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
 foreach ($i in 1..20) { $rng.GetBytes($random); [IO.File]::WriteAllBytes("P:\Users\Anna\Pictures\$i.jpg", $random) }
 $files = Files; $before = Layout; $before

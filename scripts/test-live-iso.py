@@ -513,6 +513,57 @@ echo "@@ no chip: $(udevadm test --action=add $card 2>&1 | grep -E "modprobe wl|
     return pc
 
 
+def without_windows(pc):
+    """Move everything over and delete the Windows next to ProtOS. Then ProtOS is on two partitions, and has to start."""
+    def desktop():
+        pc.watch(60, 5)
+        pc.watch(30, 10)
+        pc.type(PASSWORD + "\n")
+        pc.watch(40, 5)
+        time.sleep(40)
+
+    open("www/gone.sh", "w").write(r"""exec > /dev/ttyS0 2>&1; export LC_ALL=C
+b=/usr/bin; h=/usr/libexec/ultima
+if [ ! -x $h/ultima-port-helper ]; then      # not in this ISO yet
+  b=/var/tmp/port; h=$b; mkdir -p $b; for f in ultima-port ultima-port-helper; do curl -s 10.0.2.2:8000/$f > $b/$f; done; chmod -R a+rx $b
+fi
+me() { runuser -u tester -- env HOME=/home/tester XDG_RUNTIME_DIR=/run/user/1000 "$@"; }
+export PKEXEC_UID=$(id -u tester)
+$h/ultima-port-helper attach; w=$(findmnt -nro SOURCE /var/mnt/windows); echo "Windows is on $w"; before=$(df --output=size -BG /var | tail -1)
+me $b/ultima-port move | tail -30; me $b/ultima-port status | cut -c1-1500; echo
+cp /boot/grub2/custom.cfg /tmp/custom.cfg
+$h/ultima-port-helper look $w; echo; $h/ultima-port-helper delete $w --lost 0 && echo "@@ deleted"
+lsblk -o NAME,SIZE,FSTYPE,PARTTYPENAME; btrfs filesystem show /var; echo "before $before now $(df --output=size -BG /var | tail -1)"; cat /etc/fstab; efibootmgr; cat /etc/kernel/cmdline /proc/cmdline 2>/dev/null
+echo "@@ GONE-DONE"
+""")
+    open("www/later.sh", "w").write(r"""exec > /dev/ttyS0 2>&1; export LC_ALL=C
+btrfs filesystem show /var; df -h /var; lsblk -o NAME,SIZE,FSTYPE; systemctl --failed --no-pager; cat /boot/grub2/custom.cfg; journalctl -b -p err --no-pager | tail -20
+[ "$(btrfs filesystem show /var | grep -c 'path ')" = 2 ] && [ $(df --output=size -BG /var | tail -1 | tr -d ' G') -ge 80 ] && echo "@@ has the room"
+[ "$(find /home/tester -name '*.jpg' -size +40M | wc -l)" = 20 ] && find /home/tester -name letter.txt -exec grep -h "Dear Bob" {} + && find /home/tester -name memo.txt -exec grep -h "do not lose" {} + && echo "@@ files are here"
+btrfs scrub start -B /var | tail -4
+grep -q -- "--id windows" /boot/grub2/custom.cfg || echo "@@ no Windows in the start menu"
+echo "@@ LATER-DONE"
+""")
+    desktop()
+    need(pc.run("tester", PASSWORD, "gone.sh", "@@ GONE-DONE", 400) and "@@ deleted" in read(pc), "everything is moved over and Windows is deleted")
+    pc.type("sudo systemctl reboot\n")
+    time.sleep(5)
+    pc.type(PASSWORD + "\n")
+    try:
+        pc.vm.wait(180)
+    except subprocess.TimeoutExpired:
+        pc.shot("-no-restart")
+    pc.off()
+    pc = PC("alone", False)
+    desktop()
+    need(pc.run("tester", PASSWORD, "later.sh", "@@ LATER-DONE", 300), "without Windows ProtOS starts, on two partitions")
+    need("@@ has the room" in read(pc), "ProtOS has the room of Windows")
+    need("@@ files are here" in read(pc), "the files from Windows are in ProtOS")
+    need("no errors found" in read(pc), "the file system is healthy")
+    need("@@ no Windows in the start menu" in read(pc), "the start menu does not offer Windows any more")
+    return pc
+
+
 def updates(pc):
     """An update, the way back, and an update that is broken and has to undo itself."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -848,6 +899,8 @@ echo "@@ ROOM-DONE"
         need("@@ ProtOS has grown" in read(pc), "ProtOS has its room")
     if BESIDE or SETUP:
         pc = into_windows(pc)
+        if SETUP:
+            pc = without_windows(pc)
         pc.off()
         sys.exit(1 if failures else 0)
     if THEN in ("update", "nostart"):

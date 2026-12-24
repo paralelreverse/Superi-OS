@@ -190,6 +190,9 @@ fn places_of(win: &Windows, home: &str, path: &Path) -> Vec<Place> {
     found
 }
 
+/// Folders in `C:\Users` that are nobody's. What is in Public is found elsewhere.
+const NOBODY: [&str; 5] = ["public", "default", "default user", "all users", "defaultuser0"];
+
 pub fn people(win: &Windows) -> Vec<Person> {
     let mut found: Vec<Person> = Vec::new();
     let list = win.software.key(r"Microsoft\Windows NT\CurrentVersion\ProfileList");
@@ -205,6 +208,18 @@ pub fn people(win: &Windows) -> Vec<Person> {
         if let Some(path) = win.real(&home) {
             let name = home.rsplit('\\').next().unwrap_or_default().to_string();
             found.push(Person { places: places_of(win, &home, &path), name, home, path });
+        }
+    }
+    // Folders of accounts that are gone, or that Windows has lost track of. Their files count too.
+    for e in inside(win.c(), "Users").and_then(|u| fs::read_dir(u).ok()).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let home = format!(r"C:\Users\{name}");
+        if NOBODY.contains(&name.to_lowercase().as_str()) || !e.file_type().is_ok_and(|t| t.is_dir()) || found.iter().any(|p| p.home.eq_ignore_ascii_case(&home)) {
+            continue;
+        }
+        let places = places_of(win, &home, &e.path());
+        if !places.is_empty() {
+            found.push(Person { places, name, home, path: e.path() });
         }
     }
     found.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
@@ -237,9 +252,16 @@ pub fn elsewhere(win: &Windows) -> Vec<Place> {
         }
     }
     // Files for everybody. Their desktop only holds shortcuts of installers.
-    for name in ["Documents", "Downloads", "Music", "Pictures", "Videos"] {
-        let path = format!(r"C:\Users\Public\{name}");
-        found.extend(win.real(&path).and_then(|p| place(Kind::Other, &format!("{name} for everybody"), &path, p)));
+    let mut shared: Vec<_> = win.real(r"C:\Users\Public").and_then(|p| fs::read_dir(p).ok()).into_iter().flatten().flatten().collect();
+    shared.sort_by_key(|e| e.file_name());
+    for e in shared {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if is_clutter(&name) || ["desktop", "libraries", "accountpictures"].contains(&name.to_lowercase().as_str()) || e.file_type().is_ok_and(|t| t.is_symlink()) {
+            continue;
+        }
+        // "Public Documents" is what older ones are called on the disk.
+        let shown = name.strip_prefix("Public ").unwrap_or(&name);
+        found.extend(place(Kind::Other, &format!("{shown} for everybody"), &format!(r"C:\Users\Public\{name}"), e.path()));
     }
     found
 }
