@@ -970,6 +970,7 @@ systemctl daemon-reload; systemctl restart polkit; pkill -x cosmic-osd; sleep 5;
         shot("fw-delete-wrong")
         button("red", 3)
         check(run(f"blkid -s TYPE -o value {device}") == "ntfs", "From Windows: other words delete nothing")
+        click(at // 1000 + 60, at % 1000 - 48, 1)
         keys("ctrl a", .5)
         write("DELETE WINDOWS", 2)
         shot("fw-delete-typed")
