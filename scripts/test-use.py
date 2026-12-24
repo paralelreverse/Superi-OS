@@ -390,6 +390,8 @@ def saving():
     ask("org.ultima.Backup", "open_page", page="backups")
     time.sleep(3)
     shot("saving-set-up")
+    click(*SAVING["open"], 6)
+    shot("saving-opened")
     for x, y in SAVING["passwords"]:
         click(x, y)
         write("backup-secret-1")
@@ -418,7 +420,7 @@ def saving():
 
 
 # Where to click in the full window of Backup & Recovery.
-SAVING = {"choose": [(1180, 170)], "passwords": [(700, 500), (700, 545)], "go": (400, 590), "browse": (560, 330)}
+SAVING = {"choose": [(1167, 165)], "open": (314, 415), "passwords": [(600, 440), (600, 480)], "go": (340, 522), "browse": (480, 278)}
 
 
 def windows():
