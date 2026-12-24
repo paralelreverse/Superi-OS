@@ -1,0 +1,13 @@
+name: Temporary - keyring
+on: {push: {branches: [ci/keyring]}}
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          podman run --rm quay.io/fedora-ostree-desktops/cosmic-atomic:45 bash -c '
+          rpm -ql oo7-daemon oo7-portal pam_oo7; for f in $(rpm -ql oo7-daemon oo7-portal pam_oo7 | grep -E "service$|socket$|preset$|portal$|conf$"); do echo "## $f"; cat $f; done
+          grep -rn oo7 /usr/lib/systemd/user-preset /usr/lib/systemd/system-preset /etc/systemd/user /usr/share/xdg-desktop-portal 2>/dev/null; ls -la /etc/systemd/user /etc/systemd/user/*.wants
+          systemctl --global is-enabled oo7-daemon.service; systemctl --global is-enabled oo7-daemon.socket; ls -la /usr/lib/systemd/user | grep -i secret; rpm -q --scripts oo7-daemon; strings -n 8 /usr/lib64/security/pam_oo7.so | grep -iE "socket|/run|oo7" | head -20'
