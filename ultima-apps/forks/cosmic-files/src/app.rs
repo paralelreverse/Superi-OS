@@ -3448,7 +3448,7 @@ impl Application for App {
             Message::MaybeExit => {
                 if self.core.main_window_id().is_none() && self.pending_operations.is_empty() {
                     // Exit if window is closed and there are no pending operations
-                    process::exit(0);
+                    crate::end_now();
                 }
             }
             Message::LaunchUrl(url) => match open::that_detached(&url) {
@@ -4817,6 +4817,9 @@ impl Application for App {
             }
             Message::WindowCloseRequested(id) => {
                 self.remove_window(&id);
+                if matches!(self.mode, Mode::App) && self.core.main_window_id() == Some(id) {
+                    crate::end_now();
+                }
             }
             Message::WindowMaximize(id, maximized) => {
                 return window::maximize(id, maximized);

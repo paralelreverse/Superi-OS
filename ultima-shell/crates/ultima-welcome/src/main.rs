@@ -219,6 +219,13 @@ impl cosmic::Application for UltimaWelcome {
         &mut self.core
     }
 
+    fn on_close_requested(&self, id: cosmic::iced::window::Id) -> Option<Self::Message> {
+        if self.core.main_window_id() == Some(id) {
+            crate::end_now();
+        }
+        None
+    }
+
     fn init(core: Core, _flags: Self::Flags) -> (Self, Task<Self::Message>) {
         let detect = Task::perform(
             async move {
@@ -386,8 +393,12 @@ fn main() -> cosmic::iced::Result {
         .size(cosmic::iced::Size::new(980.0, 660.0))
         .size_limits(cosmic::iced::Limits::NONE.min_width(940.0).min_height(640.0));
     cosmic::app::run::<UltimaWelcome>(settings, ())?;
-    // End right here. The usual way first takes the window's libraries apart while threads that listen
-    // to the clipboard or to sound still run, and one of them can crash then.
+    end_now()
+}
+
+/// Ends the app at once. The usual way first takes the window's libraries apart while threads that listen to the
+/// window, the clipboard or sound still run, and one of them can crash then.
+pub(crate) fn end_now() -> ! {
     unsafe extern "C" {
         fn _exit(code: std::ffi::c_int) -> !;
     }

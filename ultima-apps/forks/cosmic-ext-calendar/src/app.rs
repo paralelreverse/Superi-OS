@@ -766,6 +766,9 @@ impl cosmic::Application for AppModel {
     }
 
     fn on_close_requested(&self, id: window::Id) -> Option<Message> {
+        if !self.keep_running && self.core.main_window_is(id) {
+            crate::end_now();
+        }
         (self.keep_running && self.core.main_window_is(id)).then_some(Message::MainWindowClosed)
     }
 

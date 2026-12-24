@@ -423,7 +423,7 @@ impl App {
             Message::MaybeExit => {
                 if self.core.main_window_id().is_none() && self.pending_operations.is_empty() {
                     // Exit if window is closed and there are no pending operations
-                    process::exit(0);
+                    crate::end_now();
                 }
             }
             #[cfg(feature = "notify")]

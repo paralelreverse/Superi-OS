@@ -608,6 +608,13 @@ impl cosmic::Application for UltimaAssistantApp {
         &mut self.core
     }
 
+    fn on_close_requested(&self, id: cosmic::iced::window::Id) -> Option<Self::Message> {
+        if self.core.main_window_id() == Some(id) {
+            crate::end_now();
+        }
+        None
+    }
+
     fn init(core: Core, initial_prompt: Self::Flags) -> (Self, Task<Self::Message>) {
         let threads_path = default_threads_path();
         let threads = load_threads(&threads_path);

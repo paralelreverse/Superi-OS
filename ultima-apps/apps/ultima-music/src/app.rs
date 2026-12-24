@@ -1398,6 +1398,13 @@ impl cosmic::Application for App {
         &mut self.core
     }
 
+    fn on_close_requested(&self, id: cosmic::iced::window::Id) -> Option<Self::Message> {
+        if self.core.main_window_id() == Some(id) {
+            crate::end_now();
+        }
+        None
+    }
+
     fn init(core: Core, args: Self::Flags) -> (Self, Task<Self::Message>) {
         let persisted = load_persisted();
         let (player, status) = match Player::new() {

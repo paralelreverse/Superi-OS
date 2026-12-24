@@ -989,6 +989,13 @@ impl Application for ClockApp {
         &mut self.core
     }
 
+    fn on_close_requested(&self, id: cosmic::iced::window::Id) -> Option<Self::Message> {
+        if self.core.main_window_id() == Some(id) {
+            crate::end_now();
+        }
+        None
+    }
+
     fn init(mut core: Core, flags: Self::Flags) -> (Self, cosmic::app::Task<Self::Message>) {
         core.window.header_title.clear();
         core.window.show_headerbar = true;
