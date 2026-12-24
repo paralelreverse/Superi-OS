@@ -1,22 +1,21 @@
 name: Temporary - every app
-on: {push: {branches: [ci/overview]}}
+on: {push: {branches: [ci/apps]}}
 permissions: {contents: read, actions: read}
 jobs:
   test:
-    name: ${{ matrix.part }} ${{ matrix.n }}
+    name: ${{ matrix.part }}
     runs-on: ubuntu-24.04
     timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
-        part: ["apps-use:overview"]
-        n: [1, 2, 3]
+        part: ["apps-open", "apps-settings", "apps-files", "apps-use:text", "apps-use:files", "apps-use:media", "apps-use:others", "apps-use:plan", "apps-use:panel", "apps-use:backup", "installed-use:store", "installed-use:saving", "windows-clicks", "basic-apps-use:panel"]
     steps:
       - uses: actions/checkout@v4
       - run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf ntfs-3g dosfstools exfatprogs
-          sudo chmod 666 /dev/kvm; echo "tag=${{ matrix.n }}-$(echo '${{ matrix.part }}' | tr ':/' '--')" >> "$GITHUB_ENV"
+          sudo chmod 666 /dev/kvm; echo "tag=$(echo '${{ matrix.part }}' | tr ':/' '--')" >> "$GITHUB_ENV"
       - timeout-minutes: 8
         run: bash scripts/make-samples.sh
         if: contains(matrix.part, 'files') || contains(matrix.part, 'media') || contains(matrix.part, 'others')
