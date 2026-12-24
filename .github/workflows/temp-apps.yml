@@ -1,5 +1,5 @@
 name: Temporary - every app
-on: {push: {branches: [ci/wine]}}
+on: {push: {branches: [ci/people]}}
 permissions: {contents: read, actions: read}
 jobs:
   test:
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["installed-use:winprobe"]
+        part: ["installed-use:people"]
     steps:
       - uses: actions/checkout@v4
       - run: |
