@@ -5,9 +5,23 @@
 #   icon <C:\...exe> <png>  the picture of a program
 export WINEDEBUG=${WINEDEBUG:--all}
 cd "$WINEPREFIX/drive_c" || exit 1
-if [ ! -s "$WINEPREFIX/system.reg" ]; then
-    wine wineboot -i
+wine_files=/usr/lib64/wine-wow64/wine
+# Wine sets itself up once, and again after a system update brought another Wine.
+stamp=$(stat -c %s-%Y /usr/share/wine/wine.inf)-$(wine --version)
+if [ "$(cat "$XDG_DATA_HOME/wine-version" 2> /dev/null)" != "$stamp" ]; then
+    find windows/system32 windows/syswow64 -type l -lname "$wine_files/*" -delete 2> /dev/null
+    # Without this letter it does not find its own parts in /usr and waits for a download that never comes.
+    ln -sfn / "$WINEPREFIX/dosdevices/z:"
+    wine wineboot -u
     wineserver -w
+    # Half a gigabyte of copies per program: links do as well.
+    for pair in system32:x86_64-windows syswow64:i386-windows; do
+        for file in "$wine_files/${pair#*:}"/*; do
+            copy=windows/${pair%:*}/${file##*/}
+            [ -f "$copy" ] && [ ! -L "$copy" ] && cmp -s "$file" "$copy" && ln -sf "$file" "$copy"
+        done
+    done
+    [ -s "$WINEPREFIX/system.reg" ] && echo "$stamp" > "$XDG_DATA_HOME/wine-version"
 fi
 # The whole file system is not a drive here.
 rm -f "$WINEPREFIX/dosdevices/z:"

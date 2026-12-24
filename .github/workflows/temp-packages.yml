@@ -4,11 +4,10 @@ on:
 jobs:
   look:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { v: ["trace-box", "z-strip", "fresh-strip", "m-box", "off-strip"] } }
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: podman run --rm --privileged -v "$PWD:/w" -w /w registry.fedoraproject.org/fedora:45 bash /w/first-start.sh ${{ matrix.v }}
+      - run: podman run --rm --privileged -v "$PWD:/w" -w /w registry.fedoraproject.org/fedora:45 bash /w/try-wine.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "${{ matrix.v }}", path: out }
+        with: { name: wine, path: out }

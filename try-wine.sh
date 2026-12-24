@@ -19,7 +19,7 @@ cp /w/ultima-windows-run /usr/libexec/; chmod 755 /usr/libexec/ultima-windows-ru
 Xvfb :9 -screen 0 1100x700x24 >/dev/null 2>&1 & sleep 2; export DISPLAY=:9
 box() { local sec=$1; shift; timeout $sec runuser -u u -- env DISPLAY=:9 HOME=$H PATH=/usr/bin bwrap --unshare-pid --unshare-ipc --unshare-uts --new-session --die-with-parent --unshare-net --ro-bind /usr /usr --ro-bind /etc /etc --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --proc /proc --dev /dev --tmpfs /tmp --tmpfs /run --tmpfs $H --setenv HOME $H --bind $A $A --setenv XDG_DATA_HOME $A --setenv WINEPREFIX $A/prefix --bind "$H/Documents/Windows apps" $H/Documents --bind "$H/Documents/Windows apps" $H/Downloads --ro-bind /inst /mnt/ultima-installer --ro-bind /tmp/.X11-unix /tmp/.X11-unix -- /usr/libexec/ultima-windows-run "$@"; }
 pic() { magick import -display :9 -window root /w/out/$1.png; }
-box 110 icon 'C:\windows\notepad.exe' $A/n.png; t "first start, exit $?"; ls -la $A $A/prefix $A/prefix/dosdevices; du -sh $A/prefix
+box 110 icon 'C:\windows\notepad.exe' $A/n.png; t "first start, exit $?"; box 60 icon 'C:\windows\notepad.exe' $A/n2.png; t "second start, exit $?"; cat $A/wine-version; find $A/prefix/drive_c/windows -type l | wc -l; du -sm $A/prefix/drive_c/* $A/prefix/drive_c/windows/* | sort -rn | head -12; ls -la $A $A/prefix $A/prefix/dosdevices; du -sh $A/prefix
 (box 60 install 7z.exe; t "7z exit $?") & sleep 12; pic setup-7z; wait $!
 (box 60 install npp.exe; t "npp exit $?") & sleep 15; pic setup-npp; wait $!
 (box 60 install 7zx.msi; t "msi exit $?") & sleep 15; pic setup-msi; wait $!
@@ -33,4 +33,5 @@ eval "$(declare -f box | sed 's/^box/sbox/; s/ultima-windows-run/silent/')"
 sbox 100 install npp.exe; t "npp silent exit $?"; sbox 60 install 7z.exe; t "7z silent exit $?"
 find $A -name "*.lnk"; find $A -name "*.desktop" -not -path '*/prefix/*' | while read f; do echo "== $f"; cat "$f"; done; find $A/icons -type f
 (box 40 run 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad++.lnk'; t "run exit $?") & sleep 14; pic npp; echo 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\7-Zip\7-Zip File Manager.lnk' > $A/open; sleep 9; pic both; wait
-ls -la /w/out
+echo old > $A/wine-version; box 100 icon 'C:\Program Files\Notepad++\notepad++.exe' $A/n3.png; t "after a Wine update, exit $?"; du -sm $A/prefix; (box 30 run 'C:\Program Files\Notepad++\notepad++.exe') & sleep 10; pic updated; wait
+cp $A/*.png $A/icons/*/*/*/*.png /w/out; ls -la /w/out
