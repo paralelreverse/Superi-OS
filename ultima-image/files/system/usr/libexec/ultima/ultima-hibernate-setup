@@ -32,11 +32,11 @@ finish() {
 [[ -e "$STAMP" ]] && exit 0
 
 if [[ -r /sys/kernel/security/lockdown ]] && grep -Eq '\[(integrity|confidentiality)\]' /sys/kernel/security/lockdown; then
-  finish unsupported "Secure Boot kernel lockdown blocks hibernation; the laptop will use regular suspend."
+  finish unsupported "Sleep works as usual. A laptop uses a little battery while it sleeps, because Secure Boot is on."
 fi
 
 if ! grep -qw disk /sys/power/state 2>/dev/null; then
-  finish unsupported "This hardware does not offer a hibernation sleep state; the laptop will use regular suspend."
+  finish unsupported "Sleep works as usual. A laptop uses a little battery while it sleeps."
 fi
 
 mem_kib=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
@@ -50,7 +50,7 @@ chmod 0700 "$SWAP_DIR"
 if [[ ! -e "$SWAP_FILE" ]]; then
   free_kib=$(df -Pk "$SWAP_DIR" | awk 'NR==2 {print $4}')
   if (( free_kib < swap_kib + HEADROOM_KIB )); then
-    finish no-space "Not enough free disk space for a ${swap_gib} GiB hibernation file; the laptop will use regular suspend."
+    finish no-space "Sleep works as usual. To save battery during a long sleep, ${swap_gib} GB more free space would be needed."
   fi
 
   fstype=$(stat -f -c %T "$SWAP_DIR")
@@ -90,4 +90,4 @@ CONF
 
 systemctl kill --signal=HUP systemd-logind.service || true
 
-finish enabled "Suspend-then-Hibernate is on: after 2 hours asleep the laptop saves to disk instead of draining the battery."
+finish enabled "After 2 hours of sleep, a laptop saves everything to the disk and switches off, so the battery lasts."
