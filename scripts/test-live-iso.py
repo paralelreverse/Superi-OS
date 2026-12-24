@@ -398,7 +398,7 @@ def into_windows(pc):
     look = head + "cat /proc/cmdline /boot/grub2/custom.cfg; grub2-editenv /boot/grub2/grubenv list; efibootmgr; ls -l /run/ultima/; systemctl --no-pager status ultima-start-menu | head -20; pgrep -a cosmic-panel; lsmod | grep '^wl ' && echo '@@ wl without a chip'; modprobe wl && echo '@@ wl loads'; modprobe -r wl; "
     # The virtual PC has no Broadcom chip, so its network card plays one.
     chip = r"""
-card=$(readlink -f /sys/class/net/e*/device | head -1); while [ ! -e $card/vendor ]; do card=${card%/*}; done
+card=$(readlink -f /sys/class/net/e*/device | head -1); while [ "$card" ] && [ "$(basename "$(readlink -f $card/subsystem)")" != pci ]; do card=${card%/*}; done
 sed "s/0x14e4/$(cat $card/vendor)/; s/0x43a0/$(cat $card/device)/" /usr/lib/udev/rules.d/81-ultima-broadcom.rules > /run/udev/rules.d/81-ultima-broadcom.rules
 udevadm control --reload; echo "@@ chip: $(udevadm test --action=add $card 2>&1 | grep -E "^ *(RUN|.*modprobe wl|.*kmod load)" | tr '\n' ' ')"
 rm /run/udev/rules.d/81-ultima-broadcom.rules; udevadm control --reload
