@@ -198,8 +198,18 @@ pub fn look(windows: &str, target: &str) -> Result<Plan, String> {
     let mut found = plan(&tool("sfdisk", &["--json", &disk])?, windows, &ours, &contents)?;
     let device = tool("findmnt", &["-nvo", "SOURCE", "-T", target])?;
     found.encrypted = tool("lsblk", &["-snro", "TYPE", device.lines().next().unwrap_or_default()])?.lines().any(|l| l.trim() == "crypt");
-    found.joins &= !found.encrypted;
+    found.joins &= !found.encrypted && start_from_two(Path::new("/sysroot/ostree/deploy"));
     Ok(found)
+}
+
+/// What a version of ProtOS needs to start reliably when it lies on two partitions.
+const TWO_PARTS: &str = "usr/lib/dracut/modules.d/91ultima-two-parts";
+
+/// Can every version of ProtOS on this PC start from two partitions, the one to go back to as well?
+/// `deploy`: the folder in which the versions are. Without one this is no installed ProtOS.
+fn start_from_two(deploy: &Path) -> bool {
+    let inside = |folder: &Path| -> Vec<PathBuf> { fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect() };
+    !deploy.is_dir() || inside(deploy).iter().flat_map(|system| inside(&system.join("deploy"))).all(|version| version.join(TWO_PARTS).is_dir())
 }
 
 /// The room as a drive called Storage that is there after every start.
@@ -361,6 +371,19 @@ mod tests {
       {"node":"/dev/nvme0n1p4","start":300000000,"size":1500000,"type":"DE94BBA4-06D1-4D40-A16A-BFD50179D6AC"},
       {"node":"/dev/nvme0n1p5","start":310000000,"size":4194304,"type":"0FC63DAF-8483-4772-8E79-3D69D8477DE4"},
       {"node":"/dev/nvme0n1p6","start":320000000,"size":200000000,"type":"0FC63DAF-8483-4772-8E79-3D69D8477DE4"}]}}"#;
+
+    #[test]
+    fn an_older_version_that_cannot_start_from_two_partitions_keeps_them_apart() {
+        let deploy = std::env::temp_dir().join(format!("ultima-two-{}", std::process::id()));
+        assert!(start_from_two(&deploy));
+        let versions = deploy.join("default/deploy");
+        fs::create_dir_all(versions.join("new.0").join(TWO_PARTS)).unwrap();
+        fs::write(versions.join("new.0.origin"), "").unwrap();
+        assert!(start_from_two(&deploy));
+        fs::create_dir_all(versions.join("old.0/usr")).unwrap();
+        assert!(!start_from_two(&deploy));
+        fs::remove_dir_all(&deploy).unwrap();
+    }
 
     fn is(device: &str) -> String {
         match device {

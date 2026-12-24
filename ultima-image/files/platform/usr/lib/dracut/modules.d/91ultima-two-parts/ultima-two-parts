@@ -1,0 +1,6 @@
+#!/usr/bin/bash
+# Only what bash can do itself, besides sleep and udevadm: this runs before the disk is there.
+while [[ $(</proc/mounts) != *" /sysroot "* ]]; do
+  sleep 1
+  udevadm trigger --subsystem-match=block --property-match=ID_BTRFS_READY=0
+done
