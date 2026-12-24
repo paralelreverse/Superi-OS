@@ -19,7 +19,8 @@ INSTALL = sys.argv[3] if len(sys.argv) > 3 else ""
 BASIC = INSTALL.startswith("basic-")            # basic-apps-use:panel: starts with "basic graphics" from the menu
 BESIDE = INSTALL.startswith("beside-")          # beside-clicks: Windows gets smaller and stays
 OLD_WINDOWS = INSTALL.startswith("windows-") or BESIDE    # windows-clicks: the disk is full of an old Windows, which goes away
-INSTALL = INSTALL.removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
+ENCRYPTED = INSTALL.startswith("encrypted-")    # encrypted-clicks: the disk gets a password
+INSTALL = INSTALL.removeprefix("encrypted-").removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
 PASSWORD = "protostest1"
 SLOW = float(os.environ.get("SLOW", "1"))      # stretches every wait
 os.makedirs("shots", exist_ok=True)
@@ -374,6 +375,19 @@ cd ~/.config/cosmic/com.system76.CosmicIdle/v1; echo 'Some(60000)' > screen_off_
     pc.shot("-woken-desktop")
 
 
+def open_disk(pc):
+    """The boot screen of an encrypted PC asks for the password of the disk."""
+    if ENCRYPTED:
+        pc.watch(30, 3)
+        pc.shot("-disk-password")
+        pc.type("wrong one\n")
+        time.sleep(8)
+        pc.shot("-disk-password-wrong")
+        pc.type(PASSWORD)
+        pc.shot("-disk-password-typed")
+        pc.type("\n")
+
+
 def updates(pc):
     """An update, the way back, and an update that is broken and has to undo itself."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -578,6 +592,17 @@ if INSTALL == "clicks":
             pc.click(*NEXT)
         time.sleep(12)
         pc.shot(f"-page{page}")
+        if page == "4-storage" and ENCRYPTED:
+            pc.click(281, 232)          # "Encrypt my data"
+            time.sleep(2)
+            pc.shot("-encrypt")
+            for keys in ("tab",), ("tab", "tab"):       # behind the first field is the eye that shows the password
+                for k in keys:
+                    pc.key(k)
+                time.sleep(.5)
+                pc.type(PASSWORD)
+                time.sleep(1)
+            pc.shot("-encrypt-typed")
     for at, text in ((642, 288), "tester"), ((616, 357), PASSWORD), ((616, 462), PASSWORD):
         pc.click(*at)
         pc.type(text)
@@ -630,6 +655,7 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
         pass
     pc.off()
     pc = PC("disk", False)
+    open_disk(pc)
     pc.watch(60, 3)
     pc.watch(30, 10)
     pc.type(PASSWORD + "\n")            # on the login screen
@@ -638,6 +664,8 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
     need(pc.run("tester", PASSWORD, "disk.sh", "@@ DISK-DONE", 90), "installed system starts and accepts the login")
     need('PRETTY_NAME="ProtOS 0.1' in read(pc), "installed system is called ProtOS 0.1")
     need("cosmic-panel" in read(pc), "installed system reaches the desktop")
+    if ENCRYPTED:
+        need("crypto_LUKS" in read(pc), "the disk is encrypted")
     if THEN == "update":
         updates(pc)
         sys.exit(1 if failures else 0)
@@ -693,6 +721,7 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
         pass
     pc.off()
     pc = PC("again", False)
+    open_disk(pc)
     pc.watch(60, 2)
     pc.watch(30, 10)
     pc.type(PASSWORD + "\n")

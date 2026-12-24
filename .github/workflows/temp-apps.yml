@@ -1,5 +1,5 @@
 name: Temporary - every app
-on: {push: {branches: [ci/sets]}}
+on: {push: {branches: [ci/crypt]}}
 permissions: {contents: read, actions: read}
 jobs:
   test:
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["apps-use:settings", "apps-use:media"]
+        part: ["encrypted-clicks"]
     steps:
       - uses: actions/checkout@v4
       - run: |
