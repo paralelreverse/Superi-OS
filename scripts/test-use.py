@@ -745,6 +745,59 @@ def lock():
     shot("unlocked")
 
 
+def people():
+    """On the installed system: a second person, limits for a child, a wrong password at the lock, and the second person logs in."""
+    run = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout.strip()
+    u = window("people", "cosmic-settings users", settle=5)
+    click(1054, 253, 3)
+    write("Ema", 1)
+    shot("people-dialog")
+    for text in "ema", "ema-secret-1", "ema-secret-1":
+        keys("tab", .5)
+        write(text, .5)
+    shot("people-typed")
+    keys("ret", 6)
+    shot("people-added")
+    write("protostest1\n", 5)
+    shot("people-allowed")
+    check(run("getent passwd ema"), f"Settings: a second person is added {run('getent passwd ema; id ema')}")
+    close(u)
+    if not run("getent passwd ema"):
+        run("useradd -m -c Ema ema; echo ema:ema-secret-1 | chpasswd")
+    u = window("child", "cosmic-settings open parental")
+    click(1043, 210, 6)
+    shot("child-limits")
+    write("protostest1\n", 5)
+    shot("child-limits-allowed")
+    keys("alt f4", 1)
+    close(u)
+    session = lambda who: next((l.split()[0] for l in run("loginctl list-sessions --no-legend").splitlines() if f" {who} " in l and "seat0" in l), "")
+    locked = lambda: run(f"loginctl show-session {session(WHO.pw_name)} -P LockedHint")
+    keys("meta_l l", 5)
+    shot("people-locked")
+    check(locked() == "yes", f"Windows+L locks the PC ({locked()})")
+    write("wrong-one\n", 6)
+    shot("people-wrong")
+    check(locked() == "yes", "A wrong password does not open it")
+    write("protostest1\n", 6)
+    shot("people-unlocked")
+    check(locked() == "no", f"The right password opens it ({locked()})")
+    run(f"loginctl terminate-session {session(WHO.pw_name)}")
+    time.sleep(12)
+    shot("people-login")
+    for x, y in PEOPLE:
+        click(x, y, 2)
+    shot("people-chosen")
+    write("ema-secret-1\n", 25)
+    shot("people-ema")
+    check(session("ema"), f"The second person can log in: {run('loginctl list-sessions --no-legend')}")
+    say(run("journalctl -b --no-pager -p err -o cat | sort | uniq -c | sort -rn | cut -c1-200 | head -15"))
+
+
+# Where to click on the login screen to get to the second person.
+PEOPLE = [(640, 560)]
+
+
 def backup():
     u = window("backup", "ultima-backup", settle=5)
     for page in "backups", "rollbacks", "reset", "destinations":
@@ -758,7 +811,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping", "people"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
