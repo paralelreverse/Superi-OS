@@ -5,7 +5,7 @@ jobs:
   look:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { v: ["plain-open", "plain-box", "strip-open", "llvm-box", "strip64-box"] } }
+    strategy: { fail-fast: false, matrix: { v: ["link-box", "link-strip", "tar-box", "tar-strip", "tar-open"] } }
     steps:
       - uses: actions/checkout@v4
       - run: podman run --rm --privileged -v "$PWD:/w" -w /w registry.fedoraproject.org/fedora:45 bash /w/first-start.sh ${{ matrix.v }}
