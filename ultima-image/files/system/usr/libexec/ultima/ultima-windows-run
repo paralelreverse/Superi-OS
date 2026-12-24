@@ -28,6 +28,22 @@ if [ "$(cat "$XDG_DATA_HOME/wine-version" 2> /dev/null)" != "$stamp" ]; then
     done
     [ -s "$WINEPREFIX/system.reg" ] && echo "$stamp" > "$XDG_DATA_HOME/wine-version"
 fi
+# Its Documents and Downloads are the person's folder "Windows apps". Wine links them on its first start, but not always:
+# then they are folders in here, where nobody finds what was saved.
+for name in Documents Downloads; do
+    [ -d "$HOME/$name" ] || continue
+    for own in users/*/"$name"; do
+        case $own in users/Public/* | "users/*/"*) continue ;; esac
+        [ "$(readlink -f "$own")" = "$(readlink -f "$HOME/$name")" ] && continue
+        if [ -L "$own" ]; then
+            rm "$own"
+        else
+            find "$own" -mindepth 1 -maxdepth 1 -exec mv -n -t "$HOME/$name" {} +
+            rmdir "$own" || continue
+        fi
+        ln -s "$HOME/$name" "$own"
+    done
+done
 # The whole file system is not a drive here.
 rm -f "$WINEPREFIX/dosdevices/z:"
 # While it is open, ultima-winbox writes here what else of this program is to be opened.

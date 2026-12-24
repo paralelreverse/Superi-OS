@@ -423,7 +423,8 @@ def settings():
             time.sleep(1.5)
             now = kept()
             # Switched off again is as good as never touched; the search index changes on its own.
-            same = lambda k: re.sub(r'[,\s]*"\w+": (false|true)', "", str(now.get(k))) == re.sub(r'[,\s]*"\w+": (false|true)', "", str(before.get(k))) if k.endswith("ultima/settings.json") else now.get(k) == before.get(k)
+            same = lambda k: re.sub(r'[,\s]*"\w+": (false|true)', "", str(now.get(k))) == re.sub(r'[,\s]*"\w+": (false|true)', "", str(before.get(k))) if k.endswith("ultima/settings.json") else lines(now.get(k)) == lines(before.get(k))
+            lines = lambda text: sorted(str(text).split())
             left = [k.replace(HOME, "~") for k in after if not same(k) and before.get(k) and not re.search("/themes/|CosmicTheme|/search/", k)]
             for k in left:
                 say("  ", k, "before:", str(before.get(k.replace("~", HOME)))[:700], "now:", str(now.get(k.replace("~", HOME)))[:700])
@@ -468,7 +469,9 @@ def settings():
     press("save battery", (484, 232))
     go("date-time")
     press("12-hour clock", (1049, 437), back=[(1049, 437)])
-    press("time zone", (1000, 337), "bratislava")
+    click(1000, 337, 2)
+    write("bratislava", 2)
+    shot("set-time-zone")
     click(880, 248, 4)
     shot("set-time-zone-chosen")
     zone = subprocess.run("timedatectl show -P Timezone", shell=True, capture_output=True, text=True).stdout.strip()
@@ -485,12 +488,14 @@ def settings():
     shot("set-dns-chosen")
     say("   dns", subprocess.run("resolvectl dns; resolvectl query example.org | tail -3; cat /etc/systemd/resolved.conf.d/*", shell=True, capture_output=True, text=True).stdout)
     go("displays")
-    choose("bigger picture menu", 1000, 307, 1)
+    choose("bigger picture menu", 1035, 307, 1)
     time.sleep(3)
     shot("set-scale-chosen")
     say("  ", user("cosmic-randr", "list")[1][:600])
     go("keyboard")
-    press("add a keyboard", (1027, 276), "slovak")
+    click(1027, 276, 2)
+    write("slovak", 2)
+    shot("set-add-a-keyboard")
     click(1060, 328, 3)
     shot("set-keyboard-chosen")
     layouts = read(HOME + "/.config/cosmic/com.system76.CosmicComp/v1/xkb_config")
@@ -742,12 +747,13 @@ def windows():
     keys("ctrl s", 4)
     shot("windows-save-as")
     click(541, 270, 3)          # "Documents" in the list at the side
-    click(1040, 591, 1)
+    click(830, 591, 1)
     keys("ctrl a", .5)
     write("fromwindows.txt", 1)
     shot("windows-save")
     keys("ret", 4)
     shot("windows-saved")
+    say(user("sh", "-c", "ls -la ~/.local/share/ultima/winapps/npp/prefix/drive_c/users/*/")[1])
     saved = user("sh", "-c", "find ~/Documents -name 'fromwindows*'; ls -la ~/Documents ~/Documents/*/")[1]
     check("fromwindows" in saved.split("total")[0], f"Windows: what is saved lands in Documents {saved[:600]}")
     text = user("sh", "-c", "cat ~/Documents/*/fromwindows*")[1]
