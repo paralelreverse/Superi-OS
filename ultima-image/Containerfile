@@ -245,7 +245,7 @@ RUN set -euxo pipefail && mkdir -p "$(realpath /root)" /var/tmp && \
         fontconfig-devel freetype-devel openssl-devel dbus-devel && \
     git -c advice.detachedHead=false clone -q --depth 1 --branch "epoch-$(rpm -q cosmic-term --qf '%{version}')" https://github.com/pop-os/cosmic-term /src && \
     python3 /tmp/term-close.py /src && cd /src && \
-    rustup-init -y --profile minimal --no-modify-path --default-toolchain "$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" > /dev/null && \
+    rustup-init -y --profile minimal --no-modify-path --default-toolchain stable > /dev/null && \
     CARGO_PROFILE_RELEASE_STRIP=symbols "$HOME/.cargo/bin/cargo" build --release --locked && \
     install -D target/release/cosmic-term /out/usr/bin/cosmic-term && ls -l /out/usr/bin
 
