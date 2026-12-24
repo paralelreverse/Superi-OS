@@ -34,7 +34,14 @@ pub fn slug_from_filename(filename: &str) -> String {
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or(filename);
-    sanitize_winapp_slug(stem)
+    // "npp.8.7.5.Installer.x64" is "npp" in every version, so a newer one updates the older.
+    let extra = ["setup", "installer", "install", "portable", "x64", "x86", "amd64", "win", "win32", "win64", "windows", "64bit", "32bit", "64", "32", "latest", "full", "release", "stable"];
+    let parts: Vec<&str> = stem
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|p| !p.is_empty() && !extra.contains(&p.to_ascii_lowercase().as_str()))
+        .filter(|p| !p.trim_start_matches(['v', 'V']).chars().all(|c| c.is_ascii_digit()))
+        .collect();
+    sanitize_winapp_slug(&if parts.is_empty() { stem.to_string() } else { parts.join("-") })
 }
 
 /// Run the 3-step `.exe`/`.msi` classifier:
@@ -123,6 +130,14 @@ pub fn classify_executable(
 mod tests {
     use super::*;
     use crate::zorin_db::builtin_native_alternatives;
+
+    #[test]
+    fn versions_of_a_program_have_one_name() {
+        assert_eq!(slug_from_filename("npp.8.7.5.Installer.x64.exe"), "npp");
+        assert_eq!(slug_from_filename("Paint_Net-v5-setup.exe"), "paint-net");
+        assert_eq!(slug_from_filename("7z2409.exe"), "7z2409");
+        assert_eq!(slug_from_filename("setup.exe"), "setup");
+    }
 
     #[test]
     fn step1_prefers_native_unless_force_windows_is_set() {

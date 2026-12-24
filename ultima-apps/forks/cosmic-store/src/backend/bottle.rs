@@ -46,7 +46,7 @@ fn builtin_catalog() -> Vec<BottleCatalogEntry> {
             display_name: "Notepad++".into(),
             installer_url: None,
             sha256: None,
-            notes: "Bring your own official installer or double-click npp.*.exe.".into(),
+            notes: "Download the installer from notepad-plus-plus.org and open it.".into(),
             category: Some("Development".into()),
         },
         BottleCatalogEntry {
@@ -54,7 +54,7 @@ fn builtin_catalog() -> Vec<BottleCatalogEntry> {
             display_name: "7-Zip".into(),
             installer_url: None,
             sha256: None,
-            notes: "Windows archive manager in an isolated offline sandbox.".into(),
+            notes: "Packs and unpacks files. Download the installer from 7-zip.org and open it.".into(),
             category: Some("Utility".into()),
         },
         BottleCatalogEntry {
@@ -62,7 +62,7 @@ fn builtin_catalog() -> Vec<BottleCatalogEntry> {
             display_name: "IrfanView".into(),
             installer_url: None,
             sha256: None,
-            notes: "Lightweight image viewer in an isolated offline sandbox.".into(),
+            notes: "Quick picture viewer. Download the installer from irfanview.com and open it.".into(),
             category: Some("Graphics".into()),
         },
         BottleCatalogEntry {
@@ -70,7 +70,7 @@ fn builtin_catalog() -> Vec<BottleCatalogEntry> {
             display_name: "foobar2000".into(),
             installer_url: None,
             sha256: None,
-            notes: "Audio player inside an isolated Windows sandbox.".into(),
+            notes: "Music player. Download the installer from foobar2000.org and open it.".into(),
             category: Some("AudioVideo".into()),
         },
         BottleCatalogEntry {
@@ -78,7 +78,7 @@ fn builtin_catalog() -> Vec<BottleCatalogEntry> {
             display_name: "LTspice".into(),
             installer_url: None,
             sha256: None,
-            notes: "SPICE circuit simulator in an isolated offline sandbox.".into(),
+            notes: "Simulates electronic circuits. Download the installer from analog.com and open it.".into(),
             category: Some("Utility".into()),
         },
     ]
@@ -139,7 +139,7 @@ fn scan_installed_winapps(apps_dir: &Path) -> Vec<(String, String, String)> {
     };
     for entry in entries.flatten() {
         let fname = entry.file_name().to_string_lossy().to_string();
-        if !fname.starts_with("ultima-winapp-") || !fname.ends_with(".desktop") {
+        if !fname.starts_with("ultima-winapp-") || !fname.ends_with(".desktop") || fname.contains("--") {
             continue;
         }
         if let Ok(raw) = fs::read_to_string(entry.path()) {

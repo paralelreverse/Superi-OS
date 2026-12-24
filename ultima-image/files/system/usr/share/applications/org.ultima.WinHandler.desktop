@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Windows Apps Handler
-Comment=Run or install Windows .exe and .msi files in an isolated sandbox
+Name=Windows Apps
+Comment=Opens and installs Windows programs
 Exec=ultima-winhandler %f
 Icon=application-x-ms-dos-executable
 Terminal=false

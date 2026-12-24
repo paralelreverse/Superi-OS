@@ -48,6 +48,8 @@ pub struct WinboxPaths {
     pub wayland_display: Option<String>,
     pub x11_display: Option<String>,
     pub runners_dir: PathBuf,
+    /// The one folder of the person that every Windows program sees, as its "Documents" and "Downloads".
+    pub shared_dir: PathBuf,
     pub video_devices: Vec<PathBuf>,
     pub hidraw_devices: Vec<PathBuf>,
 }
@@ -69,6 +71,7 @@ impl WinboxPaths {
         let wayland_display = std::env::var("WAYLAND_DISPLAY").ok().filter(|s| !s.is_empty());
         let x11_display = std::env::var("DISPLAY").ok().filter(|s| !s.is_empty());
         let runners_dir = xdg_data_home.join("ultima/runners");
+        let shared_dir = home_dir.join("Documents/Windows apps");
         Self {
             xdg_data_home,
             home_dir,
@@ -76,6 +79,7 @@ impl WinboxPaths {
             wayland_display,
             x11_display,
             runners_dir,
+            shared_dir,
             video_devices: enumerate_dev_prefix("/dev", "video"),
             hidraw_devices: enumerate_dev_prefix("/dev", "hidraw"),
         }
@@ -321,11 +325,25 @@ pub fn build_winbox_bwrap_args(
         app_root_s.clone(),
         "--setenv".into(),
         "XDG_DATA_HOME".into(),
-        app_root_s,
+        app_root_s.clone(),
         "--setenv".into(),
-        "BOTTLES_SANDBOX".into(),
-        "0".into(),
+        "WINEPREFIX".into(),
+        format!("{app_root_s}/prefix"),
     ]);
+
+    // What the program saves lands where the person finds it. Wine takes these for the Windows folders.
+    for name in ["Documents", "Downloads"] {
+        args.extend([
+            "--bind-try".into(),
+            paths.shared_dir.to_string_lossy().to_string(),
+            paths.home_dir.join(name).to_string_lossy().to_string(),
+        ]);
+    }
+
+    // With internet: where names are looked up (/etc/resolv.conf points there).
+    if policy.network_enabled && !policy.network_never {
+        args.extend(["--ro-bind-try".into(), "/run/systemd/resolve".into(), "/run/systemd/resolve".into()]);
+    }
 
     // Shared read-only Wine/Proton runners
     let runners_s = paths.runners_dir.to_string_lossy().to_string();
@@ -582,6 +600,7 @@ mod tests {
             wayland_display: Some("wayland-0".into()),
             x11_display: Some(":0".into()),
             runners_dir: PathBuf::from("/home/alex/.local/share/ultima/runners"),
+            shared_dir: PathBuf::from("/home/alex/Documents/Windows apps"),
             video_devices: vec![PathBuf::from("/dev/video0")],
             hidraw_devices: vec![PathBuf::from("/dev/hidraw0")],
         }
@@ -620,7 +639,8 @@ mod tests {
         assert!(args.contains(&"--die-with-parent".to_string()));
         assert!(args.contains(&"--cap-drop".to_string()));
         assert!(args.contains(&"DBUS_SESSION_BUS_ADDRESS".to_string()));
-        assert!(args.contains(&"BOTTLES_SANDBOX".to_string()));
+        assert!(args.contains(&"/home/alex/.local/share/ultima/winapps/mystery-setup/prefix".to_string()));
+        assert!(args.windows(2).any(|w| w[0] == "/home/alex/Documents/Windows apps" && w[1] == "/home/alex/Documents"));
         assert!(args.contains(&"/mnt/ultima-installer/setup.exe".to_string()));
         // X11 withheld when prefer_wayland_driver = true
         assert!(!args.contains(&"/tmp/.X11-unix".to_string()));

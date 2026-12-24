@@ -1,6 +1,6 @@
-//! `ultima-winbox`: Ultima OS's deny-by-default `bwrap` launcher for Bottles/Wine Windows apps
-//! and `~/Games`-only Proton / `umu-launcher` games (W1 + W8).
+//! `ultima-winbox` runs Windows programs with Wine, each closed into a `bwrap` box of its own that
+//! sees neither the person's files nor the internet unless Settings allow it.
 
-pub mod bottles;
-pub mod desktop;
 pub mod dosdevices;
+pub mod policy;
+pub mod programs;

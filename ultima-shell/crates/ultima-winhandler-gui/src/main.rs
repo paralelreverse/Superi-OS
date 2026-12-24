@@ -7,7 +7,7 @@
 
 use cosmic::app::{Core, Task};
 use cosmic::iced::{Alignment, Length};
-use cosmic::widget::{button, container, divider, text, Column, Row};
+use cosmic::widget::{button, container, divider, text, toggler, Column, Row};
 use cosmic::Element;
 use serde::Deserialize;
 use std::process::Command;
@@ -48,7 +48,7 @@ pub fn parse_decision_json(raw: &str) -> Result<Decision, String> {
     serde_json::from_str::<Decision>(raw).map_err(|e| format!("Invalid classifier JSON: {e}"))
 }
 
-pub fn build_winbox_install_args(slug: &str, file_path: &str, display_name: &str, run_once: bool) -> Vec<String> {
+pub fn build_winbox_install_args(slug: &str, file_path: &str, display_name: &str, run_once: bool, network: bool) -> Vec<String> {
     let mut args = vec![
         "install-exe".to_string(),
         slug.to_string(),
@@ -59,11 +59,57 @@ pub fn build_winbox_install_args(slug: &str, file_path: &str, display_name: &str
     if run_once {
         args.push("--run-once".to_string());
     }
+    if network {
+        args.push("--network".to_string());
+    }
     args
+}
+
+/// "my-tool" as a name for people: "My tool".
+pub fn plain_name(slug: &str) -> String {
+    let words = slug.replace('-', " ");
+    let mut letters = words.chars();
+    letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
+#[derive(Deserialize)]
+struct Outcome {
+    ok: bool,
+    #[serde(default)]
+    programs: Vec<String>,
+    #[serde(default)]
+    message: String,
+}
+
+pub fn parse_outcome(line: &str) -> Option<Result<Vec<String>, String>> {
+    let o: Outcome = serde_json::from_str(line).ok()?;
+    Some(if o.ok { Ok(o.programs) } else { Err(o.message) })
+}
+
+/// Waits until the program is installed. It says so as soon as its menu entries are there, even if
+/// the installer has opened the program and that stays open.
+fn run_winbox(args: &[String]) -> Result<Vec<String>, String> {
+    use std::io::BufRead;
+    let mut child = Command::new("ultima-winbox")
+        .args(args)
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Windows programs cannot be started: {e}"))?;
+    let lines = child.stdout.take().map(std::io::BufReader::new).into_iter().flat_map(|r| r.lines().map_while(Result::ok));
+    for line in lines {
+        if let Some(outcome) = parse_outcome(&line) {
+            return outcome;
+        }
+    }
+    let _ = child.wait();
+    Err("The program ended without an answer.".into())
 }
 
 #[derive(Debug, Clone)]
 pub enum Message {
+    AllowInternet(bool),
+    Finished(Result<Vec<String>, String>),
+    OpenProgram,
     OpenNativeAlternative,
     ForceWindowsView,
     InstallAsApp,
@@ -78,6 +124,10 @@ pub struct WinHandlerDialogApp {
     decision: Option<Decision>,
     error_message: Option<String>,
     force_windows_view: bool,
+    internet: bool,
+    /// What is being installed or tried out now.
+    busy: Option<String>,
+    installed: Option<Vec<String>>,
 }
 
 fn load_decision(file_path: &str, force_windows: bool) -> Result<Decision, String> {
@@ -129,6 +179,9 @@ impl cosmic::Application for WinHandlerDialogApp {
                 decision,
                 error_message,
                 force_windows_view: false,
+                internet: false,
+                busy: None,
+                installed: None,
             },
             Task::none(),
         )
@@ -154,6 +207,29 @@ impl cosmic::Application for WinHandlerDialogApp {
             body = body.push(text("Looking at the file…"));
             return body.into();
         };
+
+        if let Some(ref programs) = self.installed {
+            let what = match programs.as_slice() {
+                [one] => format!("{one} is installed. You find it in the Start menu."),
+                all => format!("Installed. You find these in the Start menu: {}.", all.join(", ")),
+            };
+            return body
+                .push(text(what).size(15))
+                .push(text("What you save in it goes to Documents, into the folder Windows apps.").size(12))
+                .push(
+                    Row::new()
+                        .spacing(10)
+                        .push(button::suggested("Open").on_press(Message::OpenProgram))
+                        .push(button::standard("Close").on_press(Message::Cancel)),
+                )
+                .into();
+        }
+        if let Some(ref name) = self.busy {
+            return body
+                .push(text(format!("Getting {name} ready…")).size(15))
+                .push(text("This takes a minute or two. The program then opens a window of its own: follow what it says there.").size(12))
+                .into();
+        }
 
         body = body.push(text(format!("File: {}", decision.file_name)).size(13));
         body = body.push(divider::horizontal::default());
@@ -189,7 +265,7 @@ impl cosmic::Application for WinHandlerDialogApp {
                         .push(text("ProtOS does not know this program").size(14))
                         .push(
                             text(
-                                "Only go on if you trust where it came from. To be safe it runs shut off from the rest of the PC: it cannot use the internet or see your files. You can allow it more later in Settings, under Apps.",
+                                "Only go on if you trust where it came from. To be safe it runs shut off from the rest of the PC and does not see your files. You can allow it more later in Settings, under Apps.",
                             )
                             .size(12),
                         ),
@@ -199,17 +275,12 @@ impl cosmic::Application for WinHandlerDialogApp {
                 .class(cosmic::theme::Container::Card),
             );
         } else if let Some(ref recipe) = decision.catalog_recipe {
-            let net_note = if recipe.network_enabled {
-                "It may use the internet."
-            } else {
-                "It cannot use the internet. You can allow it later in Settings, under Apps."
-            };
             body = body.push(
                 container(
                     Column::new()
                         .spacing(4)
                         .push(text(format!("{} is known to work", recipe.display_name)).size(14))
-                        .push(text(net_note).size(12))
+                        .push(text("It runs shut off from the rest of the PC and does not see your files. You can allow it more later in Settings, under Apps.").size(12))
                         .push(text(&recipe.notes).size(12)),
                 )
                 .padding(12)
@@ -218,10 +289,18 @@ impl cosmic::Application for WinHandlerDialogApp {
             );
         }
 
+        body = body.push(
+            Row::new()
+                .spacing(12)
+                .align_y(Alignment::Center)
+                .push(toggler(self.internet).on_toggle(Message::AllowInternet))
+                .push(text("It may use the internet").size(13)),
+        );
+
         let actions = Row::new()
             .spacing(10)
             .align_y(Alignment::Center)
-            .push(button::suggested("Install as app").on_press(Message::InstallAsApp))
+            .push(button::suggested("Install").on_press(Message::InstallAsApp))
             .push(button::standard("Run once").on_press(Message::RunOnce))
             .push(button::text("Cancel").on_press(Message::Cancel));
         body = body.push(actions);
@@ -265,22 +344,35 @@ impl cosmic::Application for WinHandlerDialogApp {
             Message::InstallAsApp | Message::RunOnce => {
                 let run_once = matches!(message, Message::RunOnce);
                 if let Some(ref d) = self.decision {
-                    let display = d
-                        .catalog_recipe
-                        .as_ref()
-                        .map(|r| r.display_name.as_str())
-                        .unwrap_or(&d.slug);
-                    let args = build_winbox_install_args(&d.slug, &self.file_path, display, run_once);
-                    match Command::new("ultima-winbox").args(&args).spawn() {
-                        Ok(_) => std::process::exit(0),
-                        Err(e) => {
-                            return cosmic::task::message(cosmic::Action::App(
-                                Message::ActionFailed(format!("Failed to start ultima-winbox: {e}")),
-                            ));
-                        }
-                    }
+                    let name = d.catalog_recipe.as_ref().map_or_else(|| plain_name(&d.slug), |r| r.display_name.clone());
+                    let args = build_winbox_install_args(&d.slug, &self.file_path, &name, run_once, self.internet);
+                    self.busy = Some(name);
+                    return Task::perform(async move { run_winbox(&args) }, |r| cosmic::Action::App(Message::Finished(r)));
                 }
                 Task::none()
+            }
+            Message::AllowInternet(on) => {
+                self.internet = on;
+                Task::none()
+            }
+            Message::Finished(result) => {
+                self.busy = None;
+                match result {
+                    // Tried out once: nothing stays, so there is nothing to say.
+                    Ok(programs) if programs.is_empty() => std::process::exit(0),
+                    Ok(programs) => self.installed = Some(programs),
+                    Err(e) => self.error_message = Some(e),
+                }
+                Task::none()
+            }
+            Message::OpenProgram => {
+                if let Some(ref d) = self.decision {
+                    if let Err(e) = Command::new("ultima-winbox").args(["run", &d.slug]).spawn() {
+                        self.error_message = Some(format!("It could not be opened: {e}"));
+                        return Task::none();
+                    }
+                }
+                std::process::exit(0);
             }
             Message::Cancel => {
                 std::process::exit(0);
@@ -320,10 +412,14 @@ mod tests {
             Some("org.videolan.VLC")
         );
 
-        let args = build_winbox_install_args("demo", "/tmp/demo.exe", "Demo App", true);
+        let args = build_winbox_install_args("demo", "/tmp/demo.exe", "Demo App", true, false);
         assert_eq!(
             args,
             vec!["install-exe", "demo", "/tmp/demo.exe", "--name", "Demo App", "--run-once"]
         );
+        assert_eq!(plain_name("my-tool"), "My tool");
+        assert_eq!(parse_outcome(r#"{"ok":true,"programs":["7-Zip"]}"#), Some(Ok(vec!["7-Zip".to_string()])));
+        assert_eq!(parse_outcome(r#"{"ok":false,"message":"No."}"#), Some(Err("No.".to_string())));
+        assert_eq!(parse_outcome("wine: hello"), None);
     }
 }

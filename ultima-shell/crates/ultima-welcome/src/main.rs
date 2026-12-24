@@ -59,16 +59,14 @@ pub enum Message {
     Back,
     PickLayout(DesktopLayout),
     HardwareDetected(HardwareReport),
-    TogglePrepareWindows(bool),
     OpenOnlineAccounts,
     ToggleAutoUpdates(bool),
     Status(String),
     AutoUpdatesChanged(bool),
     /// Footer "Skip Setup": keep defaults, never show the wizard again.
     Skip,
-    /// Last step's button: run deferred setup (Bottles/Proton), then close.
+    /// Last step: close.
     Finish,
-    Exit,
 }
 
 pub struct UltimaWelcome {
@@ -79,26 +77,9 @@ pub struct UltimaWelcome {
     auto_updates: bool,
     hibernate_text: String,
     status: String,
-    /// "Pre-configure Windows app compatibility (Bottles & Proton)" on step 1.
-    prepare_windows: bool,
 }
 
 pub const SIDEBAR_WIDTH_PX: f32 = 240.0;
-
-/// Creates ~/Games (the only folder Proton/umu games may touch) and a
-/// sandboxed "Windows Apps" bottle.
-async fn prepare_windows_apps() -> String {
-    if let Some(home) = dirs::home_dir() {
-        let _ = fs::create_dir_all(home.join("Games"));
-    }
-    run(
-        "bottles-cli",
-        &["new", "--bottle-name", "Windows Apps", "--environment", "application"],
-        "Windows apps & games are ready.",
-        "Games folder created, but the Windows Apps bottle could not be made",
-    )
-    .await
-}
 
 fn mark_done() {
     let marker = wizard::done_marker_path();
@@ -159,14 +140,7 @@ impl UltimaWelcome {
                     .class(cosmic::theme::Container::Card),
             );
         }
-        Column::new().spacing(16).push(cards).push(
-            Row::new()
-                .spacing(12)
-                .align_y(Alignment::Center)
-                .push(toggler(self.prepare_windows).on_toggle(Message::TogglePrepareWindows))
-                .push(text("Get this PC ready for Windows apps and games").size(13)),
-        )
-        .into()
+        cards.into()
     }
 
     fn hardware_page(&self) -> Element<'_, Message> {
@@ -185,14 +159,9 @@ impl UltimaWelcome {
                     .push(text(wizard::driver_advice_text(&report.advice)).size(12));
             }
         }
-        let windows_note = if self.prepare_windows {
-            "Will be set up when you finish. Then you can open .exe and .msi files. Every Windows app runs in a closed box of its own."
-        } else {
-            "Not set up now. It happens by itself when you open the first .exe or .msi file."
-        };
         col.push(divider::horizontal::default())
-            .push(text("Windows apps & games").size(15))
-            .push(text(windows_note).size(12))
+            .push(text("Windows programs").size(15))
+            .push(text("Open an .exe or .msi file to install it. Many programs work, not all. Each one runs shut off from your files.").size(12))
         .into()
     }
 
@@ -273,7 +242,6 @@ impl cosmic::Application for UltimaWelcome {
                 auto_updates: unit_enabled(wizard::AUTO_UPDATE_TIMER),
                 hibernate_text: wizard::hibernate_status_text(hibernate_raw.as_deref()),
                 status: String::new(),
-                prepare_windows: true,
             },
             detect,
         )
@@ -359,7 +327,6 @@ impl cosmic::Application for UltimaWelcome {
                 };
             }
             Message::HardwareDetected(report) => self.hardware = Some(report),
-            Message::TogglePrepareWindows(on) => self.prepare_windows = on,
             Message::OpenOnlineAccounts => {
                 self.status = match Command::new("cosmic-settings").args(["open", "cloud"]).spawn() {
                     Ok(_) => String::new(),
@@ -396,14 +363,6 @@ impl cosmic::Application for UltimaWelcome {
             }
             Message::Finish => {
                 let _ = self.settings.save();
-                if !self.prepare_windows {
-                    mark_done();
-                    std::process::exit(0);
-                }
-                self.status = "Getting Windows apps & games ready…".into();
-                return Task::perform(prepare_windows_apps(), |_| cosmic::Action::App(Message::Exit));
-            }
-            Message::Exit => {
                 mark_done();
                 std::process::exit(0);
             }

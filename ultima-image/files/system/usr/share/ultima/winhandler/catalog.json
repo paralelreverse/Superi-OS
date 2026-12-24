@@ -5,7 +5,7 @@
     "installer_patterns": ["npp.", "notepad++"],
     "bottle_template": "application",
     "network_enabled": false,
-    "notes": "Bring your own official installer or double-click npp.*.exe."
+    "notes": "Download the installer from notepad-plus-plus.org and open it."
   },
   {
     "slug": "7zip",
@@ -13,7 +13,7 @@
     "installer_patterns": ["7z", "7-zip"],
     "bottle_template": "application",
     "network_enabled": false,
-    "notes": "Note: Store recommends native PeaZip first."
+    "notes": "Packs and unpacks files. Download the installer from 7-zip.org and open it."
   },
   {
     "slug": "irfanview",
@@ -21,7 +21,7 @@
     "installer_patterns": ["iview"],
     "bottle_template": "application",
     "network_enabled": false,
-    "notes": "Lightweight image viewer in an isolated offline Windows sandbox."
+    "notes": "Quick picture viewer. Download the installer from irfanview.com and open it."
   },
   {
     "slug": "foobar2000",
@@ -29,7 +29,7 @@
     "installer_patterns": ["foobar2000"],
     "bottle_template": "application",
     "network_enabled": false,
-    "notes": "Audio player inside an isolated Windows sandbox."
+    "notes": "Music player. Download the installer from foobar2000.org and open it."
   },
   {
     "slug": "ltspice",
@@ -37,6 +37,6 @@
     "installer_patterns": ["ltspice"],
     "bottle_template": "application",
     "network_enabled": false,
-    "notes": "SPICE circuit simulator in an isolated offline Windows sandbox."
+    "notes": "Simulates electronic circuits. Download the installer from analog.com and open it."
   }
 ]

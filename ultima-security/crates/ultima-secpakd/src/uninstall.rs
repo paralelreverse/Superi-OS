@@ -50,9 +50,14 @@ pub fn plan_uninstall(
 
     if let Some(raw_slug) = app_id.strip_prefix("bottle:") {
         let slug = sanitize_winapp_slug(raw_slug);
-        let desktop_file = xdg_data_home
-            .join("applications")
-            .join(format!("ultima-winapp-{slug}.desktop"));
+        let menu = xdg_data_home.join("applications");
+        let mut entries = vec![menu.join(format!("ultima-winapp-{slug}.desktop"))];
+        // A program can have more entries: ultima-winapp-<slug>--1.desktop and so on.
+        let more = format!("ultima-winapp-{slug}--");
+        entries.extend(fs::read_dir(&menu).into_iter().flatten().flatten().filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            (name.starts_with(&more) && name.ends_with(".desktop")).then(|| e.path())
+        }));
         let mut dirs_to_remove = Vec::new();
         if !keep_data {
             dirs_to_remove.push(winapp_data_root(xdg_data_home, &slug));
@@ -63,7 +68,7 @@ pub fn plan_uninstall(
             keep_data,
             systemd_scope_to_stop: Some(format!("app-ultima-bottle-{slug}.scope")),
             command: Vec::new(),
-            files_to_remove: vec![desktop_file],
+            files_to_remove: entries,
             dirs_to_remove,
         });
     }

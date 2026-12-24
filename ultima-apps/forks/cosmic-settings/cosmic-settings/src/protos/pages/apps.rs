@@ -45,7 +45,9 @@ fn windows_entries() -> Vec<(String, String)> {
     let dir = dirs::data_dir().unwrap_or_default().join("applications");
     let mut found = Vec::new();
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        if !e.file_name().to_string_lossy().starts_with("ultima-winapp-") {
+        // "--" marks further programs of the same app.
+        let file = e.file_name().to_string_lossy().into_owned();
+        if !file.starts_with("ultima-winapp-") || file.contains("--") {
             continue;
         }
         let text = std::fs::read_to_string(e.path()).unwrap_or_default();
@@ -265,7 +267,7 @@ pub async fn windows(_: String) -> Vec<Group> {
     if items.is_empty() {
         items.push(note("No Windows apps yet", "Open an .exe or .msi file in Files, or look under Windows apps in the Store."));
     }
-    items.push(item("manage", "Manage Windows apps", "Separate Windows environments, versions and libraries", Control::Button("Open".into())));
+    items.push(item("manage", "Bottles", "For programs that need another version of Windows or extra parts", Control::Button("Open".into())));
     vec![group("", items)]
 }
 
