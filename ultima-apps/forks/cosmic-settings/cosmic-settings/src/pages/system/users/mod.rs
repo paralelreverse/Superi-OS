@@ -939,13 +939,10 @@ fn change_password_of_saved_passwords(
     new: &str,
 ) -> std::io::Result<()> {
     use std::io::{Read, Write};
-    use zbus::zvariant::{LE, serialized::Context, to_bytes};
 
     let mut store = std::os::unix::net::UnixStream::connect(format!("/run/user/{uid}/oo7-pam.sock"))?;
     store.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
-    // What pam_oo7 sends: the request (1 = change), who, and both passwords, after the length of it all.
-    let message = to_bytes(Context::new(LE, 0), &(1u8, name, old.as_bytes(), new.as_bytes()))
-        .map_err(std::io::Error::other)?;
+    let message = change_request(name, old, new);
     store.write_all(&(message.len() as u32).to_le_bytes())?;
     store.write_all(&message)?;
     // The answer: its length, then first of all whether it worked.
@@ -955,6 +952,23 @@ fn change_password_of_saved_passwords(
         return Err(std::io::Error::other("the password store said no"));
     }
     Ok(())
+}
+
+/// What pam_oo7 sends since version 0.7: a GVariant `(ysayay)` with the request (1 = change), who, and
+/// both passwords. At its end, last one first, stand the places where the name and the old password stop.
+fn change_request(name: &str, old: &str, new: &str) -> Vec<u8> {
+    let mut message = vec![1u8];
+    message.extend(name.as_bytes());
+    message.push(0);
+    let name_end = message.len();
+    message.extend(old.as_bytes());
+    let old_end = message.len();
+    message.extend(new.as_bytes());
+    let width = if message.len() + 2 <= usize::from(u8::MAX) { 1 } else { 2 };
+    for end in [old_end, name_end] {
+        message.extend(&end.to_le_bytes()[..width]);
+    }
+    message
 }
 
 fn user_list() -> Section<crate::pages::Message> {

@@ -679,6 +679,37 @@ def saving():
     new_password()
 
 
+def kept_log():
+    return subprocess.run("journalctl -b --no-pager -o cat _SYSTEMD_USER_UNIT=oo7-daemon.service | tail -25", shell=True, capture_output=True, text=True).stdout
+
+
+def kept_open(password):
+    """The store of kept passwords starts again, as at a login, and gets this password. Says what it then shows of them."""
+    user("systemctl", "--user", "restart", "oo7-daemon")
+    time.sleep(8)
+    say("  ", kept_ask(0, "", password))
+    time.sleep(2)
+    got = user("timeout", "10", "secret-tool", "lookup", "service", "org.ultima.Backup")[1]
+    keys("esc", 1)          # it may ask for the password in a window
+    return got
+
+
+def kept_ask(what, old, new):
+    """Speaks to the store as the login does: 0 = open, 1 = change the password."""
+    import socket, struct
+    message = bytes([what]) + WHO.pw_name.encode() + b"\0"
+    ends = [len(message), len(message) + len(old)]
+    message += old.encode() + new.encode() + bytes(reversed(ends))
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(15)
+        s.connect(f"/run/user/{WHO.pw_uid}/oo7-pam.sock")
+        s.sendall(struct.pack("<I", len(message)) + message)
+        try:
+            return s.recv(500)
+        except OSError as why:
+            return why
+
+
 def new_password():
     """A new login password in Settings: the wrong old one is refused, and the kept passwords follow the new one."""
     wrong = subprocess.run("restorecon -nvR /etc; restorecon -nv /var/home /var/home/*", shell=True, capture_output=True, text=True).stdout
@@ -698,9 +729,9 @@ def new_password():
         shot("password-saved-" + old[:3])
     ask_right = "import subprocess,sys; sys.exit(subprocess.run(['/usr/sbin/unix_chkpwd','tester','nullok'],input=sys.argv[1].encode()+bytes(1)).returncode)"
     check(user("python3", "-c", ask_right, "protostest2")[0] == 0, "Settings: the login password is changed")
-    said = user("journalctl", "--user", "-b", "--no-pager", "-u", "oo7-daemon")[1]
-    say("  ", said[-1500:])
-    check("Successfully changed password" in said, "Settings: the kept passwords follow the new login password")
+    say("  ", kept_log())
+    check(kept_open("protostest1") == "", "Settings: the kept passwords no longer open with the old login password")
+    check("backup-secret-1" in kept_open("protostest2"), "Settings: the kept passwords open with the new login password")
     click(*PASSWORD["change"], 3)
     for (x, y), text in zip(PASSWORD["fields"], ("protostest2", "password123", "password123")):
         click(x, y)
