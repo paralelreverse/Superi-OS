@@ -586,7 +586,7 @@ impl BackupApp {
             Some(d) => {
                 let needs_password = !self.repo_present()
                     || matches!(&self.archives, Some(Err(e)) if e == ops::PASSPHRASE_NEEDED);
-                setup = setup.push(text(format!("{} · {}", d.display_name(), d.fstype.clone().unwrap_or_default())).size(13));
+                setup = setup.push(text(d.display_name()).size(13));
                 if needs_password {
                     let new_repo = !self.repo_present();
                     setup = setup
@@ -787,7 +787,7 @@ impl BackupApp {
                         .spacing(2)
                         .width(Length::Fill)
                         .push(text(d.display_name()).size(14))
-                        .push(text(format!("{} · {} · {}", d.device, d.fstype.clone().unwrap_or_default(), size)).size(11)),
+                        .push(text(size).size(11)),
                 );
             if d.mountpoint.is_none() {
                 row = row.push(button::standard("Open Drive").on_press(Message::MountDrive(d.device.clone())));

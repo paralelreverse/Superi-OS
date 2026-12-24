@@ -194,6 +194,9 @@ pub fn set_up_repo(cfg: &BackupConfig, drive: &Drive, passphrase: &str) -> Resul
     let uuid = cfg.drive_uuid().unwrap_or_default();
     let store = borg::secret_store_command(uuid, &drive.display_name())
         .ok_or_else(|| "This drive has no usable ID.".to_string())?;
+    std::fs::create_dir_all(&repo.location).map_err(|_| {
+        format!("ProtOS may not save files on {}. Format it in Disks, or use another drive.", drive.display_name())
+    })?;
     let out = run(&store, Some(passphrase));
     if !out.success() {
         return Err(format!(

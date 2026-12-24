@@ -55,6 +55,8 @@ ok "the AI's door stays in the wrong SELinux role" bash -c "semodule -l | grep -
 ok "nobody opens PDFs" test -s /usr/share/applications/org.gnome.Evince.desktop
 ok "nobody shows fonts" test -s /usr/share/applications/org.gnome.font-viewer.desktop
 ok "the text editor calls itself COSMIC" bash -c "! grep -aq 'cosmic-text-editor = COSMIC Text Editor' /usr/bin/cosmic-edit"
+ok "Windows programs cannot start: Wine is missing" test -x /usr/bin/wineserver -a -x /usr/libexec/ultima/ultima-windows-run -a -d /usr/lib64/wine-wow64/wine/i386-windows
+ok "Wine still carries its debug data (900 MB)" bash -c "[ $(du -sm /usr/lib64/wine-wow64 | cut -f1) -lt 800 ]"
 ok "the calculator is missing" test -x /usr/bin/gnome-calculator
 ok "login services do not know the desktop, so no screenshots" grep -qx XDG_CURRENT_DESKTOP=COSMIC /usr/lib/environment.d/50-protos.conf
 ok "Fedora adds its own app shop next to Flathub" test "$(readlink /etc/systemd/system/flatpak-add-fedora-repos.service)" = /dev/null

@@ -44,11 +44,14 @@ impl Drive {
     }
 }
 
+/// Smaller ones are the start partitions of sticks, not places for files.
+const SMALLEST: u64 = 1_000_000_000;
+
 /// Only removable filesystems that could hold a backup.
 pub fn backup_candidates(drives: &[Drive]) -> Vec<Drive> {
     drives
         .iter()
-        .filter(|d| d.removable && d.usable_for_backup())
+        .filter(|d| d.removable && d.usable_for_backup() && d.size.is_none_or(|s| s >= SMALLEST))
         .cloned()
         .collect()
 }
@@ -189,6 +192,9 @@ mod tests {
         let drives = parse_lsblk(LSBLK).unwrap();
         let names: Vec<String> = backup_candidates(&drives).iter().map(Drive::display_name).collect();
         assert_eq!(names, ["Backup_SSD", "Stick"]);
+        let mut small = find_by_uuid(&drives, "5E6F-7A8B").unwrap().clone();
+        small.size = Some(26_000_000);
+        assert!(backup_candidates(&[small]).is_empty());
     }
 
     #[test]
