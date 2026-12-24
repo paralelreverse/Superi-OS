@@ -1,13 +1,13 @@
-name: Temporary - window manager and platform
-on: {push: {branches: [ci/packages]}}
+name: Temporary - packages
+on:
+  push: { branches: ["ci/wine"] }
 jobs:
-  part:
-    strategy: {fail-fast: false, matrix: {part: [comp]}}
+  look:
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          python3 scripts/build-parts.py build ${{ matrix.part }} ${{ matrix.part }}.tar.zst
+      - run: podman run --rm --privileged -v "$PWD:/w" -w /w registry.fedoraproject.org/fedora:45 bash /w/try-wine.sh
       - uses: actions/upload-artifact@v4
-        with: {name: "try-${{ matrix.part }}", path: "${{ matrix.part }}.tar.zst", compression-level: 0, retention-days: 1}
+        if: always()
+        with: { name: wine, path: out }
