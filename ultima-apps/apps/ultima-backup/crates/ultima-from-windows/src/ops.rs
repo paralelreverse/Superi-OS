@@ -189,7 +189,7 @@ pub fn status() -> Status {
 
 /// Started from the USB stick: nothing would last, and there is no room to move anything to.
 pub fn from_the_stick() -> bool {
-    Path::new("/run/initramfs/live").exists()
+    std::path::Path::new("/run/initramfs/live").exists()
 }
 
 pub fn attach() -> Result<(), String> {
