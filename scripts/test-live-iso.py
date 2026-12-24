@@ -804,7 +804,7 @@ if INSTALL == "look":
     need("@@ CRASHED" not in read(pc), "nothing crashed")
 if INSTALL == "clicks":
     NEXT = 405, 702                     # stays in place on every page
-    pc.click(764, 343)                  # "Install ProtOS" in the welcome question
+    pc.click(764, 400 if SETUP else 343)  # "Install ProtOS" in the welcome question, which says more on the PC's own disk
     time.sleep(5)
     pc.shot("-zone")
     pc.type("vienna")                   # the search has the keyboard
