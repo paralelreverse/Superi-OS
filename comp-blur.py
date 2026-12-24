@@ -9,12 +9,15 @@ draws everything, through Mesa's llvmpipe. Two things go wrong there, and each e
   that its drawing is done, llvmpipe (lp_fence_get_fd) first finishes the drawings of all threads, also those that
   are being drawn at that moment, and those then draw into nothing. So no such signals are made without a 3D driver:
   whoever draws waits until it is done, as llvmpipe does anyway before it hands out the signal.
+
+COSMIC also has no mouse for programs that show this PC to somebody else. "Let somebody help you" in Settings
+(wayvnc) needs one, and smithay has it ready to use.
 """
 import sys
 
 
 def change(file, *changes, done=None):
-    path = f"{sys.argv[1]}/src/backend/kms/{file}"
+    path = f"{sys.argv[1]}/src/{file}"
     code = open(path, encoding="utf-8").read()
     if done and done(code):
         return
@@ -24,15 +27,15 @@ def change(file, *changes, done=None):
     open(path, "w", encoding="utf-8", newline="\n").write(code)
 
 
-change("mod.rs", ("    unsafe { Ok(GlowRenderer::new(context)?) }\n", """    let mut renderer = unsafe { GlowRenderer::new(context)? };
+change("backend/kms/mod.rs", ("    unsafe { Ok(GlowRenderer::new(context)?) }\n", """    let mut renderer = unsafe { GlowRenderer::new(context)? };
     super::render::init_shaders(std::borrow::BorrowMut::borrow_mut(&mut renderer))
         .context("Failed to compile shaders")?;
     Ok(renderer)
 """),
        done=lambda code: "init_shaders(" in code.split("fn software_renderer", 1)[1].split("\n}\n", 1)[0])  # in COSMIC since December 2026
 for file in "mod.rs", "device.rs", "surface/mod.rs":
-    change(file, ("GlowRenderer::new(", "crate::backend::kms::render::gles::glow_renderer("))
-change("render/gles.rs", ("/// Errors raised by the [`GbmGlesBackend`]\n", """/// Like `GlowRenderer::new`, but without signals for other threads and programs if the processor draws.
+    change(f"backend/kms/{file}", ("GlowRenderer::new(", "crate::backend::kms::render::gles::glow_renderer("))
+change("backend/kms/render/gles.rs", ("/// Errors raised by the [`GbmGlesBackend`]\n", """/// Like `GlowRenderer::new`, but without signals for other threads and programs if the processor draws.
 ///
 /// # Safety
 ///
@@ -51,3 +54,22 @@ pub unsafe fn glow_renderer(
 
 /// Errors raised by the [`GbmGlesBackend`]
 """))
+
+mouse = lambda code: "VirtualPointerManagerState" in code  # when COSMIC has it itself
+change("state.rs", ("        VirtualKeyboardManagerState::new::<State, _>(dh, client_not_sandboxed);\n", """        VirtualKeyboardManagerState::new::<State, _>(dh, client_not_sandboxed);
+        smithay::wayland::virtual_pointer::VirtualPointerManagerState::new::<State, _>(
+            dh,
+            client_not_sandboxed,
+        );
+"""), done=mouse)
+change("wayland/handlers/virtual_keyboard.rs", ("impl VirtualKeyboardHandler for State {\n", """impl smithay::wayland::virtual_pointer::VirtualPointerHandler for State {
+    fn process_virtual_pointer_event(
+        &mut self,
+        event: InputEvent<smithay::wayland::virtual_pointer::VirtualPointerBackend>,
+    ) {
+        self.process_input_event(event, InputBackendId::VirtualKeyboard);
+    }
+}
+
+impl VirtualKeyboardHandler for State {
+"""), done=lambda code: "impl smithay::wayland::virtual_pointer" in code)

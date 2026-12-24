@@ -15,7 +15,7 @@ jobs:
     name: ${{ matrix.part }} ${{ matrix.n }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
-    strategy: {fail-fast: false, matrix: {part: ["apps-use:overview", "basic-apps-use:overview"], n: [1, 2, 3]}}
+    strategy: {fail-fast: false, matrix: {part: ["apps-use:helping", "apps-use:overview"], n: [1]}}
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -23,7 +23,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf
           sudo chmod 666 /dev/kvm; echo "tag=${{ matrix.n }}-$(echo '${{ matrix.part }}' | tr ':/' '--')" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8
-        with: {name: protos-0.1-x86_64.iso, run-id: "51471513045", github-token: "${{ github.token }}"}
+        with: {name: protos-0.1-x86_64.iso, run-id: "51496256834", github-token: "${{ github.token }}"}
       - uses: actions/download-artifact@v8
         with: {name: comp, path: www}
       - env: {LIVE_PATCH: patch-comp.sh}
