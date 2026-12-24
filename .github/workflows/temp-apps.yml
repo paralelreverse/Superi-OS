@@ -1,5 +1,5 @@
 name: Temporary - every app
-on: {push: {branches: [ci/wine]}}
+on: {push: {branches: [ci/closing]}}
 permissions: {contents: read, actions: read}
 jobs:
   test:
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["installed-use:winprobe"]
+        part: ["apps-use:closing", "apps-use:overview", "basic-apps-use:overview"]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -20,7 +20,7 @@ jobs:
         run: bash scripts/make-samples.sh
         if: contains(matrix.part, 'files') || contains(matrix.part, 'use:windows') || contains(matrix.part, 'media') || contains(matrix.part, 'others')
       - uses: actions/download-artifact@v8
-        with: {name: protos-0.1-x86_64.iso, run-id: "51496256834", github-token: "${{ github.token }}"}
+        with: {name: protos-0.1-x86_64.iso, run-id: "51512867988", github-token: "${{ github.token }}"}
       - run: mkdir -p www
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "${{ matrix.part }}"
       - uses: actions/upload-artifact@v4
