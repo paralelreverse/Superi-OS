@@ -1,15 +1,15 @@
 name: Temporary - every app
-on: {push: {branches: [ci/update]}}
+on: {push: {branches: [ci/sets]}}
 permissions: {contents: read, actions: read}
 jobs:
   test:
     name: ${{ matrix.part }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 170
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
-        part: ["installed-update"]
+        part: ["apps-use:settings", "apps-use:media"]
     steps:
       - uses: actions/checkout@v4
       - run: |
