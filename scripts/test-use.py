@@ -443,11 +443,11 @@ def new_password():
 
 
 # Where to click on the page "You and other people" and in its dialog.
-PASSWORD = {"change": (1030, 330), "fields": [(640, 330), (640, 390), (640, 450)], "save": (770, 520)}
+PASSWORD = {"change": (1001, 386), "fields": [(640, 330), (640, 390), (640, 450)], "save": (770, 520)}
 
 
 # Where to click in the full window of Backup & Recovery.
-SAVING = {"choose": [(1167, 165)], "passwords": [(600, 443), (600, 485)], "go": (350, 528), "browse": (480, 278)}
+SAVING = {"choose": [(1167, 165)], "passwords": [(600, 443), (600, 485)], "go": (350, 528), "browse": (480, 355)}
 
 
 def windows():
