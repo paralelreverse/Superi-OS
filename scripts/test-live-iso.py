@@ -134,6 +134,8 @@ class PC:
         if INSTALL == "apps-use:backup" or THEN == "use:saving" and not with_iso:
             subprocess.run("truncate -s 3G second.img && mkfs.exfat -L Backup second.img > /dev/null", shell=True, check=True)
             cmd += ["-drive", "if=none,id=second,format=raw,file=second.img", "-device", "usb-storage,bus=xhci.0,drive=second,removable=on"]
+        if INSTALL == "apps-use:from_windows":        # made by make-test-windows.ps1
+            cmd += ["-drive", "if=none,id=windows,format=vhdx,readonly=on,file=windows.vhdx", "-device", "virtio-blk-pci,drive=windows"]
         if FIRMWARE == "uefi":
             if not os.path.exists("vars.fd"):
                 subprocess.run(["cp", f"/usr/share/OVMF/OVMF_VARS_4M{SECURE}.fd", "vars.fd"], check=True)

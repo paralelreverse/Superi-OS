@@ -811,6 +811,69 @@ def windows():
     say(user("sh", "-c", "du -sh ~/.local/share/ultima/winapps/*")[1])
 
 
+def from_windows():
+    """The disk of a real Windows is in the PC: its programs run from there, and its files open."""
+    run = lambda c: (lambda r: (r.stdout + r.stderr).strip())(subprocess.run(c, shell=True, capture_output=True, text=True))
+    windows, menu, apps = "/var/mnt/windows", HOME + "/.local/share/applications", HOME + "/.local/share/ultima/winapps"
+    part = run("blkid -L Windows")
+    say(run(f"mkdir -p {windows}; mount -t ntfs3 -o ro,nosuid,nodev,uid={WHO.pw_uid},gid={WHO.pw_gid} {part} {windows}; findmnt {windows}; ls {windows}/Users"))
+    before = run(f"sha256sum {part} | cut -c1-20")
+    code, out, err = user("ultima-port", "scan", windows, "--json")
+    check(code == 0, f"From Windows: the scan works {err[-500:]}")
+    found = json.loads(out or '{"programs": []}')
+    say(user("ultima-port", "link", windows))
+    check("Anna" in user("sh", "-c", "cat ~/Documents/*/Letters/*")[1], "From Windows: a letter opens through the shortcut")
+    u = window("from-windows-files", f"gio open '{HOME}/Documents/From Windows'", settle=5)
+    close(u)
+
+    def carry(start):
+        name = next((p["name"] for p in found["programs"] if p["name"].startswith(start)), "")
+        began = time.time()
+        code, out, err = user("ultima-port", "carry", windows, "--program", name)
+        slug = out.strip().split("\n")[-1]
+        say("  ", name, "|", slug, "|", err[-900:], f"| {time.time() - began:.0f} s")
+        entries = glob.glob(f"{menu}/ultima-winapp-{slug}*.desktop") if slug else []
+        check(code == 0 and entries, f"From Windows: {name} is in the start menu {[os.path.basename(e) for e in entries]}")
+        for e in entries:
+            say("     ", read(e).replace("\n", " | "))
+        say(run(f"du -sh {apps}/{slug}; cat {apps}/{slug}/from-windows.json; ls {apps}/{slug}/prefix/drive_c/users -la"))
+        return slug
+
+    def open_from_menu(word, tag, seconds=20):
+        do("desktop")
+        click(24, 776, 4)
+        write(word, 4)
+        shot(f"{tag}-menu")
+        keys("ret", seconds)
+        shot(f"{tag}-open")
+
+    npp = carry("Notepad++")
+    open_from_menu("notepad", "npp")
+    keys("ctrl n", 2)
+    write("a program from windows, read from the windows disk", 2)
+    shot("npp-typed")
+    say(run(f"find {apps}/{npp}/prefix/drive_c/users -name 'from-anna.txt' -o -name config.xml | head"))
+    check(run(f"find {apps}/{npp}/prefix/drive_c/users -name from-anna.txt"), "From Windows: the settings of Notepad++ came along")
+    keys("alt f4", 3)
+    shot("npp-closing")
+    keys("n", 3)                # "Save?" - no
+    run("pkill -f [n]otepad")
+    time.sleep(3)
+    merge = carry("WinMerge")
+    open_from_menu("winmerge", "winmerge", 25)
+    text = run(f"grep -a -i -A3 'ProtOSTest' {apps}/{merge}/prefix/user.reg")
+    check("taken along" in text, f"From Windows: the registry of WinMerge came along {text}")
+    keys("alt f4", 4)
+    run("pkill -f [W]inMerge")
+    tiny = carry("Tiny tool")
+    open_from_menu("tiny", "tiny")
+    keys("alt f4", 5)
+    check(run(f"sha256sum {part} | cut -c1-20") == before, "From Windows: not a byte has changed on the Windows disk")
+    say(run(f"umount {windows}"))
+    time.sleep(8)
+    open_from_menu("notepad", "without-disk", 4)
+
+
 def lock():
     """On the installed system: the live one has no password and does not lock."""
     keys("meta_l l", 5)
@@ -897,7 +960,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping", "people"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "overview", "closing", "settings", "helping", "people"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")

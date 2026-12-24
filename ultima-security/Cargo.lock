@@ -1209,6 +1209,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultima-port"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "libc",
+ "serde",
+ "serde_json",
+ "ultima-security-core",
+ "ultima-winbox",
+]
+
+[[package]]
 name = "ultima-secpakd"
 version = "0.1.0"
 dependencies = [

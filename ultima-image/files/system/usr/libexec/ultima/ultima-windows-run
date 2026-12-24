@@ -2,6 +2,7 @@
 # Runs inside the closed box that ultima-winbox puts around one Windows program.
 #   install <file on R:>    an installer, or a program that needs none
 #   run <C:\...>            something that is installed
+#   adopt                   a program from the Windows partition: takes in its part of the registry
 #   icon <C:\...exe> <png>  the picture of a program that has no shortcut
 export WINEDEBUG=${WINEDEBUG:--all}
 # Without a desktop it writes no menu entries and takes no pictures out of programs.
@@ -66,6 +67,13 @@ run)
     cd "$WINEPREFIX"/drive_c/users/*/Documents 2> /dev/null
     wine start /wait "$2"
     code=$? ;;
+adopt)
+    code=0
+    if [ -s from-windows.reg ]; then
+        wine regedit /S 'C:\from-windows.reg'
+        code=$?
+        rm -f from-windows.reg
+    fi ;;
 icon)
     # The helper takes pictures only from shortcuts, so it gets one.
     printf 'var s = new ActiveXObject("WScript.Shell").CreateShortcut("C:\\\\picture.lnk"); s.TargetPath = WScript.Arguments(0); s.Save();' > picture.js

@@ -18,6 +18,21 @@ pub struct Program {
     pub window_class: Option<String>,
 }
 
+/// A folder of a program that is still on the Windows partition. The box sees it, and can only read it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FromWindows {
+    pub from: PathBuf,
+    /// Where the program expects it, inside the box.
+    pub to: PathBuf,
+}
+
+/// The list of these folders, in the folder of the box.
+pub const FROM_WINDOWS: &str = "from-windows.json";
+
+pub fn from_windows(app_root: &Path) -> Vec<FromWindows> {
+    fs::read_to_string(app_root.join(FROM_WINDOWS)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
 pub fn prefix_dir(app_root: &Path) -> PathBuf {
     app_root.join("prefix")
 }
@@ -68,7 +83,7 @@ fn windows_path(drive_c: &Path, file: &Path) -> Option<String> {
 }
 
 /// Shortcuts and programs nobody opens to work with them.
-fn is_side_thing(name: &str) -> bool {
+pub fn is_side_thing(name: &str) -> bool {
     let n = name.to_lowercase();
     ["uninst", "unins0", "remove ", "readme", "read me", "license", "licence", "help", "website", "web site", "homepage", "home page",
      "manual", "documentation", "release notes", "what's new", "changelog", "faq", "on the web", "crash", "report", "update", "vcredist", "elevat"]
@@ -188,6 +203,10 @@ fn list_path(app_root: &Path) -> PathBuf {
 
 pub fn load(app_root: &Path) -> Vec<Program> {
     fs::read_to_string(list_path(app_root)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+pub fn save(app_root: &Path, programs: &[Program]) -> io::Result<()> {
+    fs::write(list_path(app_root), serde_json::to_string_pretty(programs)?)
 }
 
 /// The first program has the plain name. Settings and the Store count only that one as the app.
