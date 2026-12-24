@@ -237,6 +237,18 @@ RUN set -euxo pipefail && mkdir -p "$(realpath /root)" /var/tmp && \
     CARGO_PROFILE_RELEASE_STRIP=symbols "$HOME/.cargo/bin/cargo" build --release --locked && \
     install -D target/release/cosmic-comp /out/usr/bin/cosmic-comp && ls -l /out/usr/bin
 
+# COSMIC's Terminal, repaired the same way (build/term-close.py).
+FROM quay.io/fedora-ostree-desktops/cosmic-atomic:${FEDORA_VERSION} AS terminal
+COPY ultima-image/build/term-close.py /tmp/
+RUN set -euxo pipefail && mkdir -p "$(realpath /root)" /var/tmp && \
+    dnf5 install -y git-core rustup gcc gcc-c++ clang cmake pkgconf-pkg-config libxkbcommon-devel wayland-devel mesa-libEGL-devel \
+        fontconfig-devel freetype-devel openssl-devel dbus-devel && \
+    git -c advice.detachedHead=false clone -q --depth 1 --branch "epoch-$(rpm -q cosmic-term --qf '%{version}')" https://github.com/pop-os/cosmic-term /src && \
+    python3 /tmp/term-close.py /src && cd /src && \
+    rustup-init -y --profile minimal --no-modify-path --default-toolchain "$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" > /dev/null && \
+    CARGO_PROFILE_RELEASE_STRIP=symbols "$HOME/.cargo/bin/cargo" build --release --locked && \
+    install -D target/release/cosmic-term /out/usr/bin/cosmic-term && ls -l /out/usr/bin
+
 # Stage 3: the platform. Fedora COSMIC Atomic with every graphics driver (AMD, Intel and
 # NVIDIA in one image), our name and our boot screen. The live USB test builds
 # only this far, without the Rust stages.
@@ -258,6 +270,7 @@ COPY --from=flatpaks /var/lib/flatpak/ /usr/lib/protos/flatpak/
 COPY --from=rust-builder /out/usr/ /usr/
 COPY --from=panel /out/usr/ /usr/
 COPY --from=comp /out/usr/ /usr/
+COPY --from=terminal /out/usr/ /usr/
 COPY --from=llama /out/usr/ /usr/
 
 # The Hub replaces COSMIC's notification daemon: cosmic-session keeps starting
