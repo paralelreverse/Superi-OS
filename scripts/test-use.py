@@ -723,14 +723,21 @@ def windows():
     keys("ret", 15)
     shot("windows-open")
     keys("ctrl n", 2)
-    write("written in windows", 2)
+    write("written in windows, with every letter where it belongs", 2)
+    shot("windows-typed")
     keys("ctrl s", 4)
+    shot("windows-save-as")
+    click(541, 270, 3)          # "Documents" in the list at the side
+    click(1040, 591, 1)
+    keys("ctrl a", .5)
     write("fromwindows.txt", 1)
     shot("windows-save")
     keys("ret", 4)
     shot("windows-saved")
     saved = user("sh", "-c", "find ~/Documents -name 'fromwindows*'; ls -la ~/Documents ~/Documents/*/")[1]
     check("fromwindows" in saved.split("total")[0], f"Windows: what is saved lands in Documents {saved[:600]}")
+    text = user("sh", "-c", "cat ~/Documents/*/fromwindows*")[1]
+    check(text == "written in windows, with every letter where it belongs", f"Windows: every typed letter arrives {text!r}")
     keys("alt f4", 3)
     say(user("systemctl", "--user", "--no-pager", "list-units", "app-ultima-bottle*")[1])
     begin(f"ultima-winbox install-exe putty {HOME}/Downloads/putty.exe --name PuTTY > {HOME}/putty.txt 2>&1")

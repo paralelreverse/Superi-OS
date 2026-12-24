@@ -45,7 +45,11 @@ install)
     code=$?
     # The menu entries are written by a helper that is a little behind.
     sleep 2 ;;
-run) wine start /wait "$2"; code=$? ;;
+run)
+    # A program without a folder of its own to start in saves where the person finds it.
+    cd "$WINEPREFIX"/drive_c/users/*/Documents 2> /dev/null
+    wine start /wait "$2"
+    code=$? ;;
 icon)
     # The helper takes pictures only from shortcuts, so it gets one.
     printf 'var s = new ActiveXObject("WScript.Shell").CreateShortcut("C:\\\\picture.lnk"); s.TargetPath = WScript.Arguments(0); s.Save();' > picture.js
