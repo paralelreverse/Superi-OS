@@ -1,0 +1,4 @@
+# After Windows is deleted ProtOS lies on two partitions, and both have the same name in /dev/disk/by-uuid. The first one
+# udev looks at is "not complete yet" (64-btrfs.rules), the second one is complete. Whoever finishes last gets the name.
+# If that is the first one, the disk counts as not ready, and ProtOS does not start. So the complete one goes before.
+ACTION!="remove", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="btrfs", ENV{ID_BTRFS_READY}=="1", OPTIONS+="link_priority=10"

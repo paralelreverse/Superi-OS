@@ -67,8 +67,9 @@ same engine (Wine), and each program is closed off from the files and from the o
 anything in Windows is not in ProtOS, has changed since, or is still open.
 
 - ProtOS on the same disk: the partition joins its file system. Nothing is moved, so a power cut cannot hurt ProtOS.
-  The first stage of the start must then find both partitions. Without help it sometimes waited for ever, so the dracut module
-  `91ultima-two-parts` looks again every second. If one version of ProtOS on the PC does not have it (the one to go back to counts
+  Both partitions then have the same name in `/dev/disk/by-uuid`. Now and then the start hung, because the one that udev had
+  marked "not complete" finished last and took the name. `65-ultima-two-parts.rules` lets the complete one go before; the
+  dracut module `91ultima-two-parts` brings the rule into the first stage of the start. If one version of ProtOS on the PC does not have it (the one to go back to counts
   too), nothing is joined and the room becomes the drive "Storage".
 - ProtOS encrypted: the room becomes a second encrypted drive, "Storage". Its key lies on the encrypted disk of ProtOS, so it opens
   by itself. It does not join, because a mistake there could keep ProtOS from starting.

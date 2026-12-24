@@ -56,13 +56,14 @@ printf '\\S\nKernel \\r on \\m (\\l)\n\n' > /etc/issue
 # --- Boot screen, and an initramfs that carries it -----------------------------
 plymouth-set-default-theme ultima
 test "$(plymouth-set-default-theme)" = ultima
-chmod 0755 /usr/lib/dracut/modules.d/91ultima-two-parts/{module-setup.sh,ultima-two-parts}
+chmod 0755 /usr/lib/dracut/modules.d/91ultima-two-parts/module-setup.sh
+udevadm verify --resolve-names=never /usr/lib/udev/rules.d/65-ultima-two-parts.rules
 DRACUT_NO_XATTR=1 dracut --force --no-hostonly --reproducible --add ostree \
   "/usr/lib/modules/${KV}/initramfs.img" "$KV"
 chmod 0600 "/usr/lib/modules/${KV}/initramfs.img"
 lsinitrd "/usr/lib/modules/${KV}/initramfs.img" > /tmp/initrd.txt
 grep -E 'themes/ultima/ultima.script|plymouth/(script|label).*\.so|modprobe.d/ultima' /tmp/initrd.txt
-grep -q 'initrd.target.wants/ultima-two-parts.service' /tmp/initrd.txt
+grep -q 'rules.d/65-ultima-two-parts.rules' /tmp/initrd.txt
 # A hard disk reads this file before anything else can happen. Graphics drivers and their firmware are
 # not needed that early: the firmware's own picture carries the boot screen until they are loaded.
 if grep -E 'drm/(amd|radeon|i915|xe|nouveau)/|firmware/(amdgpu|i915|xe|nvidia)/' /tmp/initrd.txt; then echo "large graphics drivers got into the initramfs"; exit 1; fi
