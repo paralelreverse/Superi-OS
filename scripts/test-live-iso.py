@@ -418,9 +418,13 @@ echo "@@ no chip: $(udevadm test --action=add $card 2>&1 | grep -E "modprobe wl|
         pc.shot("-menu")
         pc.key("ret")
 
+    def in_windows():
+        # The firmware may write every word twice: once for the screen, once for the cable.
+        return re.search(r"WINDOWS\s+(STARTS)+\s+HERE", read(pc))
+
     def windows_starts(how):
         pc.watch(40, 5)
-        need("WINDOWS STARTS HERE" in read(pc), how + ": Windows starts")
+        need(in_windows(), how + ": Windows starts")
         pc.off()
 
     def goes_off(how):
@@ -473,7 +477,7 @@ echo "@@ no chip: $(udevadm test --action=add $card 2>&1 | grep -E "modprobe wl|
     pc = PC("protos", False)
     time.sleep(40)
     pc.shot("-start")
-    need("GRUB version" in read(pc) and "WINDOWS STARTS HERE" not in read(pc), "after that ProtOS starts again")
+    need("GRUB version" in read(pc) and not in_windows(), "after that ProtOS starts again")
     return pc
 
 
