@@ -17,10 +17,11 @@ import http.server, json, os, re, socket, subprocess, sys, threading, time, urll
 ISO, FIRMWARE = sys.argv[1:3]
 INSTALL = sys.argv[3] if len(sys.argv) > 3 else ""
 BASIC = INSTALL.startswith("basic-")            # basic-apps-use:panel: starts with "basic graphics" from the menu
+SECURE = ".ms" if INSTALL.startswith("secure-") else ""   # secure-clicks: Secure Boot is on, with the keys that PCs come with
 BESIDE = INSTALL.startswith("beside-")          # beside-clicks: Windows gets smaller and stays
 OLD_WINDOWS = INSTALL.startswith("windows-") or BESIDE    # windows-clicks: the disk is full of an old Windows, which goes away
 ENCRYPTED = INSTALL.startswith("encrypted-")    # encrypted-clicks: the disk gets a password
-INSTALL = INSTALL.removeprefix("encrypted-").removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
+INSTALL = INSTALL.removeprefix("secure-").removeprefix("encrypted-").removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
 PASSWORD = "protostest1"
 SLOW = float(os.environ.get("SLOW", "1"))      # stretches every wait
 os.makedirs("shots", exist_ok=True)
@@ -32,6 +33,7 @@ echo; echo "@@ $1"; cat /etc/os-release /proc/cmdline; uname -r
 echo "@@ failed units"; systemctl --failed --no-legend --plain
 echo "@@ start check"; systemctl show -p LoadState,ActiveState,SubState,Result,UnitFileState,ExecMainStatus greenboot-healthcheck; journalctl -b --no-pager -u "greenboot*" | tail -40
 echo "@@ time"; systemd-analyze; systemctl get-default; systemctl is-active graphical.target
+echo "@@ secure"; mokutil --sb-state; cat /sys/kernel/security/lockdown; dmesg | grep -iE "secure boot|lockdown|module verification|Loading of unsigned"
 echo "@@ gpu"; lsmod | grep -E '^(nvidia|nouveau|amdgpu|i915|xe|virtio_gpu)'
 echo "@@ disks"; lsblk -o NAME,SIZE,TYPE,FSTYPE,TRAN,MOUNTPOINTS; df -h / /var/tmp; findmnt -no OPTIONS /sysroot
 echo "@@ memory"; free -m; swapon --show; ps -eo rss,comm --sort=-rss | head -40
@@ -114,14 +116,14 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8000), Quiet).serve_forever, daemon=True).start()
 
 SHIFTED = {"|": "backslash", ">": "dot", "&": "7", "_": "minus", ":": "semicolon", **{c: c.lower() for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}}
-PLAIN = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ";": "semicolon", "=": "equal", "\n": "ret"}
+PLAIN = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ",": "comma", ";": "semicolon", "=": "equal", "\n": "ret"}
 
 
 class PC:
     def __init__(self, name, with_iso):
         self.name, self.t0 = name, time.time()
         self.serial = f"serial-{name}.log"
-        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "4", "-m", os.environ.get("MEMORY", "8192"),
+        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm" + (",smm=on" if SECURE else ""), "-cpu", "host", "-smp", "4", "-m", os.environ.get("MEMORY", "8192"),
                "-device", "qemu-xhci,id=xhci", "-device", "usb-tablet", "-device", os.environ.get("SCREEN", "virtio-vga"), "-display", "none", "-no-reboot",
                "-nic", "user,model=virtio-net-pci", "-audiodev", "none,id=a0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=a0",
                "-serial", f"file:{self.serial}", "-qmp", f"unix:{name}.sock,server,nowait",
@@ -134,8 +136,10 @@ class PC:
             cmd += ["-drive", "if=none,id=second,format=raw,file=second.img", "-device", "usb-storage,bus=xhci.0,drive=second,removable=on"]
         if FIRMWARE == "uefi":
             if not os.path.exists("vars.fd"):
-                subprocess.run(["cp", "/usr/share/OVMF/OVMF_VARS_4M.fd", "vars.fd"], check=True)
-            cmd += ["-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd", "-drive", "if=pflash,format=raw,file=vars.fd"]
+                subprocess.run(["cp", f"/usr/share/OVMF/OVMF_VARS_4M{SECURE}.fd", "vars.fd"], check=True)
+            if SECURE:
+                cmd += ["-global", "driver=cfi.pflash01,property=secure,value=on"]
+            cmd += ["-drive", f"if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M{SECURE}.fd", "-drive", "if=pflash,format=raw,file=vars.fd"]
         self.vm = subprocess.Popen(cmd)
         time.sleep(2)
         s = socket.socket(socket.AF_UNIX)
@@ -409,7 +413,7 @@ time /usr/libexec/ultima/ultima-settings-helper update && echo "@@ updated"
 state""")
     script("up2", "state; health; /usr/libexec/ultima/ultima-settings-helper rollback && echo '@@ rolled back'")
     script("up3", """state; health
-make 4 'ln -sf /usr/bin/false /usr/bin/cosmic-comp'
+make 4 'f=$(ls /usr/lib/modules/*/initramfs.img); truncate -s 3M $f; ls -l $f'
 bootc switch --transport containers-storage localhost/protos:test && echo "@@ broken update is in"
 state""")
     script("up4", "state; health")
@@ -446,10 +450,13 @@ state""")
     again("broken-0")
     for n in range(1, 8):                   # every restart ends the virtual PC
         try:
-            pc.vm.wait(330)
+            pc.vm.wait(150)
+            print("   the PC restarts itself", flush=True)
         except subprocess.TimeoutExpired:
-            break
-        print("   the PC restarts itself", flush=True)
+            if b"login:" in open(pc.serial, "rb").read()[-3000:] or b"Reached target graphical" in open(pc.serial, "rb").read() or pc.lit() > .2:
+                break
+            print("   it hangs: somebody switches it off and on, number", n, flush=True)
+        pc.shot("-hangs")
         pc.off()
         pc = PC(f"broken-{n}", False)
         pc.watch(60, 10)
