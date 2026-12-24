@@ -1156,3 +1156,6 @@ system-and-app-updates = System & application updates
     .schedule = Automatic update schedule
     .automatic-toggle = Enable automatic updates
     .notifications-toggle = Update notifications
+
+password-current = Current password
+password-current-wrong = That is not your current password

@@ -996,3 +996,6 @@ system-and-app-updates = Aktualizace systému a aplikací
     .notifications-toggle = Upozornění na aktualizace
 decoration-preference = Používat systémové záhlaví oken (pokud je to možné)
     .desc = V některých případech mohou aplikace používat vlastní záhlaví oken
+
+password-current = Současné heslo
+password-current-wrong = Toto není vaše současné heslo

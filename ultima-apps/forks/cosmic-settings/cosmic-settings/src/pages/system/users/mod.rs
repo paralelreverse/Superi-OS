@@ -42,6 +42,9 @@ pub struct User {
     username: String,
     password: String,
     password_confirm: String,
+    /// Only asked of people who change their own password.
+    password_current: String,
+    password_current_wrong: bool,
     full_name_edit: bool,
     username_edit: bool,
     is_admin: bool,
@@ -331,6 +334,21 @@ impl page::Page<crate::pages::Message> for Page {
             }
 
             Dialog::UpdatePassword(user) => {
+                let own = user.id == self.current_user_id;
+                let password_current_input = own.then(|| {
+                    widget::container(
+                        widget::secure_input("", &user.password_current, None, true)
+                            .label(fl!("password-current"))
+                            .on_input(|value| {
+                                Message::Dialog(Some(Dialog::UpdatePassword(User {
+                                    password_current: value,
+                                    password_current_wrong: false,
+                                    ..user.clone()
+                                })))
+                            }),
+                    )
+                });
+
                 let password_input = widget::container(
                     widget::secure_input(
                         "",
@@ -371,7 +389,13 @@ impl page::Page<crate::pages::Message> for Page {
                 {
                     validation_msg = fl!("password-mismatch");
                     None
-                } else if user.password.is_empty() || user.password_confirm.is_empty() {
+                } else if user.password_current_wrong {
+                    validation_msg = fl!("password-current-wrong");
+                    None
+                } else if user.password.is_empty()
+                    || user.password_confirm.is_empty()
+                    || (own && user.password_current.is_empty())
+                {
                     None
                 } else {
                     Some(Message::SaveNewPassword(user.clone()))
@@ -387,7 +411,9 @@ impl page::Page<crate::pages::Message> for Page {
                 widget::dialog()
                     .title(fl!("change-password"))
                     .control(
-                        widget::ListColumn::default()
+                        password_current_input
+                            .into_iter()
+                            .fold(widget::ListColumn::default(), |list, input| list.add(input))
                             .add(password_input)
                             .add(password_confirm_input),
                     )
@@ -428,7 +454,7 @@ impl Page {
 
         let uid = rustix::process::getuid().as_raw() as u64;
 
-        let admin_group = groups.iter().find(|g| &*g.name == "sudo");
+        let admin_group = groups.iter().find(|g| &*g.name == "wheel");
 
         let Ok(conn) = zbus::Connection::system().await else {
             tracing::error!("unable to access dbus system service");
@@ -456,6 +482,8 @@ impl Page {
                 full_name: String::from(user.full_name),
                 password: String::new(),
                 password_confirm: String::new(),
+                password_current: String::new(),
+                password_current_wrong: false,
                 full_name_edit: false,
                 username_edit: false,
             });
@@ -631,26 +659,56 @@ impl Page {
                 self.dialog = None;
 
                 let uid = user.id;
+                let own = uid == self.current_user_id;
                 let password_hashed = hash_password(&user.password);
 
-                return cosmic::Task::future(async move {
+                return cosmic::task::future(async move {
+                    if own {
+                        let (name, current) = (user.username.clone(), user.password_current.clone());
+                        let right =
+                            tokio::task::spawn_blocking(move || is_password_of(&name, &current)).await;
+                        if !right.unwrap_or(true) {
+                            return Message::Dialog(Some(Dialog::UpdatePassword(User {
+                                password_current: String::new(),
+                                password_current_wrong: true,
+                                ..user
+                            })));
+                        }
+                    }
+
                     let Ok(conn) = zbus::Connection::system().await else {
-                        return;
+                        return Message::None;
                     };
 
-                    let Ok(user) = accounts_zbus::UserProxy::from_uid(&conn, uid).await else {
-                        return;
+                    let Ok(proxy) = accounts_zbus::UserProxy::from_uid(&conn, uid).await else {
+                        return Message::None;
                     };
 
                     if let Err(why) = request_permission_on_denial(&conn, || {
-                        user.set_password(&password_hashed, "")
+                        proxy.set_password(&password_hashed, "")
                     })
                     .await
                     {
                         tracing::error!(?why, "failed to set password");
+                        return Message::None;
                     }
-                })
-                .discard();
+
+                    if own {
+                        let changed = tokio::task::spawn_blocking(move || {
+                            change_password_of_saved_passwords(
+                                uid,
+                                &user.username,
+                                &user.password_current,
+                                &user.password,
+                            )
+                        })
+                        .await;
+                        if !matches!(changed, Ok(Ok(()))) {
+                            tracing::error!(?changed, "saved passwords still need the old password");
+                        }
+                    }
+                    Message::None
+                });
             }
 
             Message::LoadPage(uid, users) => {
@@ -771,6 +829,54 @@ impl Page {
 }
 
 impl page::AutoBind<crate::pages::Message> for Page {}
+
+/// Whether this is the password `name` logs in with. Without the system's checker, any is taken as right.
+fn is_password_of(name: &str, password: &str) -> bool {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let Ok(mut child) = Command::new("/usr/sbin/unix_chkpwd")
+        .args([name, "nullok"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return true;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        _ = stdin.write_all(password.as_bytes());
+        _ = stdin.write_all(&[0]);
+    }
+    child.wait().map_or(true, |status| status.success())
+}
+
+/// The passwords that apps keep are locked with the login password. Whoever changes it here would be
+/// locked out of them at the next login, so the store hears of it, as it does from `passwd`.
+fn change_password_of_saved_passwords(
+    uid: u64,
+    name: &str,
+    old: &str,
+    new: &str,
+) -> std::io::Result<()> {
+    use std::io::{Read, Write};
+    use zbus::zvariant::{LE, serialized::Context, to_bytes};
+
+    let mut store = std::os::unix::net::UnixStream::connect(format!("/run/user/{uid}/oo7-pam.sock"))?;
+    store.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
+    // What pam_oo7 sends: the request (1 = change), who, and both passwords, after the length of it all.
+    let message = to_bytes(Context::new(LE, 0), &(1u8, name, old.as_bytes(), new.as_bytes()))
+        .map_err(std::io::Error::other)?;
+    store.write_all(&(message.len() as u32).to_le_bytes())?;
+    store.write_all(&message)?;
+    // The answer: its length, then first of all whether it worked.
+    let mut answer = [0; 5];
+    store.read_exact(&mut answer)?;
+    if answer[4] == 0 {
+        return Err(std::io::Error::other("the password store said no"));
+    }
+    Ok(())
+}
 
 fn user_list() -> Section<crate::pages::Message> {
     crate::slab!(descriptions {

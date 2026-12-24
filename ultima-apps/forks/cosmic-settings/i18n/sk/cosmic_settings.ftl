@@ -884,3 +884,6 @@ password-mismatch = Heslo a potvrdenie sa musia zhodovať.
 save = Uložiť
 amplification = Zosilnenie
     .desc = Umožňuje zvýšiť hlasitosť až na 150 %.
+
+password-current = Súčasné heslo
+password-current-wrong = Toto nie je vaše súčasné heslo

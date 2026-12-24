@@ -1011,3 +1011,6 @@ system-and-app-updates = System- und Anwendungsaktualisierungen
     .schedule = Automatische Aktualisierung planen
     .automatic-toggle = Automatische Aktualisierungen aktivieren
     .notifications-toggle = Aktualisierungsbenachrichtigungen
+
+password-current = Aktuelles Passwort
+password-current-wrong = Das ist nicht dein aktuelles Passwort
