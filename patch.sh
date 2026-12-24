@@ -1,10 +1,35 @@
-rpm -qa | grep -iE "wine|gecko"; ls -la /usr/share/wine /usr/share/wine/mono /usr/share/wine/gecko; ls /usr/share/wine/mono/* | head
-systemctl is-active cosmic-greeter; id liveuser
-cat > /tmp/w.sh <<'X'
-export XDG_RUNTIME_DIR=/run/user/1000 WINEPREFIX=/tmp/p WINEDEBUG=+appwizcpl,+mscoree
-mkdir -p $WINEPREFIX/dosdevices $WINEPREFIX/drive_c; ln -s ../drive_c $WINEPREFIX/dosdevices/c:; [ "$1" = z ] && ln -s / $WINEPREFIX/dosdevices/z:
-timeout 60 wine wineboot -u 2>&1 | grep -iE "mono|gecko|appwiz" | cut -c1-250 | sort | uniq -c | sort -rn | head -40
-ls -la $WINEPREFIX/dosdevices; ls $WINEPREFIX/drive_c/windows/mono 2>&1 | head -3; wineserver -k; rm -rf $WINEPREFIX
-X
-echo "@@ with z"; runuser -u liveuser -- bash /tmp/w.sh z; echo "@@ without"; runuser -u liveuser -- bash /tmp/w.sh
-echo "@@ PROBED"
+cat > /etc/anaconda/profile.d/ultima.conf <<'K'
+[Profile]
+profile_id = ultima
+base_profile = fedora
+
+[Profile Detection]
+os_id = fedora
+variant_id = protos
+
+[Bootloader]
+efi_dir = fedora
+menu_auto_hide = True
+
+[Storage]
+default_scheme = BTRFS
+btrfs_compression = zstd:1
+default_partitioning =
+    /     (min 10 GiB)
+    /var  (btrfs)
+
+[Storage Constraints]
+# As in anaconda.conf, but the start partition that Windows makes (100 MB) is large enough: no warning about it.
+min_partition_sizes =
+    /         250 MiB
+    /usr      250 MiB
+    /tmp      50  MiB
+    /var      384 MiB
+    /home     100 MiB
+    /boot     1 GiB
+    /boot/efi 60 MiB
+
+[Localization]
+use_geolocation = False
+K
+chmod 644 /etc/anaconda/profile.d/ultima.conf; grep -c efi /etc/anaconda/profile.d/ultima.conf
