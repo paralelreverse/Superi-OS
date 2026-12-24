@@ -2,11 +2,20 @@ name: Temporary - window manager
 on: {push: {branches: [ci/comp]}}
 permissions: {contents: read, actions: read}
 jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: podman run --rm -v "$PWD:/w" quay.io/fedora-ostree-desktops/cosmic-atomic:45 bash /w/build-comp.sh
+      - uses: actions/upload-artifact@v4
+        with: {name: comp, path: cosmic-comp}
   test:
+    needs: build
     name: ${{ matrix.part }} ${{ matrix.n }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy: {fail-fast: false, matrix: {part: ["apps-use:overview", "basic-apps-use:overview", "apps-use:panel"], n: [1, 2]}}
+    timeout-minutes: 50
+    strategy: {fail-fast: false, matrix: {part: ["apps-use:overview", "basic-apps-use:overview"], n: [1, 2, 3]}}
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -16,7 +25,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with: {name: protos-0.1-x86_64.iso, run-id: "51471513045", github-token: "${{ github.token }}"}
       - uses: actions/download-artifact@v8
-        with: {name: comp, path: www, run-id: "51488506233", github-token: "${{ github.token }}"}
+        with: {name: comp, path: www}
       - env: {LIVE_PATCH: patch-comp.sh}
         run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "${{ matrix.part }}"
       - uses: actions/upload-artifact@v4

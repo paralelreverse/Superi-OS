@@ -1,34 +1,53 @@
 #!/usr/bin/python3
 """Changes COSMIC's window manager before it is built: comp-blur.py <source folder>.
 
-On a PC without a working 3D driver (also "Start ProtOS (basic graphics)" and most virtual machines) previews of
-windows are drawn by a second, slower drawing engine. Two things go wrong there with frosted glass, and each ends
-the whole desktop:
-- COSMIC does not prepare it in that engine (https://github.com/pop-os/cosmic-comp/issues/3196).
-- A window that closes while the overview is open: the engine draws into a picture that is not there any more.
-So it is prepared, and then left out: without a 3D driver it only costs time.
+On a PC without a working 3D driver (also "Start ProtOS (basic graphics)" and most virtual machines) the processor
+draws everything, through Mesa's llvmpipe. Two things go wrong there, and each ends the whole desktop:
+- COSMIC does not prepare frosted glass in the engine that draws previews of windows
+  (https://github.com/pop-os/cosmic-comp/issues/3196).
+- Each screen has a thread of its own, and previews are drawn in another. When one of them asks Mesa for a signal
+  that its drawing is done, llvmpipe (lp_fence_get_fd) first finishes the drawings of all threads, also those that
+  are being drawn at that moment, and those then draw into nothing. So no such signals are made without a 3D driver:
+  whoever draws waits until it is done, as llvmpipe does anyway before it hands out the signal.
 """
 import sys
 
 
-def change(file, old, new, done=None):
-    path = f"{sys.argv[1]}/src/backend/{file}"
+def change(file, *changes, done=None):
+    path = f"{sys.argv[1]}/src/backend/kms/{file}"
     code = open(path, encoding="utf-8").read()
     if done and done(code):
         return
-    assert code.count(old) == 1, f"the window manager has changed, look at {file} again"
-    open(path, "w", encoding="utf-8", newline="\n").write(code.replace(old, new))
+    for old, new in changes:
+        assert code.count(old) == 1, f"the window manager has changed, look at {file} again"
+        code = code.replace(old, new)
+    open(path, "w", encoding="utf-8", newline="\n").write(code)
 
 
-change("kms/mod.rs", "    unsafe { Ok(GlowRenderer::new(context)?) }\n", """    let mut renderer = unsafe { GlowRenderer::new(context)? };
+change("mod.rs", ("    unsafe { Ok(GlowRenderer::new(context)?) }\n", """    let mut renderer = unsafe { GlowRenderer::new(context)? };
     super::render::init_shaders(std::borrow::BorrowMut::borrow_mut(&mut renderer))
         .context("Failed to compile shaders")?;
     Ok(renderer)
-""", lambda code: "init_shaders(" in code.split("fn software_renderer", 1)[1].split("\n}\n", 1)[0])  # in COSMIC since December 2026
-change("render/wayland/blur_effect.rs", "        if strength == 0 || geometry.size.w == 0. || geometry.size.h == 0. {\n",
-       """        if strength == 0
-            || geometry.size.w == 0.
-            || geometry.size.h == 0.
-            || Borrow::<GlesRenderer>::borrow(renderer.glow_renderer()).is_software()
-        {
-""")
+"""),
+       done=lambda code: "init_shaders(" in code.split("fn software_renderer", 1)[1].split("\n}\n", 1)[0])  # in COSMIC since December 2026
+for file in "mod.rs", "device.rs", "surface/mod.rs":
+    change(file, ("GlowRenderer::new(", "crate::backend::kms::render::gles::glow_renderer("))
+change("render/gles.rs", ("/// Errors raised by the [`GbmGlesBackend`]\n", """/// Like `GlowRenderer::new`, but without signals for other threads and programs if the processor draws.
+///
+/// # Safety
+///
+/// See [`GlowRenderer::new`]
+pub unsafe fn glow_renderer(
+    context: smithay::backend::egl::EGLContext,
+) -> Result<GlowRenderer, GlesError> {
+    use smithay::backend::{egl::EGLDevice, renderer::gles::Capability};
+
+    let mut capabilities = unsafe { GlowRenderer::supported_capabilities(&context)? };
+    if EGLDevice::device_for_display(context.display()).map_or(true, |device| device.is_software()) {
+        capabilities.retain(|capability| *capability != Capability::ExportFence);
+    }
+    unsafe { GlowRenderer::with_capabilities(context, capabilities) }
+}
+
+/// Errors raised by the [`GbmGlesBackend`]
+"""))

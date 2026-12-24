@@ -416,6 +416,34 @@ def saving():
     check(bool(there), f"Backup: the deleted file is in the backup {there}")
     say(user("sh", "-c", "secret-tool search --all service org.ultima.Backup 2>&1 | grep -v secret; ls /run/media/*/*")[1])
     close(u)
+    new_password()
+
+
+def new_password():
+    """A new login password in Settings: the wrong old one is refused, and the kept passwords follow the new one."""
+    u = window("users", "cosmic-settings users", settle=5)
+    click(1068, 204, 3)
+    shot("password-page")
+    click(*PASSWORD["change"], 3)
+    shot("password-dialog")
+    for old in "not-this-one", "protostest1":
+        for (x, y), text in zip(PASSWORD["fields"], (old, "protostest2", "protostest2")):
+            click(x, y)
+            keys("ctrl a", 0.3)
+            write(text)
+        shot("password-typed-" + old[:3])
+        click(*PASSWORD["save"], 6)
+        shot("password-saved-" + old[:3])
+    ask_right = "import subprocess,sys; sys.exit(subprocess.run(['/usr/sbin/unix_chkpwd','tester','nullok'],input=sys.argv[1].encode()+bytes(1)).returncode)"
+    check(user("python3", "-c", ask_right, "protostest2")[0] == 0, "Settings: the login password is changed")
+    said = user("journalctl", "--user", "-b", "--no-pager", "-u", "oo7-daemon")[1]
+    say("  ", said[-1500:])
+    check("Successfully changed password" in said, "Settings: the kept passwords follow the new login password")
+    close(u)
+
+
+# Where to click on the page "You and other people" and in its dialog.
+PASSWORD = {"change": (1030, 330), "fields": [(640, 330), (640, 390), (640, 450)], "save": (770, 520)}
 
 
 # Where to click in the full window of Backup & Recovery.
