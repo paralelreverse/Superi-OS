@@ -488,9 +488,7 @@ if INSTALL == "clicks":
             pc.click(1105, 469)         # make the large partition smaller
             time.sleep(4)
             pc.shot("-shrink")
-            pc.click(660, 463)          # the size, in GB
-            pc.key("ctrl", "a")
-            pc.type("30\n")
+            pc.click(320, 463)          # on the slider: Windows keeps about 28 of its 68 GB
             time.sleep(2)
             pc.shot("-shrink-typed")
             pc.click(951, 463)          # "Resize"

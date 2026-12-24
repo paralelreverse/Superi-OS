@@ -376,33 +376,6 @@ def overview():
     check(alive, f"the desktop survives {n} rounds of the overview")
 
 
-def closing():
-    """How often does an app crash when it opens and closes, and when?"""
-    count = lambda a: len(re.findall(a, user("true")[1] + subprocess.run("coredumpctl list --no-pager 2>/dev/null", shell=True, capture_output=True, text=True).stdout))
-    end, n, seen = time.time() + 420, 0, {}
-    apps = ["ultima-clock", "ultima-clock", "cosmic-edit", "ultima-photos"]
-    while time.time() < end:
-        for how in ("stop .3", "stop .8", "stop 2.5", "key 2.5"):
-            app = apps[n % len(apps)]
-            before = count(app)
-            p = begin(app)
-            time.sleep(float(how.split()[1]))
-            if how[0] == "k":
-                keys("alt f4", 1.5)
-            else:
-                user("systemctl", "--user", "stop", p)
-            time.sleep(.6)
-            after = count(app)
-            a = seen.setdefault((app, how), [0, 0])
-            a[0] += 1
-            a[1] += after - before
-            close(p)
-        n += 1
-    for k, v in sorted(seen.items()):
-        say("  ", k, "tries", v[0], "crashes", v[1])
-    say(subprocess.run("coredumpctl info --no-pager -1 | grep -v Module | cut -c1-150 | head -170", shell=True, capture_output=True, text=True).stdout)
-
-
 def saving():
     """On the installed system: a real backup to a USB drive, and a deleted file comes back out of it."""
     put(HOME + "/Documents/important.txt", "keep me\n")
@@ -470,11 +443,11 @@ def new_password():
 
 
 # Where to click on the page "You and other people" and in its dialog.
-PASSWORD = {"change": (1030, 330), "fields": [(640, 330), (640, 390), (640, 450)], "save": (770, 520)}
+PASSWORD = {"change": (1001, 386), "fields": [(640, 330), (640, 390), (640, 450)], "save": (770, 520)}
 
 
 # Where to click in the full window of Backup & Recovery.
-SAVING = {"choose": [(1167, 165)], "passwords": [(600, 443), (600, 485)], "go": (350, 528), "browse": (480, 278)}
+SAVING = {"choose": [(1167, 165)], "passwords": [(600, 443), (600, 485)], "go": (350, 528), "browse": (480, 355)}
 
 
 def windows():
@@ -553,7 +526,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
