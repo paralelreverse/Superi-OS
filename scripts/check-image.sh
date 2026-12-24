@@ -51,6 +51,7 @@ none "something is only under /var, where the installer loses it" bash -c "find 
 ok "the AI may not open its door (SELinux)" bash -c "semanage boolean -l -C | grep -c 'systemd_socket_proxyd.*on' | grep -qx 2"
 ok "blocking an app's internet would ask for a password" test -x /usr/libexec/ultima/ultima-netguard-helper
 ok "the AI's door stays in the wrong SELinux role" bash -c "semodule -l | grep -qw door"
+ok "Windows programs may not load their parts (SELinux)" bash -c "semodule -l | grep -qw protoswine"
 
 ok "nobody opens PDFs" test -s /usr/share/applications/org.gnome.Evince.desktop
 ok "nobody shows fonts" test -s /usr/share/applications/org.gnome.font-viewer.desktop
@@ -75,6 +76,8 @@ ok "the window manager does not start" bash -c "ldd /usr/bin/cosmic-comp | grep 
 ok "H.264 videos have no picture" bash -c "gst-inspect-1.0 avdec_h264 && gst-inspect-1.0 avdec_h265"
 ok "old Intel graphics cannot help with videos" test -e /usr/lib64/dri/i965_drv_video.so
 ok "photos of iPhones cannot be read" bash -c "command -v heif-dec && command -v heif-thumbnailer"
+ok "start menu" test -x /usr/libexec/ultima/ultima-start-menu
+ok "restart after a crash while starting" grep -q panic=10 /usr/lib/bootc/kargs.d/10-protos-restart.toml
 ok "hibernation" test -x /usr/libexec/ultima/ultima-hibernate-setup
 ok "check after updates" test -x /etc/greenboot/check/required.d/50-ultima-core.sh
 none "greenboot restarts PCs without internet" test -e /usr/lib/greenboot/check/required.d/01_repository_dns_check.sh
@@ -82,11 +85,13 @@ ok "first-start wizard" test -f /etc/xdg/autostart/org.ultima.Welcome.desktop
 none "two first-start wizards" grep -l cosmic-initial-setup -r /etc/xdg/autostart
 ok "clipboard" grep -q "^COSMIC_DATA_CONTROL_ENABLED=1" /etc/environment
 for unit in pcscd.socket ultima-hibernate-setup.timer nvidia-fallback.service ultima-ai.socket ultima-sound-start.service \
-  ultima-sound-greeter.service ultima-store-list.timer firewalld.service; do
+  ultima-sound-greeter.service ultima-store-list.timer firewalld.service ultima-start-menu.service ultima-emergency-restart.service; do
   ok "${unit} is not switched on" systemctl is-enabled "${unit}"
 done
 kernel=$(rpm -q kernel-core --qf '%{version}-%{release}.%{arch}')
 ok "no NVIDIA driver for kernel ${kernel}" modinfo -k "${kernel}" nvidia-drm
+
+ok "no Broadcom driver for kernel ${kernel}" modinfo -k "${kernel}" wl
 
 [ "${problems}" = 0 ] || { echo "=== ${problems} problems in ${IMAGE_TAG:-the image}, no ISO is made ==="; exit 1; }
 echo "=== Everything is in ${IMAGE_TAG:-the image} ==="
