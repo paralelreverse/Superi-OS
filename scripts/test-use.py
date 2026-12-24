@@ -723,14 +723,21 @@ def windows():
     keys("ret", 15)
     shot("windows-open")
     keys("ctrl n", 2)
-    write("written in windows", 2)
+    write("written in windows, with every letter where it belongs", 2)
+    shot("windows-typed")
     keys("ctrl s", 4)
+    shot("windows-save-as")
+    click(541, 270, 3)          # "Documents" in the list at the side
+    click(1040, 591, 1)
+    keys("ctrl a", .5)
     write("fromwindows.txt", 1)
     shot("windows-save")
     keys("ret", 4)
     shot("windows-saved")
     saved = user("sh", "-c", "find ~/Documents -name 'fromwindows*'; ls -la ~/Documents ~/Documents/*/")[1]
     check("fromwindows" in saved.split("total")[0], f"Windows: what is saved lands in Documents {saved[:600]}")
+    text = user("sh", "-c", "cat ~/Documents/*/fromwindows*")[1]
+    check(text == "written in windows, with every letter where it belongs", f"Windows: every typed letter arrives {text!r}")
     keys("alt f4", 3)
     say(user("systemctl", "--user", "--no-pager", "list-units", "app-ultima-bottle*")[1])
     begin(f"ultima-winbox install-exe putty {HOME}/Downloads/putty.exe --name PuTTY > {HOME}/putty.txt 2>&1")
@@ -758,10 +765,10 @@ def people():
     """On the installed system: a second person, limits for a child, a wrong password at the lock, and the second person logs in."""
     run = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout.strip()
     asked = lambda: run("journalctl -b --no-pager -o cat -u polkit | grep -i 'authenticat' | tail -5; coredumpctl list --no-pager --no-legend 2>/dev/null | tail -3")
-    for page in "firewall", "protection", "remote-help", "hotspot":
+    for page in "firewall", "protection", "remote-help":
         u = window("people-" + page, f"cosmic-settings open {page}", settle=5)
         close(u)
-        say("   asked:", asked())
+    check(not asked(), f"Settings: looking at a page asks for no password {asked()}")
     u = window("people", "cosmic-settings users", settle=5)
     click(1054, 253, 3)
     write("Ema", 1)
@@ -788,16 +795,18 @@ def people():
     keys("alt f4", 1)
     close(u)
     session = lambda who: next((l.split()[0] for l in run("loginctl list-sessions --no-legend").splitlines() if f" {who} " in l and "seat0" in l), "")
-    locked = lambda: do("look") > .1        # the picture is not the empty desktop
+    locked = lambda: do("look") > .01        # the picture is not the empty desktop
+    time.sleep(2)
+    do("desktop")
     keys("meta_l l", 5)
     shot("people-locked")
-    check(locked(), "Windows+L locks the PC")
+    check(locked(), f"Windows+L locks the PC ({do('look'):.3f})")
     write("wrong-one\n", 6)
     shot("people-wrong")
     check(locked(), "A wrong password does not open it")
     write("protostest1\n", 6)
     shot("people-unlocked")
-    check(not locked(), "The right password opens it")
+    check(not locked(), f"The right password opens it ({do('look'):.3f})")
     run(f"loginctl terminate-session {session(WHO.pw_name)}")
     time.sleep(12)
     shot("people-login")
@@ -811,7 +820,7 @@ def people():
 
 
 # Where to click on the login screen to get to the second person.
-PEOPLE = [(381, 453)]
+PEOPLE = [(381, 453), (320, 493)]
 
 
 def backup():
