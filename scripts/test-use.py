@@ -377,6 +377,132 @@ def overview():
     check(alive, f"the desktop survives {n} rounds of the overview")
 
 
+def kept():
+    """Everything Settings could have written down."""
+    found = {}
+    for top in HOME + "/.config", HOME + "/.local/state", "/var/lib/ultima", "/etc/systemd", "/etc/firewalld":
+        for folder, _, files in os.walk(top):
+            if not re.search("mozilla|dconf|chromium|pulse|/session", folder):
+                for f in files:
+                    found[folder + "/" + f] = read(folder + "/" + f)[:3000]
+    for name, cmd in {"zone of the firewall": "firewall-cmd --get-default-zone", "time zone": "readlink /etc/localtime", "power": "powerprofilesctl get",
+                      "language": "cat /etc/locale.conf", "people": "cut -d: -f1 /etc/passwd", "zoom": "gsettings get org.gnome.desktop.interface text-scaling-factor"}.items():
+        found[name] = subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout
+    return found
+
+
+def settings():
+    """Presses real switches in Settings and looks at what they write down, and at the screen."""
+    u = window("settings", "cosmic-settings")
+
+    def go(page):
+        user("timeout", "20", "cosmic-settings", *page.split())
+        time.sleep(3)
+
+    def press(what, *points, back=(), look=0):
+        """Clicks and says what is different afterwards. back = clicks that undo it."""
+        name = re.sub(r"\W+", "-", what.lower())
+        before = kept()
+        do("mark")
+        for p in points:
+            if isinstance(p, str):
+                write(p, 2)
+            else:
+                click(*p, 2)
+        time.sleep(2)
+        shot("set-" + name)
+        moved, after = do("since"), kept()
+        new = [f"{k.replace(HOME, '~')} = {after.get(k, 'gone')[-90:]!r}" for k in {**before, **after} if before.get(k) != after.get(k)]
+        check(bool(new) and moved >= look, f"Settings: {what}: {'; '.join(new)[:420] or 'nothing was written down'} (screen {moved:.2f})")
+        for p in back:
+            click(*p, 2)
+        if back:
+            time.sleep(1.5)
+            now = kept()
+            left = [k.replace(HOME, "~") for k in after if now.get(k) != before.get(k) and before.get(k)]
+            check(not left, f"Settings: {what}: back again {left[:4]}")
+
+    go("open system-sounds")
+    press("start-up sounds off", (1053, 203), back=[(1053, 203)])
+    go("open notifications")
+    press("do not disturb", (1050, 177), back=[(1050, 177)])
+    go("appearance")
+    press("light colours", (1003, 255), back=[(850, 255)], look=.2)
+    go("mouse")
+    press("natural scrolling", (1050, 519), back=[(1050, 519)])
+    go("panel")
+    press("hide the panel", (1051, 228), back=[(1051, 228)])
+    go("window-management")
+    press("windows key", (1000, 190))
+    click(1000, 230, 2)
+    shot("set-windows-key-chosen")
+    go("open start-menu")
+    press("start menu without search", (1051, 205), back=[(1051, 205)])
+    go("open assistant")
+    press("AI off", (1051, 203), back=[(1051, 203)])
+    go("open ai-internet")
+    press("assistant may use the internet", (1051, 203), back=[(1051, 203)])
+    go("open file-search")
+    press("search in pictures off", (1051, 278), back=[(1051, 278)])
+    go("accessibility")
+    press("high contrast", (1051, 326), back=[(1051, 326)])
+    press("invert colours", (1051, 372), back=[(1051, 372)], look=.2)
+    press("colour filter", (1051, 421), back=[(1051, 421)])
+    go("accessibility-osk")
+    press("screen keyboard", (1051, 197), back=[(1051, 197)])
+    go("power")
+    press("save battery", (484, 232))
+    go("date-time")
+    press("12-hour clock", (1049, 437), back=[(1049, 437)])
+    press("time zone", (1000, 337), "bratislava")
+    click(700, 290, 3)
+    shot("set-time-zone-chosen")
+    say("  ", subprocess.run("timedatectl | head -4", shell=True, capture_output=True, text=True).stdout)
+    go("open firewall")
+    press("firewall menu", (907, 203))
+    click(907, 250, 3)
+    shot("set-firewall-chosen")
+    say("   zone", subprocess.run("firewall-cmd --get-default-zone", shell=True, capture_output=True, text=True).stdout)
+    go("open proxy")
+    press("private dns menu", (1051, 340))
+    click(1000, 380, 3)
+    shot("set-dns-chosen")
+    say("   dns", subprocess.run("resolvectl dns; resolvectl query example.org | tail -3; cat /etc/systemd/resolved.conf.d/*", shell=True, capture_output=True, text=True).stdout)
+    go("displays")
+    press("bigger picture menu", (1000, 307))
+    click(1000, 350, 4)
+    shot("set-scale-chosen")
+    say("  ", user("cosmic-randr", "list")[1][:600])
+    go("keyboard")
+    press("add a keyboard", (1027, 276), "slovak")
+    click(750, 260, 3)
+    shot("set-keyboard-chosen")
+    go("users")
+    press("add a person", (1054, 253))
+    go("open reading-aloud")
+    click(881, 348, 1)
+    write("Good morning", 1)
+    click(1038, 348, 3)
+    shot("set-reading-aloud")
+    heard = []
+    for _ in range(20):
+        heard = heard or playing()
+        time.sleep(.4)
+    check(bool(heard), f"Settings: reading aloud makes a sound {heard}")
+    go("open remote-help")
+    press("remote help", (1043, 210))
+    go("wallpaper")
+    press("another wallpaper", (775, 685), look=.1)
+    go("open theme-packs")
+    press("theme menu", (1006, 203))
+    click(1006, 250, 4)
+    shot("set-theme-chosen")
+    click(1032, 257, 4)
+    shot("set-theme-restored")
+    check(user("pgrep", "-x", "cosmic-settings")[0] == 0, "Settings is still open after all switches")
+    close(u)
+
+
 def closing():
     """Every app is opened and closed again and again, with Alt+F4 and with the X in its corner. None may crash."""
     apps = ["ultima-clock", "ultima-photos", "ultima-music", "ultima-calendar", "ultima-backup", "cosmic-files", "ultima-store", "cosmic-settings",
@@ -559,7 +685,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
