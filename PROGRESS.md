@@ -171,16 +171,22 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 - `clicks`, `text`, `look`, `ai`: starts the live system, installs it by clicking or by text, starts the installed system.
 - `windows-clicks` (over Windows), `beside-clicks` (next to Windows, which is made smaller).
 - `apps-open`, `apps-settings`, `apps-files`: opens every app, every Settings page and every kind of file.
-- `apps-use:text|files|media|others|plan|store|panel|backup|saving|windows|overview|closing`: uses the apps. `installed-…` does it on the installed system, `basic-…` in basic graphics (no 3D driver).
+- `apps-use:text|files|media|others|plan|store|panel|backup|saving|windows|overview|closing|settings|helping|people`: uses the apps. `installed-…` does it on the installed system, `basic-…` in basic graphics (no 3D driver).
+- `encrypted-clicks`: an encrypted disk. `installed-update`: an update, going back, and an update that is broken on purpose.
 
 **Learned the hard way:**
 - Without a 3D driver the desktop must not ask Mesa for shared fences (`ultima-image/build/comp-blur.py`), or it crashes when windows open during the overview.
 - An app that uses the toolkit must end with `end_now()`; the usual way out crashes now and then in libwayland.
 - `oo7-daemon.service` keeps the passwords of apps and has to be enabled for all users.
+- What works on the live USB can fail when installed: /usr is a composefs there. SELinux then asks a second time, for the kernel (`kernel_t`), when Wine adjusts its libraries in memory; `ultima-image/build/protoswine.cil` allows that half. Test Windows programs with `installed-use:windows`.
+- COSMIC gives every new window the keyboard. `comp-blur.py` leaves it alone for small windows without a title of Windows programs, or typed letters get lost.
+- `firewall-cmd --state` asks for the administrator's password, `--get-default-zone` does not.
+- A drop-down inside a clickable row of Settings opens in the wrong place (libcosmic); use `popup_dropdown`.
+- COSMIC's Terminal, panel and window manager are built from their own source with a small repair each (`ultima-image/build/*.py`). The build stops if a new version no longer fits the repair.
 
 **What remains:**
 1. Results from the real test PC (Gigabyte GB-BACE-3160, 4 GB, hard drive): speed, sound, Wi-Fi, Bluetooth, sleep.
-2. Updates for installed PCs need a signing key that only the owner can create (see Known blockers). Updating has never been tested from end to end.
+2. Updates for installed PCs need a signing key that only the owner can create (see Known blockers). Updating itself is tested (`installed-update`), with an image of the test.
 3. The NVIDIA driver does not load with Secure Boot on.
 4. Android apps do not run yet.
 5. The name ProtOS has to be checked before a public release.
