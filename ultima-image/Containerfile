@@ -370,7 +370,7 @@ RUN dnf5 install -y \
     curl -sSfL --retry 5 -o /etc/flatpak/remotes.d/flathub.flatpakrepo https://dl.flathub.org/repo/flathub.flatpakrepo && \
     semanage boolean -N -m --on systemd_socket_proxyd_bind_any && \
     semanage boolean -N -m --on systemd_socket_proxyd_connect_any && \
-    semodule -N -i /tmp/build/door.cil && \
+    semodule -N -i /tmp/build/door.cil /tmp/build/wine.cil && \
     for entry in qt6ct cosmic-initial-setup nvidia-settings org.freedesktop.MalcontentControl system-config-printer; do \
         f="/usr/share/applications/${entry}.desktop"; \
         if [ -f "$f" ] && ! grep -q '^NoDisplay=true' "$f"; then sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; fi; \
