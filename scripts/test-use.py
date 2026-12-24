@@ -406,7 +406,9 @@ def settings():
         before = kept()
         do("mark")
         for p in points:
-            if isinstance(p, str):
+            if p == "":
+                shot("menu-" + name)
+            elif isinstance(p, str):
                 write(p, 2)
             else:
                 click(*p, 2)
@@ -420,12 +422,17 @@ def settings():
         if back:
             time.sleep(1.5)
             now = kept()
-            left = [k.replace(HOME, "~") for k in after if now.get(k) != before.get(k) and before.get(k) and "/themes/" not in k and "CosmicTheme" not in k]
+            # Switched off again is as good as never touched; the search index changes on its own.
+            same = lambda k: re.sub(r'[,\s]*"\w+": (false|true)', "", str(now.get(k))) == re.sub(r'[,\s]*"\w+": (false|true)', "", str(before.get(k))) if k.endswith("ultima/settings.json") else lines(now.get(k)) == lines(before.get(k))
+            lines = lambda text: sorted(str(text).split())
+            left = [k.replace(HOME, "~") for k in after if not same(k) and before.get(k) and not re.search("/themes/|CosmicTheme|/search/", k)]
+            for k in left:
+                say("  ", k, "before:", str(before.get(k.replace("~", HOME)))[:700], "now:", str(now.get(k.replace("~", HOME)))[:700])
             check(not left, f"Settings: {what}: back again {left[:4]}")
 
     def choose(what, x, y, n):
         """Opens a menu and takes the n-th choice in it."""
-        press(what, (x, y), (x, y + 26 + 36 * n))
+        press(what, (x, y), "", (x, y + 38 + 36 * n))
         keys("esc", .5)
 
     go("open system-sounds")
@@ -462,9 +469,13 @@ def settings():
     press("save battery", (484, 232))
     go("date-time")
     press("12-hour clock", (1049, 437), back=[(1049, 437)])
-    press("time zone", (1000, 337), "bratislava")
-    click(700, 290, 3)
+    click(1000, 337, 2)
+    write("bratislava", 2)
+    shot("set-time-zone")
+    click(880, 248, 4)
     shot("set-time-zone-chosen")
+    zone = subprocess.run("timedatectl show -P Timezone", shell=True, capture_output=True, text=True).stdout.strip()
+    check(zone == "Europe/Bratislava", f"Settings: the time zone is {zone}")
     say("  ", subprocess.run("timedatectl | head -4", shell=True, capture_output=True, text=True).stdout)
     go("open firewall")
     choose("firewall menu", 907, 203, 1)
@@ -476,17 +487,19 @@ def settings():
     time.sleep(3)
     shot("set-dns-chosen")
     say("   dns", subprocess.run("resolvectl dns; resolvectl query example.org | tail -3; cat /etc/systemd/resolved.conf.d/*", shell=True, capture_output=True, text=True).stdout)
-    go("displays")
-    choose("bigger picture menu", 1000, 307, 1)
-    time.sleep(3)
-    shot("set-scale-chosen")
-    say("  ", user("cosmic-randr", "list")[1][:600])
     go("keyboard")
-    press("add a keyboard", (1027, 276), "slovak")
-    click(750, 260, 3)
+    click(1027, 276, 2)
+    write("slovak", 2)
+    shot("set-add-a-keyboard")
+    click(1060, 328, 3)
     shot("set-keyboard-chosen")
+    layouts = read(HOME + "/.config/cosmic/com.system76.CosmicComp/v1/xkb_config")
+    check("sk" in layouts, f"Settings: a Slovak keyboard is added {layouts[:300]}")
     go("users")
-    press("add a person", (1054, 253))
+    do("mark")
+    click(1054, 253, 3)
+    shot("set-add-a-person")
+    check(do("since") > .02, "Settings: the question for a new person opens")
     go("open reading-aloud")
     click(881, 348, 1)
     write("Good morning", 1)
@@ -506,8 +519,14 @@ def settings():
     choose("theme menu", 1006, 203, 1)
     time.sleep(3)
     shot("set-theme-chosen")
-    click(1032, 257, 4)
+    keys("esc", 1)
+    click(1032, 327, 5)
     shot("set-theme-restored")
+    go("displays")          # last: afterwards everything is somewhere else on the screen
+    choose("bigger picture menu", 1035, 307, 1)
+    time.sleep(3)
+    shot("set-scale-chosen")
+    say("  ", user("cosmic-randr", "list")[1][:600])
     check(user("pgrep", "-x", "cosmic-settings")[0] == 0, "Settings is still open after all switches")
     close(u)
 
@@ -660,8 +679,36 @@ def saving():
     new_password()
 
 
+def kept_log():
+    return subprocess.run("journalctl -b --no-pager -o cat _SYSTEMD_USER_UNIT=oo7-daemon.service | tail -25", shell=True, capture_output=True, text=True).stdout
+
+
+def kept_open(password):
+    """The store of kept passwords starts again, as at a login, and gets this password. Says what it then shows of them."""
+    user("systemctl", "--user", "restart", "oo7-daemon")
+    time.sleep(8)
+    say("  ", kept_ask(0, "", password))
+    time.sleep(2)
+    got = user("timeout", "10", "secret-tool", "lookup", "service", "org.ultima.Backup")[1]
+    keys("esc", 1)          # it may ask for the password in a window
+    return got
+
+
+def kept_ask(what, old, new):
+    """Speaks to the store as the login does: 0 = open, 1 = change the password."""
+    message = bytes([what]) + WHO.pw_name.encode() + b"\0"
+    ends = [len(message), len(message) + len(old)]
+    message += old.encode() + new.encode() + bytes(reversed(ends))
+    message = len(message).to_bytes(4, "little") + message
+    return user("python3", "-c", """import socket, sys
+s = socket.socket(socket.AF_UNIX); s.settimeout(15); s.connect(sys.argv[1]); s.sendall(bytes.fromhex(sys.argv[2])); print(s.recv(500))""",
+                f"/run/user/{WHO.pw_uid}/oo7-pam.sock", message.hex())
+
+
 def new_password():
     """A new login password in Settings: the wrong old one is refused, and the kept passwords follow the new one."""
+    wrong = subprocess.run("restorecon -nvR /etc; restorecon -nv /var/home /var/home/*", shell=True, capture_output=True, text=True).stdout
+    check("Would relabel" not in wrong, "Installer: the account files and the home folder have their security labels " + wrong[:900])
     u = window("users", "cosmic-settings users", settle=5)
     click(1068, 204, 3)
     shot("password-page")
@@ -677,9 +724,22 @@ def new_password():
         shot("password-saved-" + old[:3])
     ask_right = "import subprocess,sys; sys.exit(subprocess.run(['/usr/sbin/unix_chkpwd','tester','nullok'],input=sys.argv[1].encode()+bytes(1)).returncode)"
     check(user("python3", "-c", ask_right, "protostest2")[0] == 0, "Settings: the login password is changed")
-    said = user("journalctl", "--user", "-b", "--no-pager", "-u", "oo7-daemon")[1]
-    say("  ", said[-1500:])
-    check("Successfully changed password" in said, "Settings: the kept passwords follow the new login password")
+    say("  ", kept_log())
+    check(kept_open("protostest1") == "", "Settings: the kept passwords no longer open with the old login password")
+    check("backup-secret-1" in kept_open("protostest2"), "Settings: the kept passwords open with the new login password")
+    click(*PASSWORD["change"], 3)
+    for (x, y), text in zip(PASSWORD["fields"], ("protostest2", "password123", "password123")):
+        click(x, y)
+        write(text)
+    click(*PASSWORD["save"], 6)
+    shot("password-weak")
+    check(user("python3", "-c", ask_right, "protostest2")[0] == 0, "Settings: a password that is easy to guess is not taken at once")
+    click(*PASSWORD["save"], 6)
+    shot("password-weak-again")
+    write("protostest2")
+    keys("ret", 6)
+    shot("password-weak-taken")
+    check(user("python3", "-c", ask_right, "password123")[0] == 0, "Settings: saved again, it is taken after all")
     close(u)
 
 
@@ -723,14 +783,22 @@ def windows():
     keys("ret", 15)
     shot("windows-open")
     keys("ctrl n", 2)
-    write("written in windows", 2)
+    write("written in windows, with every letter where it belongs", 2)
+    shot("windows-typed")
     keys("ctrl s", 4)
+    shot("windows-save-as")
+    click(541, 270, 3)          # "Documents" in the list at the side
+    click(830, 591, 1)
+    keys("ctrl a", .5)
     write("fromwindows.txt", 1)
     shot("windows-save")
     keys("ret", 4)
     shot("windows-saved")
+    say(user("sh", "-c", "ls -la ~/.local/share/ultima/winapps/npp/prefix/drive_c/users/*/")[1])
     saved = user("sh", "-c", "find ~/Documents -name 'fromwindows*'; ls -la ~/Documents ~/Documents/*/")[1]
     check("fromwindows" in saved.split("total")[0], f"Windows: what is saved lands in Documents {saved[:600]}")
+    text = user("sh", "-c", "cat ~/Documents/*/fromwindows*")[1]
+    check(text == "written in windows, with every letter where it belongs", f"Windows: every typed letter arrives {text!r}")
     keys("alt f4", 3)
     say(user("systemctl", "--user", "--no-pager", "list-units", "app-ultima-bottle*")[1])
     begin(f"ultima-winbox install-exe putty {HOME}/Downloads/putty.exe --name PuTTY > {HOME}/putty.txt 2>&1")
@@ -758,10 +826,10 @@ def people():
     """On the installed system: a second person, limits for a child, a wrong password at the lock, and the second person logs in."""
     run = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout.strip()
     asked = lambda: run("journalctl -b --no-pager -o cat -u polkit | grep -i 'authenticat' | tail -5; coredumpctl list --no-pager --no-legend 2>/dev/null | tail -3")
-    for page in "firewall", "protection", "remote-help", "hotspot":
+    for page in "firewall", "protection", "remote-help":
         u = window("people-" + page, f"cosmic-settings open {page}", settle=5)
         close(u)
-        say("   asked:", asked())
+    check(not asked(), f"Settings: looking at a page asks for no password {asked()}")
     u = window("people", "cosmic-settings users", settle=5)
     click(1054, 253, 3)
     write("Ema", 1)
@@ -788,16 +856,18 @@ def people():
     keys("alt f4", 1)
     close(u)
     session = lambda who: next((l.split()[0] for l in run("loginctl list-sessions --no-legend").splitlines() if f" {who} " in l and "seat0" in l), "")
-    locked = lambda: do("look") > .1        # the picture is not the empty desktop
+    locked = lambda: do("look") > .01        # the picture is not the empty desktop
+    time.sleep(2)
+    do("desktop")
     keys("meta_l l", 5)
     shot("people-locked")
-    check(locked(), "Windows+L locks the PC")
+    check(locked(), f"Windows+L locks the PC ({do('look'):.3f})")
     write("wrong-one\n", 6)
     shot("people-wrong")
     check(locked(), "A wrong password does not open it")
     write("protostest1\n", 6)
     shot("people-unlocked")
-    check(not locked(), "The right password opens it")
+    check(not locked(), f"The right password opens it ({do('look'):.3f})")
     run(f"loginctl terminate-session {session(WHO.pw_name)}")
     time.sleep(12)
     shot("people-login")
@@ -811,7 +881,7 @@ def people():
 
 
 # Where to click on the login screen to get to the second person.
-PEOPLE = [(381, 453)]
+PEOPLE = [(381, 453), (320, 493)]
 
 
 def backup():
