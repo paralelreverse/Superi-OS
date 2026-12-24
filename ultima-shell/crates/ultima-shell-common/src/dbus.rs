@@ -119,6 +119,8 @@ pub enum FooterPowerAction {
     Suspend,
     Reboot,
     PowerOff,
+    /// Restart, and start Windows once.
+    Windows,
 }
 
 /// Heuristic determining whether a Start Menu query is a natural-language question

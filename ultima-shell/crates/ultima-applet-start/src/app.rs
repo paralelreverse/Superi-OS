@@ -295,9 +295,12 @@ impl StartMenuApplet {
         if !self.power_menu_open {
             return row.into();
         }
-        let menu = Row::new()
-            .spacing(8)
-            .push(container(text("")).width(Length::Fill))
+        let mut menu = Row::new().spacing(8).push(container(text("")).width(Length::Fill));
+        // Written at every start by ultima-start-menu, only on a PC with Windows.
+        if std::path::Path::new("/run/ultima/windows").exists() {
+            menu = menu.push(button::standard("Restart into Windows").on_press(Message::ExecutePower(FooterPowerAction::Windows)));
+        }
+        let menu = menu
             .push(button::standard("Suspend").on_press(Message::ExecutePower(FooterPowerAction::Suspend)))
             .push(button::standard("Restart").on_press(Message::ExecutePower(FooterPowerAction::Reboot)))
             .push(button::destructive("Shut Down").on_press(Message::ExecutePower(FooterPowerAction::PowerOff)));
@@ -696,6 +699,7 @@ impl cosmic::Application for StartMenuApplet {
                     FooterPowerAction::Suspend => &["systemctl", "suspend"],
                     FooterPowerAction::Reboot => &["systemctl", "reboot"],
                     FooterPowerAction::PowerOff => &["systemctl", "poweroff"],
+                    FooterPowerAction::Windows => &["sh", "-c", "pkexec /usr/libexec/ultima/ultima-start-menu windows-next && systemctl reboot"],
                 };
                 if let Some((cmd, rest)) = args.split_first() {
                     let _ = Command::new(cmd).args(rest).spawn();
