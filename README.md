@@ -1,6 +1,6 @@
 # ProtOS
 
-ProtOS is an opinionated, privacy-first, modular Linux desktop distribution built on **Fedora COSMIC Atomic 45 (`bootc`)** and engineered for an **8 GB RAM hardware floor** (including older non-Xe Intel laptops without usable GPU compute).
+ProtOS is an opinionated, privacy-first, modular Linux desktop distribution built on **Fedora COSMIC Atomic 45 (`bootc`)** made for PCs that Windows 11 no longer supports: it runs from 4 GB of memory and a hard drive; the AI features switch themselves on where the PC is strong enough for them.
 
 ## Core Design & Visual Defaults
 - **Restrained Frosted-Glass Aesthetic:** frosted glass, dark warm-charcoal translucency, warm muted gold accent (`#D4A853`), and **`0px` active window borders** (`active_hint: 0` / compositor `active_hint: false`).
@@ -34,12 +34,13 @@ bash scripts/ultima-update.sh --mode user-overlay
 bash scripts/ultima-update.sh --mode bootc --local-build --flavor main
 ```
 
-## Scope Guardrails (Excluded from Phases 1–5)
-- Deep structural theming (Windows XP/Aero chrome, macOS X bars, compositor GLSL fire shaders)
-- Windows dual-boot partition shrinker, `.exe` hijacker, or native-swap nudges
-- WinBoat / Windows KVM Virtualization (permanently dropped from core scope)
-- Visual Computer Use (PipeWire ScreenCast + `libei` pixel clicking)
-- Android App Support / Waydroid / Android Translation Layer (`ATL`)<img width="1344" height="756" alt="1000116370" src="https://github.com/user-attachments/assets/e8cfa76f-fa77-42d6-906c-f4944e586ddf" /><img width="1344" height="756" alt="1000116392" src="https://github.com/user-attachments/assets/a08d452f-654d-4adb-8cd0-888074c2ad85" />
+## Not part of ProtOS
+- WinBoat / Windows KVM virtualization
+- Visual Computer Use (an AI that clicks on the screen)
+
+Android apps do not run yet. Windows programs run in a closed box with the Wine that is part of the system, and ProtOS can be installed next to Windows.
+
+<img width="1344" height="756" alt="1000116370" src="https://github.com/user-attachments/assets/e8cfa76f-fa77-42d6-906c-f4944e586ddf" /><img width="1344" height="756" alt="1000116392" src="https://github.com/user-attachments/assets/a08d452f-654d-4adb-8cd0-888074c2ad85" />
 <img width="1344" height="756" alt="1000116391" src="https://github.com/user-attachments/assets/16b8a1f7-26ac-4131-a7b5-fc4cf79ea7db" />
 <img width="1344" height="756" alt="1000116390" src="https://github.com/user-attachments/assets/a378f4f9-2a7f-4a62-92dd-d3a262d4e8c0" />
 <img width="1344" height="756" alt="1000116389" src="https://github.com/user-attachments/assets/e3d8c6a0-17b8-49ee-8da1-4407d58c2834" />

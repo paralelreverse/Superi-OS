@@ -188,10 +188,11 @@ def media():
         check(moved > .001 and bool(heard), f"Player: {f}: the picture moves ({moved:.3f}), sound {heard}")
         close(u)
     u = window("photos", "ultima-photos", settle=6)
-    click(420, 300, 1)
-    shot("photos-chosen")
-    click(420, 300, 3)
+    do("mark")
+    click(536, 360, 3)
     shot("photos-large")
+    moved = do("since")
+    check(moved > .05, f"Photos: a click on a photo shows it large ({moved:.3f})")
     close(u)
     u = window("picture-from-files", f"gio open {HOME}/Pictures/picture.jpg")
     keys("right", 2)
@@ -376,6 +377,38 @@ def overview():
     check(alive, f"the desktop survives {n} rounds of the overview")
 
 
+def closing():
+    """Every app is opened and closed again and again, with Alt+F4 and with the X in its corner. None may crash."""
+    apps = ["ultima-clock", "ultima-photos", "ultima-music", "ultima-calendar", "ultima-backup", "cosmic-files", "ultima-store", "cosmic-settings",
+            "cosmic-player", "ultima-assistant", "ultima-welcome", "cosmic-edit", "cosmic-term"]
+    dumps = lambda: subprocess.run("coredumpctl list --no-legend --no-pager 2>/dev/null | wc -l", shell=True, capture_output=True, text=True).stdout.strip()
+    seen, end, n = {}, time.time() + 900, 0
+    while time.time() < end:
+        for app in apps:
+            for how in "alt+f4", "x":
+                before, p, t = int(dumps()), begin(app), time.time()
+                while time.time() - t < 15 and do("look") < .02:
+                    time.sleep(.2)
+                time.sleep(.4 + n % 3)
+                if how == "x":
+                    keys("meta_l m", 1)
+                    if n == 0:
+                        shot("closing-" + app)
+                    click(1255, 24, 1)
+                else:
+                    keys("alt f4", 1)
+                time.sleep(1)
+                a = seen.setdefault((app, how), [0, 0, 0])
+                a[0] += 1
+                a[1] += user("systemctl", "--user", "is-active", p)[1] == "active"
+                close(p)
+                a[2] += int(dumps()) - before
+        n += 1
+    for (app, how), (tries, still, crashes) in sorted(seen.items()):
+        check(crashes == 0, f"{app} closed {tries} times with {how}, {crashes} crashes, {still} times still open")
+    say(subprocess.run("coredumpctl info --no-pager -1 2>/dev/null | grep -v Module | cut -c1-150 | head -170", shell=True, capture_output=True, text=True).stdout)
+
+
 def saving():
     """On the installed system: a real backup to a USB drive, and a deleted file comes back out of it."""
     put(HOME + "/Documents/important.txt", "keep me\n")
@@ -526,7 +559,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")

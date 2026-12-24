@@ -1,10 +1,11 @@
 # ProtOS (`Superi-OS`) — Engineering Progress & Agent Handoff
 
-> **Last updated:** 2026-12-20  
-> **Repository:** `paralelreverse/Superi-OS` (private)  
-> **Plan:** `docs/master-plan.md` (the owner's master plan + decisions log). Windows apps: `docs/windows-apps.md`.  
+> **Last updated:** 2026-12-24  
+> **Repository:** `paralelreverse/Superi-OS` (public). Work for the ISO happens on the branch `protos-0.1`.  
+> **Plan:** `docs/master-plan.md` (the owner's master plan + decisions log). Windows apps: `docs/windows-apps.md`. ISO: `docs/next-iso.md`.  
 > **Target base OS:** Fedora COSMIC Atomic 45 (`quay.io/fedora-ostree-desktops/cosmic-atomic:45`, `bootc`)  
-> **Current state:** Phases 1–5 implemented across 7 decoupled modules (27 Rust crates, 20 binaries). **All 6 Rust workspaces passed `cargo test --workspace` and `cargo build --release --workspace` on Fedora 45 (`rustc 1.100.0`, `libcosmic 1.0.0`, `iced 0.14.0`).** Full live Wayland desktop testing, cloud ISO packaging, and real GGUF/ONNX model pinning are the next milestones.
+> **Current state:** all 6 phases are in the ISO. Every build is installed in virtual PCs (UEFI, BIOS, 4 GB, next to Windows) and all apps are used there by `scripts/test-apps.py`, `test-use.py` and `test-ai.py`; see section 4.
+
 
 ---
 
@@ -164,27 +165,22 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 - Rust CI only runs on PRs/pushes to `main`; for other branches use `gh workflow run rust-workspace-ci.yml --ref <branch>`.
 - UI mockups: Welcome layout cards still lack preview screenshots; the Bottles option is a toggler (checkbox API not yet used in the repo).
 
-## 4. What Remains & Recommended Next Steps for Future Agents
+## 4. How the ISO is tested, and what remains
 
-**Next ISO:** what goes into it, and the weak PC test it waits for, is in `docs/next-iso.md`.
+**Tests** (all in virtual PCs on GitHub, nothing on the owner's PC): `build-ultima-iso.yml` builds the ISO and then runs `scripts/test-live-iso.py <iso> uefi|bios <part>`:
+- `clicks`, `text`, `look`, `ai`: starts the live system, installs it by clicking or by text, starts the installed system.
+- `windows-clicks` (over Windows), `beside-clicks` (next to Windows, which is made smaller).
+- `apps-open`, `apps-settings`, `apps-files`: opens every app, every Settings page and every kind of file.
+- `apps-use:text|files|media|others|plan|store|panel|backup|saving|windows|overview|closing`: uses the apps. `installed-…` does it on the installed system, `basic-…` in basic graphics (no 3D driver).
 
-1. **Test on a non-atomic Fedora COSMIC Spin first (Fastest Iteration Loop):**
-   - Boot official Fedora COSMIC Spin (43/44 stable or 45) in a VM or test PC.
-   - Add a `--prebuilt <dir>` flag to `scripts/ultima-update.sh` (optional convenience for Fedora 45) or run `bash scripts/ultima-update.sh --mode user-overlay`.
-   - Visually inspect every surface side-by-side against the design spec: bottom `48px` panel zones, frosted glass translucency, `0px` active border, Start Menu (`Ultima` + `Clear Wall` modes, Power/Lock footer, inline search cards), Control Dashboard, Clock/Calendar popover, The Hub, Ultima Assistant, and Unified Settings (15 categories + Tier A extensions).
-   - Fix any runtime Wayland layout, popup positioning/anchor rect, icon name, or D-Bus activation issues found live.
-2. **Verify & harden GitHub Actions CI/CD:**
-   - Check `rust-workspace-ci.yml` on Ubuntu runners (`libcosmic` system deps + `cargo test` — note: add `libssl-dev` if `openssl-sys` is pulled on Ubuntu).
-   - Trigger `build-ultima-iso.yml` (`workflow_dispatch`) in GitHub Actions to produce `protos-0.1-x86_64.iso` + `.sha256` with 0 GB local disk overhead.
-   - Configure `SIGNING_SECRET` (cosign) for signed GHCR images in `build-ultima-image.yml`.
-   - Done 2026-12-20: `build-ultima-image.yml` builds via the `Containerfile`, and the BlueBuild recipes were removed.
-3. **Real AI Model Integration & 8 GB RAM Benchmark:**
-   - Populate real pinned model URLs and SHA256 hashes in `ultima-image/files/system/usr/share/ultima/ai/models.sha256.json`.
-   - Verify `ultima-llama-server.service` (`llama.cpp >= 1.1.0`), `ultima-ai-dispatch` (`-ngl 0` on non-Xe `i915`), `ultima-ai-rankerd`, and `ultima-enrichd` idle queue memory footprint stay comfortably within an 8 GB RAM VM.
-4. **Live `bootc` ISO Verification:**
-   - Boot the GitHub Actions-built `protos-0.1-x86_64.iso` in QEMU/UEFI (or on bare metal), complete Anaconda install, and verify `bootc status`, read-only `/usr` compatibility (no daemon writes outside `/etc`, `/var`, or `~`), pre-sleep freezer thaw (`systemd#37590`), and `bootc rollback`.
-5. **Minor Code Hygiene Opportunities:**
-   - Add automated end-to-end D-Bus smoke test script covering `org.ultima.{Hub,Secpak,Freezer,Search,AI.RankNotification,HidHelper,SettingsExtension.TierA}`.
-   - Verify `ultima-applet-control-dashboard` and `ultima-applet-hub` refresh/poll cleanly when daemon state changes asynchronously while popups remain open.
-   - Verify `ultima-assistant`'s model-driven `tool_calls` loop, `ConfirmDestructive` pause/resume flow, `org.ultima.AppAutomation` live dispatch, and Ultima Files's `Send to Chat` handoff on a live COSMIC desktop with `llama-server --jinja`.
-   - Verify `ultima-applet-start` popup `anchor_rect` aligns cleanly to the bottom-left corner of the `48px` panel on real `cosmic-panel` (same for `ControlDashboard`, `DownloadsStack`, `Clock`, and `Hub` on the bottom-right wing).
+**Learned the hard way:**
+- Without a 3D driver the desktop must not ask Mesa for shared fences (`ultima-image/build/comp-blur.py`), or it crashes when windows open during the overview.
+- An app that uses the toolkit must end with `end_now()`; the usual way out crashes now and then in libwayland.
+- `oo7-daemon.service` keeps the passwords of apps and has to be enabled for all users.
+
+**What remains:**
+1. Results from the real test PC (Gigabyte GB-BACE-3160, 4 GB, hard drive): speed, sound, Wi-Fi, Bluetooth, sleep.
+2. Updates for installed PCs need a signing key that only the owner can create (see Known blockers). Updating has never been tested from end to end.
+3. The NVIDIA driver does not load with Secure Boot on.
+4. Android apps do not run yet.
+5. The name ProtOS has to be checked before a public release.
