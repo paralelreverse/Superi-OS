@@ -1,0 +1,35 @@
+#!/usr/bin/bash
+# Runs inside the closed box that ultima-winbox puts around one Windows program.
+#   install <file on R:>    an installer, or a program that needs none
+#   run <C:\...>            something that is installed
+#   icon <C:\...exe> <png>  the picture of a program
+export WINEDEBUG=${WINEDEBUG:--all}
+cd "$WINEPREFIX/drive_c" || exit 1
+if [ ! -s "$WINEPREFIX/system.reg" ]; then
+    wine wineboot -i
+    wineserver -w
+fi
+# The whole file system is not a drive here.
+rm -f "$WINEPREFIX/dosdevices/z:"
+# While it is open, ultima-winbox writes here what else of this program is to be opened.
+if [ "$1" != icon ]; then
+    rm -f "$XDG_DATA_HOME/open"
+    mkfifo "$XDG_DATA_HOME/open"
+    (while IFS= read -r what <&3; do wine start "$what"; done) 3<> "$XDG_DATA_HOME/open" &
+fi
+case $1 in
+install)
+    case ${2,,} in
+        *.msi) wine msiexec /i "R:\\$2" ;;
+        *) wine start /wait "R:\\$2" ;;
+    esac
+    code=$?
+    # The menu entries are written by a helper that is a little behind.
+    sleep 2 ;;
+run) wine start /wait "$2"; code=$? ;;
+icon) wine winemenubuilder -t "$2" "$3"; exit $? ;;
+*) exit 2 ;;
+esac
+# Some programs go on in a second process, or an installer opens what it has just installed.
+wineserver -w
+exit $code
