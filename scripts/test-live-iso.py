@@ -6,7 +6,7 @@ clicks installs through the installer's window with mouse and keyboard, the way 
 does; text installs with an answer file; look clicks through the live desktop (Start menu, trash,
 corner panel, Settings, Store) and leaves a picture of each; ai installs like text, then asks
 the installed system's AI (test-ai.py); apps-... opens every app, Settings page or kind of file in the
-live system, installed-... in the installed one (test-apps.py; apps-open:1/2 is the first half; the files are in www/samples; apps-use:text and so on use the apps, test-use.py). Without any of these it only starts the live desktop.
+live system, installed-... in the installed one, installed-update updates it, goes back and gives it a broken update (test-apps.py; apps-open:1/2 is the first half; the files are in www/samples; apps-use:text and so on use the apps, test-use.py). Without any of these it only starts the live desktop.
 LIVE_PATCH=<script> runs that script as root in the live system first, to try a change
 without building a new ISO; INSTALLED_PATCH=<script> does the same in the installed system before the
 AI is asked. SCREEN is QEMU's graphics card. Needs QEMU, KVM and (for uefi) OVMF. Leaves screenshots in shots/ and logs in *.log,
@@ -19,7 +19,8 @@ INSTALL = sys.argv[3] if len(sys.argv) > 3 else ""
 BASIC = INSTALL.startswith("basic-")            # basic-apps-use:panel: starts with "basic graphics" from the menu
 BESIDE = INSTALL.startswith("beside-")          # beside-clicks: Windows gets smaller and stays
 OLD_WINDOWS = INSTALL.startswith("windows-") or BESIDE    # windows-clicks: the disk is full of an old Windows, which goes away
-INSTALL = INSTALL.removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
+ENCRYPTED = INSTALL.startswith("encrypted-")    # encrypted-clicks: the disk gets a password
+INSTALL = INSTALL.removeprefix("encrypted-").removeprefix("basic-").removeprefix("windows-").removeprefix("beside-")
 PASSWORD = "protostest1"
 SLOW = float(os.environ.get("SLOW", "1"))      # stretches every wait
 os.makedirs("shots", exist_ok=True)
@@ -374,6 +375,92 @@ cd ~/.config/cosmic/com.system76.CosmicIdle/v1; echo 'Some(60000)' > screen_off_
     pc.shot("-woken-desktop")
 
 
+def open_disk(pc):
+    """The boot screen of an encrypted PC asks for the password of the disk."""
+    if ENCRYPTED:
+        pc.watch(30, 3)
+        pc.shot("-disk-password")
+        pc.type("wrong one\n")
+        time.sleep(8)
+        pc.shot("-disk-password-wrong")
+        pc.type(PASSWORD)
+        pc.shot("-disk-password-typed")
+        pc.type("\n")
+
+
+def updates(pc):
+    """An update, the way back, and an update that is broken and has to undo itself."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    subprocess.run(["cp", here + "/../ultima-image/files/system/etc/greenboot/check/required.d/50-ultima-core.sh", "www/check.sh"], check=True)
+    head = """exec > /dev/ttyS0 2>&1
+export SYSTEMD_PAGER=cat SYSTEMD_COLORS=0; cd /root
+state() { echo "@@ version $(cat /usr/share/protos-test-version 2>/dev/null || echo original), files: $(cat /home/tester/mine.txt /etc/mine.conf 2>&1 | tr '\\n' ' ')"; bootc status; df -h /sysroot | tail -1; free -m | head -2; }
+make() { curl -s 10.0.2.2:8000/check.sh > check.sh; printf 'FROM localhost/bootc:latest\\nCOPY check.sh /etc/greenboot/check/required.d/50-ultima-core.sh\\nRUN chmod 755 /etc/greenboot/check/required.d/50-ultima-core.sh; echo %s > /usr/share/protos-test-version; %s\\n' "$1" "$2" > Containerfile; podman build --network none -t localhost/protos:test . ; }
+health() { grub2-editenv list; journalctl -b --no-pager -o cat -u greenboot-healthcheck | tail -30; journalctl --list-boots --no-pager | tail -8; }
+"""
+    def script(name, text):
+        open(f"www/{name}.sh", "w").write(head.replace("\\\\", "\\") + text + f'\necho "@@ {name}-DONE"\n')
+    script("up1", """echo papers > /home/tester/mine.txt; echo changed > /etc/mine.conf; state
+time bootc image copy-to-storage; podman images
+make 2 true
+time bootc switch --transport containers-storage localhost/protos:test && echo "@@ switched"
+make 3 true
+time /usr/libexec/ultima/ultima-settings-helper update && echo "@@ updated"
+state""")
+    script("up2", "state; health; /usr/libexec/ultima/ultima-settings-helper rollback && echo '@@ rolled back'")
+    script("up3", """state; health
+make 4 'ln -sf /usr/bin/false /usr/bin/cosmic-comp'
+bootc switch --transport containers-storage localhost/protos:test && echo "@@ broken update is in"
+state""")
+    script("up4", "state; health")
+
+    def again(name):
+        """Restart and log in again."""
+        nonlocal pc
+        pc.type("sudo systemctl reboot\n")
+        time.sleep(3)
+        pc.type(PASSWORD + "\n")
+        try:
+            pc.vm.wait(180)
+        except subprocess.TimeoutExpired:
+            pass
+        pc.off()
+        pc = PC(name, False)
+        pc.watch(90, 10)
+
+    def login(name, seconds):
+        pc.type(PASSWORD + "\n")
+        pc.watch(40, 5)
+        return pc.run("tester", PASSWORD, name + ".sh", f"@@ {name}-DONE", seconds)
+
+    need(pc.run("tester", PASSWORD, "up1.sh", "@@ up1-DONE", 3000), "the update gets ready")
+    need("@@ switched" in read(pc) and "@@ updated" in read(pc), "the update is downloaded and waits for the restart")
+    again("updated")
+    need(login("up2", 300), "ProtOS starts after the update")
+    need("@@ version 3, files: papers changed" in read(pc), "the new version runs, with all files and settings")
+    need("@@ rolled back" in read(pc), "going back is accepted")
+    again("back")
+    need(login("up3", 1500), "ProtOS starts after going back")
+    need("@@ version original, files: papers changed" in read(pc), "the old version runs again, with all files and settings")
+    need("@@ broken update is in" in read(pc), "a broken update is put in")
+    again("broken-0")
+    for n in range(1, 8):                   # every restart ends the virtual PC
+        try:
+            pc.vm.wait(330)
+        except subprocess.TimeoutExpired:
+            break
+        print("   the PC restarts itself", flush=True)
+        pc.off()
+        pc = PC(f"broken-{n}", False)
+        pc.watch(60, 10)
+    need(login("up4", 200), "ProtOS starts again after the broken update")
+    need("@@ version original, files: papers changed" in read(pc), "the broken update has undone itself")
+    pc.key("ctrl", "alt", "f1")
+    time.sleep(5)
+    pc.shot("-end")
+    pc.off()
+
+
 def read(pc):
     return open(pc.serial, errors="replace").read()
 
@@ -488,9 +575,7 @@ if INSTALL == "clicks":
             pc.click(1105, 469)         # make the large partition smaller
             time.sleep(4)
             pc.shot("-shrink")
-            pc.click(660, 463)          # the size, in GB
-            pc.key("ctrl", "a")
-            pc.type("30\n")
+            pc.click(320, 463)          # on the slider: Windows keeps about 28 of its 68 GB
             time.sleep(2)
             pc.shot("-shrink-typed")
             pc.click(951, 463)          # "Resize"
@@ -507,6 +592,15 @@ if INSTALL == "clicks":
             pc.click(*NEXT)
         time.sleep(12)
         pc.shot(f"-page{page}")
+        if page == "4-storage" and ENCRYPTED:
+            pc.click(281, 232)          # "Encrypt my data"
+            time.sleep(2)
+            pc.shot("-encrypt")
+            for y in 416, 528:
+                pc.click(500, y)
+                pc.type(PASSWORD)
+                time.sleep(1)
+            pc.shot("-encrypt-typed")
     for at, text in ((642, 288), "tester"), ((616, 357), PASSWORD), ((616, 462), PASSWORD):
         pc.click(*at)
         pc.type(text)
@@ -559,6 +653,7 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
         pass
     pc.off()
     pc = PC("disk", False)
+    open_disk(pc)
     pc.watch(60, 3)
     pc.watch(30, 10)
     pc.type(PASSWORD + "\n")            # on the login screen
@@ -567,6 +662,11 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
     need(pc.run("tester", PASSWORD, "disk.sh", "@@ DISK-DONE", 90), "installed system starts and accepts the login")
     need('PRETTY_NAME="ProtOS 0.1' in read(pc), "installed system is called ProtOS 0.1")
     need("cosmic-panel" in read(pc), "installed system reaches the desktop")
+    if ENCRYPTED:
+        need("crypto_LUKS" in read(pc), "the disk is encrypted")
+    if THEN == "update":
+        updates(pc)
+        sys.exit(1 if failures else 0)
     if THEN:
         here = os.path.dirname(os.path.abspath(__file__))
         subprocess.run(["cp", here + "/test-apps.py", here + "/test-use.py", "www/"], check=True)
@@ -619,6 +719,7 @@ if INSTALL in ("clicks", "text", "ai") and not failures:
         pass
     pc.off()
     pc = PC("again", False)
+    open_disk(pc)
     pc.watch(60, 2)
     pc.watch(30, 10)
     pc.type(PASSWORD + "\n")

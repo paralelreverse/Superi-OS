@@ -188,10 +188,12 @@ def media():
         check(moved > .001 and bool(heard), f"Player: {f}: the picture moves ({moved:.3f}), sound {heard}")
         close(u)
     u = window("photos", "ultima-photos", settle=6)
-    click(420, 300, 1)
-    shot("photos-chosen")
-    click(420, 300, 3)
+    do("mark")
+    do("button", x=536, y=360, times=2)
+    time.sleep(3)
     shot("photos-large")
+    moved = do("since")
+    check(moved > .05, f"Photos: a click on a photo shows it large ({moved:.3f})")
     close(u)
     u = window("picture-from-files", f"gio open {HOME}/Pictures/picture.jpg")
     keys("right", 2)
@@ -376,31 +378,229 @@ def overview():
     check(alive, f"the desktop survives {n} rounds of the overview")
 
 
-def closing():
-    """How often does an app crash when it opens and closes, and when?"""
-    count = lambda a: len(re.findall(a, user("true")[1] + subprocess.run("coredumpctl list --no-pager 2>/dev/null", shell=True, capture_output=True, text=True).stdout))
-    end, n, seen = time.time() + 420, 0, {}
-    apps = ["ultima-clock", "ultima-clock", "cosmic-edit", "ultima-photos"]
-    while time.time() < end:
-        for how in ("stop .3", "stop .8", "stop 2.5", "key 2.5"):
-            app = apps[n % len(apps)]
-            before = count(app)
-            p = begin(app)
-            time.sleep(float(how.split()[1]))
-            if how[0] == "k":
-                keys("alt f4", 1.5)
+def kept():
+    """Everything Settings could have written down."""
+    found = {}
+    for top in HOME + "/.config", HOME + "/.local/state", HOME + "/.local/share/ultima", "/var/lib/ultima", "/etc/systemd", "/etc/firewalld":
+        for folder, _, files in os.walk(top):
+            if not re.search("mozilla|dconf|chromium|pulse|/session", folder):
+                for f in files:
+                    found[folder + "/" + f] = read(folder + "/" + f)[:3000]
+    for name, cmd in {"zone of the firewall": "firewall-cmd --get-default-zone", "time zone": "readlink /etc/localtime", "power": "tuned-adm active",
+                      "language": "cat /etc/locale.conf", "people": "cut -d: -f1 /etc/passwd", "zoom": "gsettings get org.gnome.desktop.interface text-scaling-factor"}.items():
+        found[name] = subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout
+    return found
+
+
+def settings():
+    """Presses real switches in Settings and looks at what they write down, and at the screen."""
+    u = window("settings", "cosmic-settings")
+
+    def go(page):
+        user("timeout", "20", "cosmic-settings", *page.split())
+        time.sleep(3)
+
+    def press(what, *points, back=(), look=0):
+        """Clicks and says what is different afterwards. back = clicks that undo it."""
+        name = re.sub(r"\W+", "-", what.lower())
+        before = kept()
+        do("mark")
+        for p in points:
+            if isinstance(p, str):
+                write(p, 2)
             else:
-                user("systemctl", "--user", "stop", p)
-            time.sleep(.6)
-            after = count(app)
-            a = seen.setdefault((app, how), [0, 0])
-            a[0] += 1
-            a[1] += after - before
-            close(p)
+                click(*p, 2)
+        time.sleep(2)
+        shot("set-" + name)
+        moved, after = do("since"), kept()
+        new = [f"{k.replace(HOME, '~')} = {after.get(k, 'gone')[-90:]!r}" for k in {**before, **after} if before.get(k) != after.get(k)]
+        check(bool(new) and moved >= look, f"Settings: {what}: {'; '.join(new)[:420] or 'nothing was written down'} (screen {moved:.2f})")
+        for p in back:
+            click(*p, 2)
+        if back:
+            time.sleep(1.5)
+            now = kept()
+            left = [k.replace(HOME, "~") for k in after if now.get(k) != before.get(k) and before.get(k) and "/themes/" not in k and "CosmicTheme" not in k]
+            check(not left, f"Settings: {what}: back again {left[:4]}")
+
+    def choose(what, x, y, n):
+        """Opens a menu and takes the n-th choice in it."""
+        press(what, (x, y), (x, y + 26 + 36 * n))
+        keys("esc", .5)
+
+    go("open system-sounds")
+    press("start-up sounds off", (1053, 203), back=[(1053, 203)])
+    go("open notifications")
+    press("do not disturb", (1050, 177), back=[(1050, 177)])
+    go("appearance")
+    press("light colours", (1003, 255), back=[(850, 255)], look=.2)
+    go("mouse")
+    press("natural scrolling", (1050, 519), back=[(1050, 519)])
+    go("panel")
+    press("hide the panel", (1051, 228), back=[(1051, 228)])
+    go("window-management")
+    choose("windows key", 1000, 227, 1)
+    choose("windows key back", 1000, 227, 0)
+    go("open start-menu")
+    press("start menu without search", (1051, 205), back=[(1051, 205)])
+    go("open assistant")
+    press("AI off", (1051, 203))
+    time.sleep(4)
+    press("AI on", (1051, 203))
+    time.sleep(4)
+    go("open ai-internet")
+    press("assistant may use the internet", (1051, 203), back=[(1051, 203)])
+    go("open file-search")
+    press("search in pictures off", (1051, 278), back=[(1051, 278)])
+    go("accessibility")
+    press("high contrast", (1051, 326), back=[(1051, 326)])
+    press("invert colours", (1051, 372), back=[(1051, 372)], look=.2)
+    press("colour filter", (1051, 421), back=[(1051, 421)])
+    go("accessibility-osk")
+    press("screen keyboard", (1051, 197), back=[(1051, 197)])
+    go("power")
+    press("save battery", (484, 232))
+    go("date-time")
+    press("12-hour clock", (1049, 437), back=[(1049, 437)])
+    press("time zone", (1000, 337), "bratislava")
+    click(700, 290, 3)
+    shot("set-time-zone-chosen")
+    say("  ", subprocess.run("timedatectl | head -4", shell=True, capture_output=True, text=True).stdout)
+    go("open firewall")
+    choose("firewall menu", 907, 203, 1)
+    time.sleep(2)
+    shot("set-firewall-chosen")
+    say("   zone", subprocess.run("firewall-cmd --get-default-zone", shell=True, capture_output=True, text=True).stdout)
+    go("open proxy")
+    choose("private dns menu", 1040, 340, 1)
+    time.sleep(3)
+    shot("set-dns-chosen")
+    say("   dns", subprocess.run("resolvectl dns; resolvectl query example.org | tail -3; cat /etc/systemd/resolved.conf.d/*", shell=True, capture_output=True, text=True).stdout)
+    go("displays")
+    choose("bigger picture menu", 1000, 307, 1)
+    time.sleep(3)
+    shot("set-scale-chosen")
+    say("  ", user("cosmic-randr", "list")[1][:600])
+    go("keyboard")
+    press("add a keyboard", (1027, 276), "slovak")
+    click(750, 260, 3)
+    shot("set-keyboard-chosen")
+    go("users")
+    press("add a person", (1054, 253))
+    go("open reading-aloud")
+    click(881, 348, 1)
+    write("Good morning", 1)
+    click(1038, 348, 3)
+    shot("set-reading-aloud")
+    heard = []
+    for _ in range(20):
+        heard = heard or playing()
+        time.sleep(.4)
+    check(bool(heard), f"Settings: reading aloud makes a sound {heard}")
+    write("start menu", 3)
+    shot("set-search")
+    keys("esc", 1)
+    go("wallpaper")
+    press("another wallpaper", (775, 685), look=.1)
+    go("open theme-packs")
+    choose("theme menu", 1006, 203, 1)
+    time.sleep(3)
+    shot("set-theme-chosen")
+    click(1032, 257, 4)
+    shot("set-theme-restored")
+    check(user("pgrep", "-x", "cosmic-settings")[0] == 0, "Settings is still open after all switches")
+    close(u)
+
+
+def helping():
+    """Remote help: it starts from Settings, and a helper sees the screen, clicks and types."""
+    import socket, struct
+    u = window("remote-help", "cosmic-settings open remote-help", settle=5)
+    click(1043, 210, 8)
+    shot("remote-help-on")
+    door = subprocess.run("ss -ltn | grep 5900; firewall-cmd --list-services", shell=True, capture_output=True, text=True).stdout
+    check(":5900" in door and "vnc-server" in door, f"Remote help: it is on and the firewall lets the helper in {door!r}")
+    click(1043, 210, 4)
+    shot("remote-help-off")
+    check(user("pgrep", "-x", "wayvnc")[0] != 0, "Remote help: Stop ends it")
+    close(u)
+    v = begin("wayvnc 127.0.0.1 5901 2> ~/wayvnc.txt")
+    time.sleep(3)
+    try:
+        s = socket.create_connection(("127.0.0.1", 5901), 10)
+        s.settimeout(20)
+
+        def get(n):
+            data = b""
+            while len(data) < n:
+                more = s.recv(n - len(data))
+                if not more:
+                    raise OSError("the connection ended")
+                data += more
+            return data
+
+        s.sendall(get(12))
+        kinds = get(get(1)[0])
+        s.sendall(bytes([1]))
+        get(4)
+        s.sendall(bytes([1]))
+        w, h = struct.unpack(">HH", get(4))
+        get(struct.unpack(">I", get(20)[16:])[0])
+        s.sendall(struct.pack(">BBH", 2, 0, 1) + struct.pack(">i", 0) + struct.pack(">BBHHHH", 3, 0, 0, 0, w, h))
+        _, _, n = struct.unpack(">BBH", get(4))
+        x, y, rw, rh, how = struct.unpack(">HHHHi", get(12))
+        colours = set(struct.iter_unpack("4s", get(rw * rh * 4))) if how == 0 else ()
+        check(len(colours) > 50, f"Remote help: the helper sees the screen {w}x{h}, first part {rw}x{rh}, {len(colours)} colours")
+        do("mark")
+        for mask in 0, 1, 0:
+            s.sendall(struct.pack(">BBHH", 5, mask, 24, 776))
+            time.sleep(.3)
+        time.sleep(3)
+        shot("remote-help-click")
+        check(do("since") > .05, "Remote help: a click of the helper opens the Start menu")
+        for c in "calc":
+            for down in 1, 0:
+                s.sendall(struct.pack(">BBHI", 4, down, 0, ord(c)))
+                time.sleep(.05)
+        time.sleep(3)
+        shot("remote-help-typed")
+        s.close()
+    except OSError as e:
+        check(False, f"Remote help: the helper connects: {e} {read(HOME + '/wayvnc.txt')[-900:]}")
+    close(v)
+    keys("esc", 1)
+
+
+def closing():
+    """Every app is opened and closed again and again, with Alt+F4 and with the X in its corner. None may crash."""
+    apps = ["ultima-clock", "ultima-photos", "ultima-music", "ultima-calendar", "ultima-backup", "cosmic-files", "ultima-store", "cosmic-settings",
+            "cosmic-player", "ultima-assistant", "ultima-welcome", "cosmic-edit", "cosmic-term"]
+    dumps = lambda: subprocess.run("coredumpctl list --no-legend --no-pager 2>/dev/null | wc -l", shell=True, capture_output=True, text=True).stdout.strip()
+    seen, end, n = {}, time.time() + 900, 0
+    while time.time() < end:
+        for app in apps:
+            for how in "alt+f4", "x":
+                before, p, t = int(dumps()), begin(app), time.time()
+                while time.time() - t < 15 and do("look") < .02:
+                    time.sleep(.2)
+                time.sleep(.4 + n % 3)
+                if how == "x":
+                    keys("meta_l m", 1)
+                    if n == 0:
+                        shot("closing-" + app)
+                    click(1255, 24, 1)
+                else:
+                    keys("alt f4", 1)
+                time.sleep(1)
+                a = seen.setdefault((app, how), [0, 0, 0])
+                a[0] += 1
+                a[1] += user("systemctl", "--user", "is-active", p)[1] == "active"
+                close(p)
+                a[2] += int(dumps()) - before
         n += 1
-    for k, v in sorted(seen.items()):
-        say("  ", k, "tries", v[0], "crashes", v[1])
-    say(subprocess.run("coredumpctl info --no-pager -1 | grep -v Module | cut -c1-150 | head -170", shell=True, capture_output=True, text=True).stdout)
+    for (app, how), (tries, still, crashes) in sorted(seen.items()):
+        check(crashes == 0, f"{app} closed {tries} times with {how}, {crashes} crashes, {still} times still open")
+    say(subprocess.run("coredumpctl info --no-pager -1 2>/dev/null | grep -v Module | cut -c1-150 | head -170", shell=True, capture_output=True, text=True).stdout)
 
 
 def saving():
@@ -470,11 +670,11 @@ def new_password():
 
 
 # Where to click on the page "You and other people" and in its dialog.
-PASSWORD = {"change": (1030, 330), "fields": [(640, 330), (640, 390), (640, 450)], "save": (770, 520)}
+PASSWORD = {"change": (1001, 386), "fields": [(640, 304), (640, 380), (640, 456)], "save": (868, 528)}
 
 
 # Where to click in the full window of Backup & Recovery.
-SAVING = {"choose": [(1167, 165)], "passwords": [(600, 443), (600, 485)], "go": (350, 528), "browse": (480, 278)}
+SAVING = {"choose": [(1167, 165)], "passwords": [(600, 443), (600, 485)], "go": (350, 528), "browse": (480, 355)}
 
 
 def windows():
@@ -529,6 +729,26 @@ def windows():
     say(user("sh", "-c", "du -sh ~/.local/share/ultima/winapps/*")[1])
 
 
+def winprobe():
+    sh = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout
+    user("curl", "-sSf", "--create-dirs", "-o", f"{HOME}/Downloads/putty.exe", "http://10.0.2.2:8000/samples/windows/putty.exe")
+    for n, (name, before, env) in enumerate([("as it is", "true", ""), ("without the rules", "setenforce 0", ""), ("without mono", "setenforce 1", "WINEDLLOVERRIDES=mscoree=d ")]):
+        sh(before)
+        say("== ", name, sh("getenforce"))
+        b = begin(f"{env}WINEDEBUG=+mscoree,+appwizcpl,err+all ultima-winbox install-exe p{n} {HOME}/Downloads/putty.exe --name P{n} > {HOME}/p{n}.txt 2> {HOME}/p{n}.err")
+        time.sleep(40)
+        shot(f"winprobe-{n}")
+        keys("alt f4", 15)
+        shot(f"winprobe-{n}-end")
+        close(b)
+        subprocess.run("pkill wineserver; pkill -f ultima-winbox", shell=True)
+        lines = [l for l in read(f"{HOME}/p{n}.err").splitlines() if re.search("mono|gecko|appwiz|err:", l)]
+        say("\n".join(l[:240] for l in lines[:40]), read(f"{HOME}/p{n}.txt")[-600:])
+        say(sh("journalctl -b --no-pager | grep -E 'avc: +denied' | cut -c1-330 | tail -12"))
+        say(user("sh", "-c", f"ls -la {HOME}/.local/share/ultima/winapps/p{n}/prefix/dosdevices; ls -laZ {HOME}/.local/share/ultima/winapps/p{n}")[1])
+    say(sh("ls -laZ /usr/share/wine/mono /usr/share/wine | head -20; getsebool -a | grep -E 'wine|execmod|execstack|mmap'"))
+
+
 def lock():
     """On the installed system: the live one has no password and does not lock."""
     keys("meta_l l", 5)
@@ -553,7 +773,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping", "winprobe"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
