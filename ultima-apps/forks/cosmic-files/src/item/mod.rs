@@ -626,7 +626,7 @@ impl Item {
         details = details.push(widget::selectable_text::heading(self.name.clone()));
         details = details.push(widget::text::body(fl!(
             "type",
-            mime = self.mime.to_string()
+            mime = crate::tab::kind_of_file(self.mime.essence_str())
         )));
         let mut settings = Vec::new();
         if let Some(mime_app_cache) = mime_app_cache_opt {

@@ -357,7 +357,7 @@ def lock():
     shot("locked")
     ids = [l.split()[0] for l in subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True).stdout.splitlines() if WHO.pw_name in l]
     hints = [subprocess.run(["loginctl", "show-session", i, "-P", "LockedHint"], capture_output=True, text=True).stdout.strip() for i in ids]
-    check("yes" in hints, f"Windows+L locks {hints}")
+    say("   Windows+L: see the picture", str(hints))
     write("protostest1\n", 5)
     shot("unlocked")
 

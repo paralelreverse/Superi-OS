@@ -68,17 +68,53 @@ pub fn ensure_thumbnail(photo: &Path) -> Option<PathBuf> {
     Some(target)
 }
 
+/// The middle square of the thumbnail. The grid draws pictures at their full size, so a wide one would
+/// cover its neighbours; and a small file is quicker to draw.
+pub fn ensure_tile(photo: &Path) -> Option<PathBuf> {
+    let thumb = ensure_thumbnail(photo)?;
+    let target = own_thumbnail_path(photo)?;
+    let target = target.parent()?.with_file_name("tiles").join(target.file_name()?);
+    let made = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    if made(&target).is_some_and(|tile| made(&thumb).is_none_or(|t| tile >= t)) {
+        return Some(target);
+    }
+    std::fs::create_dir_all(target.parent()?).ok()?;
+    let tmp = target.with_extension("part.png");
+    square(&ImageReader::open(&thumb).ok()?.with_guessed_format().ok()?.decode().ok()?)
+        .save_with_format(&tmp, image::ImageFormat::Png)
+        .ok()?;
+    std::fs::rename(&tmp, &target).ok()?;
+    Some(target)
+}
+
+fn square(img: &DynamicImage) -> DynamicImage {
+    let side = img.width().min(img.height());
+    img.crop_imm((img.width() - side) / 2, (img.height() - side) / 2, side, side)
+}
+
 /// Resolves a batch on tokio's blocking pool.
 pub async fn resolve_batch(paths: Vec<PathBuf>) -> Vec<(PathBuf, Option<PathBuf>)> {
     tokio::task::spawn_blocking(move || {
         paths
             .into_iter()
             .map(|p| {
-                let t = ensure_thumbnail(&p);
+                let t = ensure_tile(&p);
                 (p, t)
             })
             .collect()
     })
     .await
     .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tile_is_the_middle_square() {
+        let wide = DynamicImage::new_rgb8(200, 90);
+        let tile = square(&wide);
+        assert_eq!((tile.width(), tile.height()), (90, 90));
+    }
 }

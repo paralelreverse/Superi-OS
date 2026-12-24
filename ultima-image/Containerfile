@@ -327,7 +327,7 @@ RUN dnf5 install -y \
         tesseract ffmpeg-free libheif-tools \
         wtype wl-clipboard rclone fuse3 malcontent-control \
         libratbag-ratbagd wayvnc efibootmgr grim || true) && \
-    dnf5 install -y --setopt=install_weak_deps=False gnome-calculator evince && \
+    dnf5 install -y --setopt=install_weak_deps=False gnome-calculator evince gnome-font-viewer && \
     dnf5 remove -y gnome-system-monitor kde-connect scrcpy && \
     if [ -x /usr/bin/cosmic-notifications ] && [ ! -e /usr/libexec/ultima/cosmic-notifications.upstream ]; then \
         mv /usr/bin/cosmic-notifications /usr/libexec/ultima/cosmic-notifications.upstream; fi && \

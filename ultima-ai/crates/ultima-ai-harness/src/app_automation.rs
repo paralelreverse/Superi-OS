@@ -11,11 +11,10 @@
 //! - Store (`org.ultima.AppAutomation.Store`, `/org/ultima/AppAutomation`)
 //! - Backup (`org.ultima.Backup`, `/org/ultima/AppAutomation`)
 
-use crate::desktop_apps::{find_desktop_app, launch_desktop_app, scan_installed_apps};
+use crate::desktop_apps::{find_desktop_app, launch_desktop_app, scan_installed_apps, start_outside};
 use crate::mcp_tools::McpHarnessError;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::process::Command;
 use std::time::Duration;
 
 pub const APP_AUTOMATION_INTERFACE: &str = "org.ultima.AppAutomation";
@@ -447,14 +446,7 @@ async fn ensure_app_running(
         {
             launch_desktop_app(entry, None)?;
         } else {
-            Command::new(known.fallback_bin)
-                .spawn()
-                .map_err(|e| {
-                    format!(
-                        "Could not start {} (`{}`): {e}",
-                        known.display_name, known.fallback_bin
-                    )
-                })?;
+            start_outside(known.fallback_bin, &[])?;
         }
     }
 

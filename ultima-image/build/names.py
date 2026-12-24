@@ -10,6 +10,8 @@ import glob, os, re
 
 LINE = re.compile(rb"(?m)^([a-z0-9][a-z0-9-]*) = ([^\n]*COSMIC[^\n]*)$")
 NAMES = re.compile(rb"^(app|title|about|name|menu-about|open-with|cosmic-[a-z-]*|.*-title|.*-name)$")
+# The first line of a text file has no line end before it in the program, only the end of the file before.
+FIRST = re.compile(rb"(?m)(cosmic-[a-z-]+|app-name|xdg-name|xdg-entry) = ([^\n=]*COSMIC[^\n=]*)$")
 KEEP = re.compile(rb"System76|licen[cs]e|copyright|github|credit|author|developer|translat", re.I)
 # "COSMIC Terminal", "Terminal COSMIC", "COSMIC-Texteditor", "the COSMICu editor", "COSMICファイル"
 WORD = re.compile("COSMIC(?=[\u0250-\uffff])|COSMIC\\w*[ \u00a0-]|[ \u00a0]COSMIC\\w*(?=\\W*$)|COSMIC(?=\\W)")
@@ -47,7 +49,7 @@ def programs():
                 lines.append(new.strip().decode())
             return new
 
-        new = LINE.sub(note, data)
+        new = FIRST.sub(note, LINE.sub(note, data))
         assert len(new) == len(data), path
         if new != data:
             with open(path, "r+b") as f:

@@ -11,3 +11,7 @@ application/vnd.ms-powerpoint=org.libreoffice.LibreOffice.impress.desktop;org.on
 application/vnd.openxmlformats-officedocument.presentationml.presentation=org.libreoffice.LibreOffice.impress.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
 application/vnd.oasis.opendocument.presentation=org.libreoffice.LibreOffice.impress.desktop;org.onlyoffice.desktopeditors.desktop;org.ultima.GetOffice.desktop;
 image/svg+xml=org.mozilla.firefox.desktop;
+# The same for electronic books; the packer would show them as a folder of pages.
+application/epub+zip=com.github.johnfactotum.Foliate.desktop;org.ultima.GetReader.desktop;
+application/x-mobipocket-ebook=com.github.johnfactotum.Foliate.desktop;org.ultima.GetReader.desktop;
+application/vnd.amazon.mobi8-ebook=com.github.johnfactotum.Foliate.desktop;org.ultima.GetReader.desktop;

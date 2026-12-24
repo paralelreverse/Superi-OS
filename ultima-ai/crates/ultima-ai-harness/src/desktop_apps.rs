@@ -10,7 +10,6 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstalledDesktopApp {
@@ -317,7 +316,54 @@ pub fn command_in_path(program: &str) -> bool {
     std::env::split_paths(&path_var).any(|dir| dir.join(program).is_file())
 }
 
-/// Launch `app` without a shell, returning `Err` if spawning fails or `gio launch` exits non-zero.
+/// The words that start `program` as a service of its own of the user's systemd.
+///
+/// The assistant may be cut off from the internet, and that holds for everything in its scope. What it
+/// opens for the person must not inherit that, nor end together with the assistant.
+fn outside_plan(program: &str, args: &[String], set: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut words: Vec<String> = ["--user", "--quiet", "--collect", "--property=ExitType=cgroup"]
+        .map(String::from)
+        .into();
+    for name in ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_DATA_DIRS", "LANG", "PATH"] {
+        if set(name) {
+            words.push(format!("--setenv={name}"));
+        }
+    }
+    words.push("--".into());
+    words.push(program.into());
+    words.extend_from_slice(args);
+    words
+}
+
+/// Start a program and come back at once, not only when the person closes it.
+pub fn start_outside(program: &str, args: &[String]) -> Result<(), String> {
+    use std::process::Stdio;
+    if command_in_path("systemd-run") {
+        // Nothing of the started program holds these pipes, so this ends right after the start.
+        let started = Command::new("systemd-run")
+            .args(outside_plan(program, args, |name| std::env::var_os(name).is_some()))
+            .stdin(Stdio::null())
+            .output();
+        match started {
+            Ok(out) if out.status.success() => return Ok(()),
+            Ok(out) => tracing::warn!("systemd-run {program}: {}", String::from_utf8_lossy(&out.stderr).trim()),
+            Err(e) => tracing::warn!("systemd-run {program}: {e}"),
+        }
+    }
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Could not start `{program}`: {e}"))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+/// Launch `app` without a shell. `Err` if it cannot be started.
 pub fn launch_desktop_app(
     app: &InstalledDesktopApp,
     target: Option<&str>,
@@ -326,46 +372,26 @@ pub fn launch_desktop_app(
     let has_gtk_launch = !has_gio && command_in_path("gtk-launch");
     let (program, args) = build_desktop_launch_plan(app, target, has_gio, has_gtk_launch)?;
 
-    if program == "gio" || program == "gtk-launch" {
-        let output = Command::new(&program)
-            .args(&args)
-            .output()
-            .map_err(|e| format!("Failed to invoke `{program}` for {}: {e}", app.name))?;
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            return Err(format!(
-                "`{program}` failed for {} ({}): {}",
-                app.name,
-                output.status,
-                if stderr.is_empty() {
-                    "unknown error"
-                } else {
-                    &stderr
-                }
-            ));
-        }
-        return Ok(format!("Launched {} via `{program}`", app.name));
-    }
-
-    let mut child = Command::new(&program)
-        .args(&args)
-        .spawn()
-        .map_err(|e| format!("Failed to spawn `{program}` for {}: {e}", app.name))?;
-    std::thread::sleep(Duration::from_millis(80));
-    if let Ok(Some(status)) = child.try_wait() {
-        if !status.success() {
-            return Err(format!(
-                "{} (`{program}`) exited immediately with {status}",
-                app.name
-            ));
-        }
-    }
-    Ok(format!("Launched {} (`{program}`)", app.name))
+    start_outside(&program, &args).map_err(|e| format!("{}: {e}", app.name))?;
+    Ok(format!("Launched {}", app.name))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opened_apps_run_outside_of_the_assistant() {
+        let words = outside_plan("gio", &["launch".into(), "/a b.desktop".into()], |name| name == "WAYLAND_DISPLAY");
+        assert_eq!(words.join("|"), "--user|--quiet|--collect|--property=ExitType=cgroup|--setenv=WAYLAND_DISPLAY|--|gio|launch|/a b.desktop");
+    }
+
+    #[test]
+    fn starting_an_app_does_not_wait_for_its_end() {
+        let began = std::time::Instant::now();
+        start_outside("sleep", &["20".into()]).unwrap();
+        assert!(began.elapsed() < std::time::Duration::from_secs(10));
+    }
 
     #[test]
     fn scans_native_flatpak_and_windows_apps_and_skips_applets() {

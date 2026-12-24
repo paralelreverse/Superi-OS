@@ -22,7 +22,6 @@ use cosmic::Element;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use ultima_ai_harness::app_automation::{
@@ -31,7 +30,7 @@ use ultima_ai_harness::app_automation::{
 use ultima_ai_harness::attachments::{
     build_attachment_prompt_context, load_attachment, pick_files_via_portal, LoadedAttachment,
 };
-use ultima_ai_harness::desktop_apps::{find_desktop_app, launch_desktop_app, scan_installed_apps};
+use ultima_ai_harness::desktop_apps::{find_desktop_app, launch_desktop_app, scan_installed_apps, start_outside};
 use ultima_ai_harness::executor::ToolExecutionContext;
 use ultima_ai_harness::mcp_stdio::{
     default_mcp_config_path, discover_enabled_mcp_tools, load_mcp_config, save_mcp_config,
@@ -759,14 +758,7 @@ impl cosmic::Application for UltimaAssistantApp {
                 }
                 Task::perform(
                     async move {
-                        let out = Command::new("xdg-open")
-                            .arg(&url)
-                            .output()
-                            .map_err(|e| format!("Failed running xdg-open: {e}"))?;
-                        if !out.status.success() {
-                            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                            return Err(format!("xdg-open failed ({}): {stderr}", out.status));
-                        }
+                        start_outside("xdg-open", std::slice::from_ref(&url))?;
                         Ok(format!("Opened {url}"))
                     },
                     |res| cosmic::Action::App(Message::QuickActionFinished(res)),
@@ -864,7 +856,7 @@ impl cosmic::Application for UltimaAssistantApp {
                         // Nobody listens: switched off, by a person or because this PC has too little memory.
                         let on = std::net::TcpStream::connect(("127.0.0.1", 11435)).is_ok();
                         if !on {
-                            let _ = std::process::Command::new("ultima-settings-app").args(["open", "assistant"]).spawn();
+                            let _ = start_outside("ultima-settings-app", &["open".into(), "assistant".into()]);
                         }
                         thread.messages.push(ConversationMessage {
                             is_user: false,
@@ -1021,14 +1013,7 @@ impl cosmic::Application for UltimaAssistantApp {
                         }
                     }
 
-                    let out = Command::new("xdg-open")
-                        .arg(&act.target)
-                        .output()
-                        .map_err(|e| format!("Failed running xdg-open: {e}"))?;
-                    if !out.status.success() {
-                        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                        return Err(format!("xdg-open failed ({}): {stderr}", out.status));
-                    }
+                    start_outside("xdg-open", std::slice::from_ref(&act.target))?;
                     Ok(format!("Opened `{}`", act.target))
                 },
                 |res| cosmic::Action::App(Message::QuickActionFinished(res)),

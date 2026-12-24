@@ -37,7 +37,12 @@ impl AppModel {
                 let calendar = storage
                     .list_calendars()
                     .into_iter()
-                    .min_by(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id)))
+                    // "Personal" first, as for a new event.
+                    .min_by_key(|meta| {
+                        let personal =
+                            crate::ultima::eds::calendar_id(ultima_calendar_eds::SYSTEM_CALENDAR_UID);
+                        (!meta.visible, meta.id != personal, meta.name.clone(), meta.id)
+                    })
                     .map(|calendar| calendar.id);
                 drop(storage);
                 self.ics_import = IcsImportState {

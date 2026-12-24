@@ -2,7 +2,7 @@
 Type=Application
 Name=Get LibreOffice
 Comment=Opens the Store at the free office programs for this kind of file
-Exec=ultima-store org.libreoffice.LibreOffice
+Exec=sh -c "exec ultima-store org.libreoffice.LibreOffice" open %f
 Icon=x-office-document
 Terminal=false
 NoDisplay=true

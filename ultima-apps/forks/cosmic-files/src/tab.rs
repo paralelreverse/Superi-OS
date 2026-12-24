@@ -241,7 +241,7 @@ pub const MODE_SHIFT_GROUP: u32 = 3;
 pub const MODE_SHIFT_OTHER: u32 = 0;
 
 /// "PDF document" for `application/pdf`, as the desktop's own list of file kinds has it.
-fn kind_of_file(mime: &str) -> String {
+pub fn kind_of_file(mime: &str) -> String {
     let path = Path::new("/usr/share/mime").join(format!("{mime}.xml"));
     fs::read_to_string(path)
         .ok()

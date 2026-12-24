@@ -53,6 +53,8 @@ ok "blocking an app's internet would ask for a password" test -x /usr/libexec/ul
 ok "the AI's door stays in the wrong SELinux role" bash -c "semodule -l | grep -qw door"
 
 ok "nobody opens PDFs" test -s /usr/share/applications/org.gnome.Evince.desktop
+ok "nobody shows fonts" test -s /usr/share/applications/org.gnome.font-viewer.desktop
+ok "the text editor calls itself COSMIC" bash -c "! grep -aq 'cosmic-text-editor = COSMIC Text Editor' /usr/bin/cosmic-edit"
 ok "the calculator is missing" test -x /usr/bin/gnome-calculator
 ok "login services do not know the desktop, so no screenshots" grep -qx XDG_CURRENT_DESKTOP=COSMIC /usr/lib/environment.d/50-protos.conf
 ok "Fedora adds its own app shop next to Flathub" test "$(readlink /etc/systemd/system/flatpak-add-fedora-repos.service)" = /dev/null

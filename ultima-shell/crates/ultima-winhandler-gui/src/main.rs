@@ -2,7 +2,7 @@
 //!
 //! Invokes `ultima-winhandler <file> --json` and offers:
 //! 1. If a Linux alternative is found (Zorin DB): "Open in Ultima Store" or "Install the Windows version anyway".
-//! 2. Otherwise: "Install as app", "Run once (throwaway sandbox)", and "Cancel",
+//! 2. Otherwise: "Install as app", "Run once", and "Cancel",
 //!    showing a strict offline warning banner for unknown installers.
 
 use cosmic::app::{Core, Task};
@@ -151,7 +151,7 @@ impl cosmic::Application for WinHandlerDialogApp {
         }
 
         let Some(ref decision) = self.decision else {
-            body = body.push(text("Inspecting installer..."));
+            body = body.push(text("Looking at the file…"));
             return body.into();
         };
 
@@ -161,15 +161,13 @@ impl cosmic::Application for WinHandlerDialogApp {
         if decision.kind == "PreferNativeAlternative" && !self.force_windows_view {
             if let Some(ref alt) = decision.native_alternative {
                 body = body
-                    .push(text(format!("A native Linux version is available: {}", alt.native_name)).size(15))
+                    .push(text(format!("The Store has {} for ProtOS", alt.native_name)).size(15))
                     .push(
-                        text("Using the native app gives better speed, battery life, and full integration with ProtOS.")
+                        text("It is faster and uses less battery than the Windows version.")
                             .size(12),
                     );
-                if let Some(ref fp) = alt.flatpak_id {
-                    body = body.push(text(format!("Store package: {fp}")).size(12));
-                } else if let Some(ref url) = alt.web_url {
-                    body = body.push(text(format!("Web link: {url}")).size(12));
+                if let (None, Some(url)) = (&alt.flatpak_id, &alt.web_url) {
+                    body = body.push(text(format!("Website: {url}")).size(12));
                 }
                 let actions = Row::new()
                     .spacing(10)
@@ -188,10 +186,10 @@ impl cosmic::Application for WinHandlerDialogApp {
                 container(
                     Column::new()
                         .spacing(4)
-                        .push(text("Strict Sandbox Warning — Unknown Windows Installer").size(14))
+                        .push(text("ProtOS does not know this program").size(14))
                         .push(
                             text(
-                                "This file is not in ProtOS's verified catalog. It will run in a private bubblewrap sandbox with NETWORK OFF and ZERO access to your personal files (~/.ssh, Documents, browser profiles). You can loosen permissions later in Settings → Apps.",
+                                "Only go on if you trust where it came from. To be safe it runs shut off from the rest of the PC: it cannot use the internet or see your files. You can allow it more later in Settings, under Apps.",
                             )
                             .size(12),
                         ),
@@ -202,15 +200,15 @@ impl cosmic::Application for WinHandlerDialogApp {
             );
         } else if let Some(ref recipe) = decision.catalog_recipe {
             let net_note = if recipe.network_enabled {
-                "Network enabled (per verified recipe)"
+                "It may use the internet."
             } else {
-                "Network disabled by default"
+                "It cannot use the internet. You can allow it later in Settings, under Apps."
             };
             body = body.push(
                 container(
                     Column::new()
                         .spacing(4)
-                        .push(text(format!("Verified Catalog Recipe: {}", recipe.display_name)).size(14))
+                        .push(text(format!("{} is known to work", recipe.display_name)).size(14))
                         .push(text(net_note).size(12))
                         .push(text(&recipe.notes).size(12)),
                 )
@@ -224,7 +222,7 @@ impl cosmic::Application for WinHandlerDialogApp {
             .spacing(10)
             .align_y(Alignment::Center)
             .push(button::suggested("Install as app").on_press(Message::InstallAsApp))
-            .push(button::standard("Run once (throwaway sandbox)").on_press(Message::RunOnce))
+            .push(button::standard("Run once").on_press(Message::RunOnce))
             .push(button::text("Cancel").on_press(Message::Cancel));
         body = body.push(actions);
         body.into()
