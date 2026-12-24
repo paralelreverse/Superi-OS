@@ -1,5 +1,5 @@
 name: Temporary - every app
-on: {push: {branches: [ci/install]}}
+on: {push: {branches: [ci/apps]}}
 permissions: {contents: read, actions: read}
 jobs:
   test:
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["installed-use:saving", "windows-clicks", "beside-clicks"]
+        part: ["apps-open", "apps-settings", "apps-files", "apps-use:text", "apps-use:files", "apps-use:media", "apps-use:others", "apps-use:plan", "apps-use:panel", "apps-use:backup", "installed-use:store", "installed-use:saving", "windows-clicks", "basic-apps-use:panel"]
     steps:
       - uses: actions/checkout@v4
       - run: |
