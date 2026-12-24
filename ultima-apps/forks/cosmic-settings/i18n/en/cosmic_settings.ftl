@@ -1160,3 +1160,4 @@ system-and-app-updates = System & application updates
 password-current = Current password
 password-new = New password
 password-current-wrong = That is not your current password
+password-weak = Easy to guess. Save again to take it anyway

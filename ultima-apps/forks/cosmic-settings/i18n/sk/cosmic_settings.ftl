@@ -887,3 +887,4 @@ amplification = Zosilnenie
 
 password-current = Súčasné heslo
 password-current-wrong = Toto nie je vaše súčasné heslo
+password-weak = Ľahko sa uhádne. Uložte znova, ak ho chcete

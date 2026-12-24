@@ -1014,3 +1014,4 @@ system-and-app-updates = System- und Anwendungsaktualisierungen
 
 password-current = Aktuelles Passwort
 password-current-wrong = Das ist nicht dein aktuelles Passwort
+password-weak = Leicht zu erraten. Trotzdem? Noch einmal speichern

@@ -999,3 +999,4 @@ decoration-preference = Používat systémové záhlaví oken (pokud je to možn
 
 password-current = Současné heslo
 password-current-wrong = Toto není vaše současné heslo
+password-weak = Snadno se uhodne. Uložte znovu, pokud ho chcete

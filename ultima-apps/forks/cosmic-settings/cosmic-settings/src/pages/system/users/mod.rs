@@ -45,6 +45,8 @@ pub struct User {
     /// Only asked of people who change their own password.
     password_current: String,
     password_current_wrong: bool,
+    /// The system finds the new one too easy to guess. Saving it again takes it anyway.
+    password_weak: bool,
     full_name_edit: bool,
     username_edit: bool,
     is_admin: bool,
@@ -360,6 +362,9 @@ impl page::Page<crate::pages::Message> for Page {
                 {
                     None
                 } else {
+                    if user.password_weak {
+                        validation_msg = fl!("password-weak");
+                    }
                     Some(Message::SaveNewPassword(user.clone()))
                 };
                 let submit = complete_maybe.clone().unwrap_or(Message::None);
@@ -391,6 +396,7 @@ impl page::Page<crate::pages::Message> for Page {
                     .on_input(|value| {
                         Message::Dialog(Some(Dialog::UpdatePassword(User {
                             password: value,
+                            password_weak: false,
                             ..user.clone()
                         })))
                     }),
@@ -496,6 +502,7 @@ impl Page {
                 password_confirm: String::new(),
                 password_current: String::new(),
                 password_current_wrong: false,
+                password_weak: false,
                 full_name_edit: false,
                 username_edit: false,
             });
@@ -689,11 +696,20 @@ impl Page {
                     }
 
                     let (current, new) = (user.password_current.clone(), user.password.clone());
-                    let done = own
-                        && tokio::task::spawn_blocking(move || change_own_password(&current, &new))
+                    let changed = if own && !user.password_weak {
+                        tokio::task::spawn_blocking(move || change_own_password(&current, &new))
                             .await
-                            .unwrap_or(false);
-                    if !done {
+                            .unwrap_or(OwnPassword::Unchanged)
+                    } else {
+                        OwnPassword::Unchanged
+                    };
+                    if changed == OwnPassword::Weak {
+                        return Message::Dialog(Some(Dialog::UpdatePassword(User {
+                            password_weak: true,
+                            ..user
+                        })));
+                    }
+                    if changed == OwnPassword::Unchanged {
                         let Ok(conn) = zbus::Connection::system().await else {
                             return Message::None;
                         };
@@ -853,25 +869,44 @@ impl Page {
 
 impl page::AutoBind<crate::pages::Message> for Page {}
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OwnPassword {
+    Changed,
+    /// The system finds the new one too easy to guess.
+    Weak,
+    Unchanged,
+}
+
 /// Everybody may change their own password with the current one, also without being an administrator.
-/// Says no if that did not work, for example because the system finds the new password too simple.
-fn change_own_password(current: &str, new: &str) -> bool {
+fn change_own_password(current: &str, new: &str) -> OwnPassword {
     use std::io::Write;
     if current.is_empty() || current.contains('\n') || new.contains('\n') {
-        return false;
+        return OwnPassword::Unchanged;
     }
     let Ok(mut child) = std::process::Command::new("/usr/bin/passwd")
+        .env("LC_ALL", "C")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
         .spawn()
     else {
-        return false;
+        return OwnPassword::Unchanged;
     };
     if let Some(mut answers) = child.stdin.take() {
         _ = write!(answers, "{current}\n{new}\n{new}\n");
     }
-    child.wait().is_ok_and(|status| status.success())
+    let Ok(done) = child.wait_with_output() else {
+        return OwnPassword::Unchanged;
+    };
+    let said = String::from_utf8_lossy(&done.stderr);
+    if done.status.success() {
+        OwnPassword::Changed
+    } else if said.contains("BAD PASSWORD") {
+        OwnPassword::Weak
+    } else {
+        tracing::error!(status = ?done.status, %said, "passwd did not change the password");
+        OwnPassword::Unchanged
+    }
 }
 
 /// Whether this is the password `name` logs in with. Without the system's checker, any is taken as right.
