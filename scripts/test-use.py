@@ -891,29 +891,94 @@ get /usr/share/applications/org.ultima.FromWindows.desktop 644 /usr/share/applic
 get /usr/share/icons/hicolor/scalable/apps/org.ultima.FromWindows.svg 644 /usr/share/icons/hicolor/scalable/apps/org.ultima.Backup.svg
 systemctl restart polkit"""))
     status = lambda: json.loads(user("ultima-port", "status")[1] or "{}")
+    # Only an installed system asks for a password.
+    installed = not os.path.exists("/run/initramfs/live")
+
+    def button(colour="gold", wait=2):
+        """Click the lowest button of that colour; the red one is at the end of a long page."""
+        at = int(do("find", colour=colour))
+        if at:
+            click(at // 1000, at % 1000, wait)
+        return at
+
+    def until(what, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            now = status()
+            if what(now):
+                return True
+            time.sleep(2)
+        return False
+
+    def password(name):
+        if installed:
+            time.sleep(3)
+            shot(name)
+            write("protostest1\n", 1)
+
     say(json.dumps(status())[:600], run("lsblk -o NAME,FSTYPE,LABEL,SIZE,TRAN,RM,PARTUUID,START; cat /etc/fstab"))
     u = window("fw-start", "ultima-from-windows", settle=4)
-    click(*FROM_WINDOWS["look"], 5)
-    shot("fw-password")
-    write("protostest1\n", 8)
-    shot("fw-files")
+    check(button(), "From Windows: there is a button to look into Windows")
+    password("fw-password")
+    check(until(lambda s: s.get("attached"), 40), "From Windows: the Windows disk is open")
     say(run("cat /etc/fstab; findmnt /var/mnt/windows; journalctl -b --no-pager -o cat -u polkit | tail -5; ausearch -m avc -ts recent 2>/dev/null | tail -5"))
-    check(status().get("attached"), "From Windows: the Windows disk is open")
-    click(*FROM_WINDOWS["links"], 4)
+    time.sleep(6)
+    shot("fw-files")
+    button()
+    check(until(lambda s: s.get("links"), 20), "From Windows: the shortcuts are made")
     shot("fw-links")
-    check(status().get("links"), "From Windows: the shortcuts are made")
-    for page in "programs", "move", "delete":
-        click(*FROM_WINDOWS[page], 3)
+    do("wheel", by=15)
+    time.sleep(1)
+    shot("fw-files-more")
+    # One program, the way the button "Set up" does it. The page shows it as set up when it is looked at again.
+    say(user("ultima-port", "carry", "--program", "tinytool", seconds=240))
+    pages = {"files": 233, "programs": 268, "move": 304, "delete": 340}
+    for page in "programs", "delete", "move":
+        click(320, pages[page], 3)
         shot("fw-" + page)
-        do("wheel", by=15)
+        do("wheel", by=8)
         time.sleep(1)
         shot("fw-" + page + "-more")
-    say(json.dumps(status())[:1500])
+        do("wheel", by=60)
+        time.sleep(1)
+        shot("fw-" + page + "-end")
+    click(320, pages["move"], 2)
+    do("wheel", by=-60)
+    time.sleep(1)
+    check(button(wait=1), "From Windows: there is a button to move everything")
+    shot("fw-moving")
+    everything = lambda s: s.get("moves") and all(m["state"] == "moved" for m in s["moves"]) and not s["still_in_windows"]
+    check(until(everything, 400), "From Windows: everything is moved")
+    time.sleep(3)
+    shot("fw-moved")
+    say(json.dumps(status())[:2500])
+    click(320, pages["delete"], 6)
+    shot("fw-delete-ready")
+    do("wheel", by=60)
+    time.sleep(1)
+    shot("fw-delete-ready-end")
+    if installed:
+        device = status().get("device") or "/dev/nothing"
+        # The field to write in is right above the red button, which is grey until the words are right.
+        at = int(do("find", colour="red")) or 520 * 1000 + 610
+        click(at // 1000 + 60, at % 1000 - 42, 1)
+        write("delete windows", 2)
+        shot("fw-delete-wrong")
+        button("red", 3)
+        check(run(f"blkid -s TYPE -o value {device}") == "ntfs", "From Windows: other words delete nothing")
+        keys("ctrl a", .5)
+        write("DELETE WINDOWS", 2)
+        shot("fw-delete-typed")
+        check(button("red", 1), "From Windows: with the right words the button is there")
+        password("fw-delete-password")
+        time.sleep(25)
+        shot("fw-deleted")
+        say(run(f"lsblk -o NAME,FSTYPE,LABEL,SIZE,MOUNTPOINTS; cat /etc/fstab; ls -la /var/mnt/storage; journalctl -b --no-pager -o cat -u polkit | tail -5"))
+        check(run(f"blkid -c /dev/null -s TYPE -o value {device}") == "btrfs", "From Windows: Windows is deleted")
+        if os.path.isdir("/var/mnt/storage"):
+            check(user("touch", "/var/mnt/storage/mine")[0] == 0, "From Windows: the room of Windows is a drive that can be used")
+        check(run(f"find {HOME}/Documents -name 'to Anna*' | head -1"), "From Windows: the letter is in Documents")
     close(u)
-
-
-# Where the buttons are in that window.
-FROM_WINDOWS = {"look": (470, 330), "links": (470, 260), "programs": (240, 215), "move": (240, 250), "delete": (240, 285)}
 
 
 def lock():

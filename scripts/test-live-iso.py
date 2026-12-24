@@ -135,7 +135,7 @@ class PC:
         if INSTALL == "apps-use:backup" or THEN == "use:saving" and not with_iso:
             subprocess.run("truncate -s 3G second.img && mkfs.exfat -L Backup second.img > /dev/null", shell=True, check=True)
             cmd += ["-drive", "if=none,id=second,format=raw,file=second.img", "-device", "usb-storage,bus=xhci.0,drive=second,removable=on"]
-        if INSTALL == "apps-use:from_windows" or THEN == "use:windows_window" and not with_iso:   # made by make-test-windows.ps1
+        if INSTALL == "apps-use:from_windows" or INSTALL == "apps-use:windows_window" or THEN == "use:windows_window" and not with_iso:   # made by make-test-windows.ps1
             cmd += ["-drive", "if=none,id=windows,format=vhdx,snapshot=on,file=windows.vhdx", "-device", "virtio-blk-pci,drive=windows"]
         if FIRMWARE == "uefi":
             if not os.path.exists("vars.fd"):
@@ -237,7 +237,36 @@ class PC:
             self.key(*how["names"].split())
         elif what == "type":
             self.type(how["text"])
+        elif what == "find":
+            return self.find(how["colour"])
         return 0
+
+    def find(self, colour):
+        """Middle of the lowest button of that colour, as x * 1000 + y; 0 if there is none."""
+        fits = {"gold": lambda r, g, b: abs(r - 212) + abs(g - 168) + abs(b - 83) < 24,
+                "red": lambda r, g, b: r > 90 and r - g > 30 and r - b > 30 and abs(g - b) < 45}[colour]
+        data, rows = self.screen_all(), []
+        for y in range(40, 740):
+            line, start, best = data[y * 3840:(y + 1) * 3840], None, (0, 0)
+            for x in range(0, 1281):
+                if x < 1280 and fits(*line[x * 3:x * 3 + 3]):
+                    start = x if start is None else start
+                elif start is not None:
+                    best, start = max(best, (x - start, start)), None
+            if best[0] >= 60:
+                rows.append((y, best[1], best[1] + best[0]))
+        found = []
+        for y, left, right in rows:         # the writing on a button interrupts its rows
+            if found and y - found[-1][1] < 24 and left < found[-1][3] and right > found[-1][2]:
+                found[-1][1:] = [y, min(left, found[-1][2]), max(right, found[-1][3])]
+            else:
+                found.append([y, y, left, right])
+        found = [f for f in found if f[1] - f[0] >= 20]
+        return (found[-1][2] + found[-1][3]) // 2 * 1000 + (found[-1][0] + found[-1][1]) // 2 if found else 0
+
+    def screen_all(self):
+        self.call("screendump", filename=os.path.abspath("now.ppm"))
+        return open("now.ppm", "rb").read().split(b"\n", 3)[3]
 
     def lit(self):
         """Is there a picture on the screen, or is it black?"""
