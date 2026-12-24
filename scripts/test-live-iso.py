@@ -127,7 +127,7 @@ class PC:
             cmd += ["-drive", f"if=none,id=stick,format=raw,readonly=on,file={ISO}" + os.environ.get("STICK_OPTS", ""),
                     "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"]
         if INSTALL == "apps-use:backup" or THEN == "use:saving" and not with_iso:
-            subprocess.run("truncate -s 3G second.img && mkfs.ext4 -q -L Backup second.img", shell=True, check=True)
+            subprocess.run("truncate -s 3G second.img && mkfs.exfat -L Backup second.img > /dev/null", shell=True, check=True)
             cmd += ["-drive", "if=none,id=second,format=raw,file=second.img", "-device", "usb-storage,bus=xhci.0,drive=second,removable=on"]
         if FIRMWARE == "uefi":
             if not os.path.exists("vars.fd"):
