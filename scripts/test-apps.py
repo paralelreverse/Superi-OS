@@ -158,7 +158,7 @@ def main():
         for f, name, _, hidden in everything:
             say("  in the menu" if not hidden else "  hidden     ", name, "|", os.path.basename(f))
         for f, name, command, hidden in part([e for e in everything if not e[3]]):
-            close(try_out(re.sub(r"\W+", "-", name.lower()), f"gio launch '{f}'"))
+            close(try_out(re.sub(r"\W+", "-", name.lower()), f"gapplication launch {os.path.basename(f)[:-8]}" if "\nDBusActivatable=true" in open(f).read() else f"gio launch '{f}'"))
     if PART == "settings":
         subprocess.run(["runuser", "-u", WHO.pw_name, "--", "bash", "-c", """echo '{"installed": ["ext-earbuds", "ext-keyboards", "ext-mice", "ext-vr"]}' > ~/.config/ultima/extensions.json"""], env=ENV)
         first = try_out("settings", "cosmic-settings")

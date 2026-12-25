@@ -21,6 +21,7 @@ pub struct InstalledDesktopApp {
     pub generic_name: Option<String>,
     pub keywords: Vec<String>,
     pub exec_raw: String,
+    pub dbus_activatable: bool,
     pub ultima_app_id: Option<String>,
     pub runtime: Option<String>,
 }
@@ -42,6 +43,7 @@ pub fn parse_desktop_entry(desktop_path: &Path, content: &str) -> Option<Install
     let mut no_display = false;
     let mut hidden = false;
     let mut is_applet = false;
+    let mut dbus_activatable = false;
     let mut ultima_app_id: Option<String> = None;
     let mut runtime: Option<String> = None;
 
@@ -73,6 +75,7 @@ pub fn parse_desktop_entry(desktop_path: &Path, content: &str) -> Option<Install
             "Exec" => exec_raw = Some(val.to_string()),
             "NoDisplay" => no_display = val.eq_ignore_ascii_case("true"),
             "Hidden" => hidden = val.eq_ignore_ascii_case("true"),
+            "DBusActivatable" => dbus_activatable = val.eq_ignore_ascii_case("true"),
             "X-CosmicApplet" => is_applet = val.eq_ignore_ascii_case("true"),
             "X-Ultima-AppId" if !val.is_empty() => ultima_app_id = Some(val.to_string()),
             "X-Ultima-Runtime" if !val.is_empty() => runtime = Some(val.to_string()),
@@ -94,6 +97,7 @@ pub fn parse_desktop_entry(desktop_path: &Path, content: &str) -> Option<Install
         generic_name,
         keywords,
         exec_raw,
+        dbus_activatable,
         ultima_app_id,
         runtime,
     })
@@ -275,6 +279,16 @@ pub fn tokenize_desktop_exec(exec_raw: &str, target: Option<&str>) -> Vec<String
     out
 }
 
+/// How an app is started that waits for a call on D-Bus. `gio launch` sends that call and ends at once,
+/// now and then before the call has left, and then nothing opens. `gapplication` waits for the answer.
+fn activation_plan(app: &InstalledDesktopApp, target: Option<&str>) -> Option<(String, Vec<String>)> {
+    let target = target.filter(|t| !t.trim().is_empty()).map(String::from);
+    app.dbus_activatable.then(|| {
+        let args = ["launch".into(), app.desktop_id.clone()].into_iter().chain(target).collect();
+        ("gapplication".into(), args)
+    })
+}
+
 /// Build a non-shell command `(program, args)` to launch `app`, preferring `gio launch`.
 pub fn build_desktop_launch_plan(
     app: &InstalledDesktopApp,
@@ -370,7 +384,10 @@ pub fn launch_desktop_app(
 ) -> Result<String, String> {
     let has_gio = command_in_path("gio");
     let has_gtk_launch = !has_gio && command_in_path("gtk-launch");
-    let (program, args) = build_desktop_launch_plan(app, target, has_gio, has_gtk_launch)?;
+    let (program, args) = match activation_plan(app, target) {
+        Some(plan) if command_in_path("gapplication") => plan,
+        _ => build_desktop_launch_plan(app, target, has_gio, has_gtk_launch)?,
+    };
 
     start_outside(&program, &args).map_err(|e| format!("{}: {e}", app.name))?;
     Ok(format!("Launched {}", app.name))
@@ -384,6 +401,18 @@ mod tests {
     fn opened_apps_run_outside_of_the_assistant() {
         let words = outside_plan("gio", &["launch".into(), "/a b.desktop".into()], |name| name == "WAYLAND_DISPLAY");
         assert_eq!(words.join("|"), "--user|--quiet|--collect|--property=ExitType=cgroup|--setenv=WAYLAND_DISPLAY|--|gio|launch|/a b.desktop");
+    }
+
+    #[test]
+    fn apps_on_dbus_get_a_call_that_is_waited_for() {
+        let entry = |more: &str| {
+            let text = format!("[Desktop Entry]\nType=Application\nName=Disks\nExec=gnome-disks\n{more}");
+            parse_desktop_entry(Path::new("/a/org.gnome.DiskUtility.desktop"), &text).unwrap()
+        };
+        let (program, args) = activation_plan(&entry("DBusActivatable=true\n"), Some("/b.img")).unwrap();
+        assert_eq!((program.as_str(), args.join("|").as_str()), ("gapplication", "launch|org.gnome.DiskUtility|/b.img"));
+        assert!(activation_plan(&entry("DBusActivatable=false\n"), None).is_none());
+        assert!(activation_plan(&entry(""), None).is_none());
     }
 
     #[test]

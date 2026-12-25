@@ -636,6 +636,31 @@ def closing():
     say(subprocess.run("coredumpctl info --no-pager -1 2>/dev/null | grep -v Module | cut -c1-150 | head -170", shell=True, capture_output=True, text=True).stdout)
 
 
+def again(how="gapplication launch org.gnome.DiskUtility", times=80):
+    """Disks once did not open: gio launch ends before its request has left. The assistant uses gapplication instead."""
+    good = 0
+    for n in range(times):
+        if n % 2:           # as if the PC had just started
+            subprocess.run(["systemctl", "stop", "udisks2"])
+            open("/proc/sys/vm/drop_caches", "w").write("3")
+        unit, t = begin(how), time.time()
+        while time.time() - t < 20 and do("look") < .02:
+            time.sleep(.3)
+        if do("look") >= .02:
+            good += 1
+        else:
+            shot(f"no-disks-{n}")
+            say(f"@@ NO WINDOW {n}", subprocess.run("journalctl -b --no-pager --since -30s | grep -v audit | tail -40", shell=True, capture_output=True, text=True).stdout)
+        close(unit)
+        subprocess.run(["pkill", "-x", "gnome-disks"])
+        time.sleep(1)
+    check(good == times, f"Disks opens every time ({good} of {times}, {how})")
+
+
+def again_menu():
+    again("exec gnome-disks")           # the Start menu runs the Exec line
+
+
 def saving():
     """On the installed system: a real backup to a USB drive, and a deleted file comes back out of it."""
     put(HOME + "/Documents/important.txt", "keep me\n")
@@ -1072,7 +1097,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people", "again", "again_menu"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
