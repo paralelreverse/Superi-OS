@@ -1,0 +1,23 @@
+name: Temporary - moving from Windows
+on: {push: {branches: [ci/port]}}
+permissions: {contents: read, actions: read}
+env: {DISK: "51634647228", ISO: "51753555482"}
+jobs:
+  vm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy: {fail-fast: false, matrix: {part: ["apps-use:from_windows", "installed-use:windows_window"]}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf ntfs-3g dosfstools exfatprogs grub-common grub-efi-amd64-bin
+          sudo chmod 666 /dev/kvm
+      - uses: actions/download-artifact@v8
+        with: {name: windows-disk, run-id: "${{ env.DISK }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v8
+        with: {name: protos-0.1-x86_64.iso, run-id: "${{ env.ISO }}", github-token: "${{ github.token }}"}
+      - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "${{ matrix.part }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "vm-${{ strategy.job-index }}", path: "shots\nserial-*.log"}
