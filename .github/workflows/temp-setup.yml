@@ -1,0 +1,42 @@
+name: Temp setup
+on: {push: {branches: [ci/setup]}}
+permissions: {contents: read, actions: read}
+env: {ISO: "51753555482"}
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet build windows-setup -c Release -o out
+      - run: Get-PSDrive -PSProvider FileSystem; Get-Item out\ProtOS-Setup.exe
+      - uses: actions/download-artifact@v8
+        with: {name: protos-0.1-x86_64.iso, run-id: "${{ env.ISO }}", github-token: "${{ github.token }}", path: iso}
+      - shell: powershell
+        run: |
+          mkdir work | Out-Null; cd work
+          ..\scripts\test-windows-setup.ps1 ..\out\ProtOS-Setup.exe (Get-ChildItem ..\iso -Recurse -Filter *.iso)[0].FullName
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: setup, path: "out/ProtOS-Setup.exe\nwork/setup-*.png\nwork/entry.bin\nwork/log.txt"}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: pc-disk, path: work/pc.vhdx, compression-level: 0, retention-days: 3}
+  vm:
+    needs: [windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf ntfs-3g dosfstools grub-common grub-efi-amd64-bin pipx
+          sudo chmod 666 /dev/kvm; pipx install virt-firmware
+      - uses: actions/download-artifact@v8
+        with: {name: pc-disk}
+      - uses: actions/download-artifact@v8
+        with: {name: setup, path: setup}
+      - run: cp $(find setup -name entry.bin) .; ls -la; python3 scripts/test-live-iso.py none.iso uefi setup-clicks
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: vm, path: "shots\nserial-*.log"}
