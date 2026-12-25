@@ -47,6 +47,7 @@ fn run(args: &[String]) -> Result<String, String> {
         [what, ..] if what == "detach" => attach::detach(None).map(|()| "Done".into()),
         [what, windows, ..] if what == "look" => delete::look(windows, target).and_then(|p| serde_json::to_string(&p).map_err(|e| e.to_string())),
         [what, windows, ..] if what == "delete" => {
+            let _awake = ultima_port::awake::Awake::new("Windows is being deleted");
             let list = after(args, "--list").map(PathBuf::from).or_else(their_list).ok_or("Nobody has moved anything yet.")?;
             let known_lost = after(args, "--lost").and_then(|n| n.parse().ok()).ok_or("--lost is missing")?;
             let orders = moving::load(&list);

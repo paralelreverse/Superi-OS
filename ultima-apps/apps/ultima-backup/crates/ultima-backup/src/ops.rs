@@ -35,6 +35,8 @@ pub fn run(spec: &CommandSpec, stdin_data: Option<&str>) -> CommandOutput {
         cmd.current_dir(dir);
     }
     tracing::info!("running {}", spec.display());
+    // A backup, or an update with the administrator's rights, can take hours.
+    let _awake = matches!(spec.program.as_str(), "borg" | "pkexec").then(|| crate::awake::Awake::new("Backup is working"));
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => return CommandOutput::failed_to_start(format!("{}: {e}", spec.program)),

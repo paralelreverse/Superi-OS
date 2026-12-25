@@ -43,6 +43,8 @@ mod app_id;
 use app_info::{AppIcon, AppInfo, AppKind, AppProvide, AppUrl};
 mod app_info;
 
+mod awake;
+
 use appstream_cache::AppstreamCache;
 mod appstream_cache;
 
@@ -3039,6 +3041,7 @@ impl Application for App {
                                     };
                                     let msg_tx = msg_tx.clone();
                                     tokio::task::spawn_blocking(move || {
+                                        let _awake = awake::Awake::new("Apps are being installed or updated");
                                         match backend.operation(&op, on_progress) {
                                             Ok(()) => Ok(()),
                                             Err(err) => {

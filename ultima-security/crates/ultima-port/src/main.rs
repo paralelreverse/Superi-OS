@@ -219,8 +219,12 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         #[cfg(unix)]
-        Some("move") => move_all(args),
+        Some("move") => {
+            let _awake = ultima_port::awake::Awake::new("Files are being moved from Windows");
+            move_all(args)
+        }
         Some("carry") => {
+            let _awake = ultima_port::awake::Awake::new("A program is being moved from Windows");
             let win = open(args)?;
             let found = scan(&win);
             let wanted = after(args, "--program").first().map(|n| n.to_lowercase()).ok_or("--program is missing")?;

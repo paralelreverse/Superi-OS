@@ -6,6 +6,7 @@
 
 mod app;
 mod automation;
+mod awake;
 mod ops;
 
 use std::sync::{Arc, Mutex};

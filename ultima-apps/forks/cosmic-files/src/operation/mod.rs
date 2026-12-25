@@ -691,6 +691,11 @@ impl Operation {
         controller: Controller,
     ) -> Result<OperationSelection, OperationError> {
         let controller_clone = controller.clone();
+        let _awake = matches!(
+            self,
+            Self::Compress { .. } | Self::Copy { .. } | Self::Extract { .. } | Self::Move { .. }
+        )
+        .then(|| crate::awake::Awake::new("Files are being copied"));
 
         //TODO: IF ERROR, RETURN AN Operation THAT CAN UNDO THE CURRENT STATE
         let paths: Result<OperationSelection, OperationError> = match self {

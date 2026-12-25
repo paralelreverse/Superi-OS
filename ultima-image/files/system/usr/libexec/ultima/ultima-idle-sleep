@@ -1,0 +1,17 @@
+#!/usr/bin/bash
+# The desktop calls this when nobody has touched the PC for a while (Settings, Power), and for the sleep key.
+# While something long is running (an update, a backup, moving from Windows) the PC stays awake, and sleeps afterwards.
+set -u
+export PATH=/usr/bin LC_ALL=C
+busy() { [[ ":$(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager BlockInhibited | tr -d '" ' | cut -c2-):" == *:idle:* ]]; }
+
+if busy; then
+  exec 9> "${XDG_RUNTIME_DIR:-/tmp}/ultima-idle-sleep"
+  flock --nonblock 9 || exit 0        # already waiting
+  while busy; do sleep 20; done
+  # Is somebody back? Then the screen is on.
+  for screen in /sys/class/drm/card*-*; do
+    [ "$(cat "$screen/status" 2> /dev/null)" = connected ] && [ "$(cat "$screen/dpms" 2> /dev/null)" = On ] && exit 0
+  done
+fi
+exec systemctl suspend

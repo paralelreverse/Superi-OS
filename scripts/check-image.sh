@@ -65,6 +65,7 @@ ok "login services do not know the desktop, so no screenshots" grep -qx XDG_CURR
 ok "Fedora adds its own app shop next to Flathub" test "$(readlink /etc/systemd/system/flatpak-add-fedora-repos.service)" = /dev/null
 ok "Windows+E does not open Files" grep -q '\[Super\], key: "e"): System(HomeFolder)' /usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults
 ok "the Windows key does not open the Start menu" grep -q 'Launcher: "busctl.*StartMenu' /usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions
+ok "the PC falls asleep in the middle of an update" bash -c "grep -q 'Suspend: \"/usr/libexec/ultima/ultima-idle-sleep\"' /usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions && test -x /usr/libexec/ultima/ultima-idle-sleep"
 for kind in image/jpeg image/png text/calendar video/mp4 audio/mpeg application/pdf image/svg.xml \
   application/vnd.openxmlformats-officedocument.wordprocessingml.document application/vnd.ms-excel; do
   ok "no standard app for ${kind}" grep -q "^${kind}=" /etc/xdg/mimeapps.list

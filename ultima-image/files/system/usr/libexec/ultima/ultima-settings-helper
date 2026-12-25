@@ -32,7 +32,8 @@ case "${1:-}" in
       *) fail "Unknown choice." ;;
     esac
     ;;
-  update) bootc upgrade ;;
+  # The desktop leaves the PC awake as long as this is held (ultima-idle-sleep).
+  update) exec systemd-inhibit --what=idle --who=ProtOS --why="ProtOS is being updated" bootc upgrade ;;
   rollback) bootc rollback ;;
   windows-next)
     exec /usr/libexec/ultima/ultima-start-menu windows-next

@@ -2,6 +2,7 @@
 //! and how to go on using both. See `docs/port-app.md`. Nothing here writes to the Windows partition.
 
 pub mod attach;
+pub mod awake;
 pub mod carry;
 pub mod delete;
 pub mod files;

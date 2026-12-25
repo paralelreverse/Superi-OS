@@ -380,6 +380,8 @@ RUN dnf5 install -y \
     keys=/usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions && \
     sed -i 's#Launcher: "cosmic-launcher"#Launcher: "busctl --user call org.ultima.Shell.StartMenu /org/ultima/Shell/StartMenu org.ultima.Shell.StartMenu Toggle || cosmic-launcher"#' $keys && \
     grep -q 'Launcher: "busctl' $keys && \
+    sed -i 's#Suspend: "systemctl suspend"#Suspend: "/usr/libexec/ultima/ultima-idle-sleep"#' $keys && \
+    grep -q 'Suspend: "/usr/libexec/ultima/ultima-idle-sleep"' $keys && \
     tar -C /usr/lib/protos/flatpak/exports/share -ch --exclude='*.cache' --exclude=index.theme . | tar -C /usr/share -x --no-overwrite-dir --no-same-owner && \
     { gtk-update-icon-cache -qf /usr/share/icons/hicolor || true; } && update-desktop-database /usr/share/applications && \
     systemctl mask flatpak-add-fedora-repos.service && \

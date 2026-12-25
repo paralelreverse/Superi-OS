@@ -368,6 +368,7 @@ def sleep_and_wake(pc):
     """The screen goes off, the PC goes to sleep, and both come back."""
     open("www/idle.sh", "w").write("""sudo systemctl unmask --runtime sleep.target suspend.target
 cd ~/.config/cosmic/com.system76.CosmicIdle/v1; echo 'Some(60000)' > screen_off_time; echo 'Some(300000)' > suspend_on_ac_time
+systemd-run --user systemd-inhibit --what=idle --who=test sleep 500      # like an update
 """)
     open("www/woke.sh", "w").write("(journalctl -b --no-pager | sed -n '/PM: suspend entry/,$p' | grep -v audit | head -150; echo '@@ WOKE') > /dev/ttyS0\n")
     pc.key("ctrl", "alt", "f3")
@@ -389,10 +390,15 @@ cd ~/.config/cosmic/com.system76.CosmicIdle/v1; echo 'Some(60000)' > screen_off_
     pc.type(PASSWORD + "\n")
     time.sleep(8)
     pc.shot("-unlocked")
-    end = time.time() + 480
-    while time.time() < end and pc.call("query-status").get("return", {}).get("status") != "suspended":
+    asleep = lambda: pc.call("query-status").get("return", {}).get("status") == "suspended"
+    end = time.time() + 330
+    while time.time() < end and not asleep():
         time.sleep(5)
-    if not need(pc.call("query-status").get("return", {}).get("status") == "suspended", "the PC goes to sleep"):
+    need(not asleep(), "the PC stays awake as long as something long is running")
+    end = time.time() + 240
+    while time.time() < end and not asleep():
+        time.sleep(5)
+    if not need(asleep(), "after that the PC goes to sleep"):
         return
     time.sleep(10)
     pc.call("system_wakeup")
@@ -595,6 +601,7 @@ def updates(pc):
     subprocess.run(["cp", here + "/../ultima-image/files/system/etc/greenboot/check/required.d/50-ultima-core.sh", "www/check.sh"], check=True)
     head = """exec > /dev/ttyS0 2>&1
 export SYSTEMD_PAGER=cat SYSTEMD_COLORS=0; cd /root
+systemd-inhibit --what=idle --who=test sleep 7200 &      # preparing the updates takes long, and nobody touches the PC
 state() { echo "@@ version $(cat /usr/share/protos-test-version 2>/dev/null || echo original), files: $(cat /home/tester/mine.txt /etc/mine.conf 2>&1 | tr '\\n' ' ')"; bootc status; df -h /sysroot | tail -1; free -m | head -2; }
 make() { curl -s 10.0.2.2:8000/check.sh > check.sh; printf 'FROM localhost/bootc:latest\\nCOPY check.sh /etc/greenboot/check/required.d/50-ultima-core.sh\\nRUN chmod 755 /etc/greenboot/check/required.d/50-ultima-core.sh; echo %s > /usr/share/protos-test-version; %s\\n' "$1" "$2" > Containerfile; podman build --network none -t localhost/protos:test . ; }
 health() { grub2-editenv list; journalctl -b --no-pager -o cat -u greenboot-healthcheck | tail -30; journalctl --list-boots --no-pager | tail -8; }
@@ -606,6 +613,7 @@ time bootc image copy-to-storage; podman images
 make 2 true
 time bootc switch --transport containers-storage localhost/protos:test && echo "@@ switched"
 make 3 true
+(for n in {1..60}; do systemd-inhibit --list --no-pager | grep -q "ProtOS is being updated" && echo "@@ it keeps the PC awake" && break; sleep .5; done) &
 time /usr/libexec/ultima/ultima-settings-helper update && echo "@@ updated"
 state""")
     script("up2", "state; health; /usr/libexec/ultima/ultima-settings-helper rollback && echo '@@ rolled back'")
@@ -675,6 +683,7 @@ state""")
 
     need(pc.run("tester", PASSWORD, "up1.sh", "@@ up1-DONE", 3000), "the update gets ready")
     need("@@ switched" in read(pc) and "@@ updated" in read(pc), "the update is downloaded and waits for the restart")
+    need("@@ it keeps the PC awake" in read(pc), "the PC does not fall asleep during an update")
     again("updated")
     need(login("up2", 300), "ProtOS starts after the update")
     need("@@ version 3, files: papers changed" in read(pc), "the new version runs, with all files and settings")
