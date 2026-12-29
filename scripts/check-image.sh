@@ -61,6 +61,7 @@ ok "the login screen does not unlock the passwords" grep -rq pam_oo7 /etc/pam.d/
 ok "Windows programs cannot start: Wine is missing" test -x /usr/bin/wineserver -a -x /usr/libexec/ultima/ultima-windows-run -a -d /usr/lib64/wine-wow64/wine/i386-windows
 ok "Wine still carries its debug data (900 MB)" bash -c "[ $(du -sm /usr/lib64/wine-wow64 | cut -f1) -lt 800 ]"
 ok "the calculator is missing" test -x /usr/bin/gnome-calculator
+ok "on a processor without F16C the desktop's programs crash as they start" bash -c 'test -x /usr/libexec/ultima/ultima-graphics-env && test -x /usr/lib/systemd/user-environment-generators/60-ultima-graphics && ls /usr/share/vulkan/icd.d/lvp_icd*.json && (. /etc/profile.d/ultima-graphics.sh; grep -qwm1 f16c /proc/cpuinfo && [ -z "${VK_LOADER_DRIVERS_DISABLE:-}" ] || [ "$VK_LOADER_DRIVERS_DISABLE" = "lvp_icd*" ])'
 ok "login services do not know the desktop, so no screenshots" grep -qx XDG_CURRENT_DESKTOP=COSMIC /usr/lib/environment.d/50-protos.conf
 ok "Fedora adds its own app shop next to Flathub" test "$(readlink /etc/systemd/system/flatpak-add-fedora-repos.service)" = /dev/null
 ok "Windows+E does not open Files" grep -q '\[Super\], key: "e"): System(HomeFolder)' /usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults

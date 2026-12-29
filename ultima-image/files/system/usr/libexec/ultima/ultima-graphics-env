@@ -1,0 +1,5 @@
+#!/usr/bin/bash
+# The desktop draws with Vulkan, on a PC without a driver for it with Mesa's software Vulkan. On a
+# processor without F16C (most from before 2013) that lacks something the desktop needs, and its
+# programs crash as they start. Without the software driver they draw with OpenGL, which works.
+grep -qwm1 f16c /proc/cpuinfo || echo 'VK_LOADER_DRIVERS_DISABLE=lvp_icd*'

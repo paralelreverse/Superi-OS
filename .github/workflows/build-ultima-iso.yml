@@ -107,8 +107,10 @@ jobs:
           # File search, photos by what they show, the assistant, speech; and what is left without AI.
           - {firmware: uefi, install: ai, memory: 10240, screen: VGA}
           - {firmware: uefi, install: ai, memory: 4096, screen: VGA}
-          # The owner's test PC: 4 GB of memory and a hard disk.
-          - {firmware: uefi, install: text, pc: " 4 GB", memory: 4096, slow: 2, disk: ",throttling.bps-total=90000000,throttling.iops-total=150", stick: ",throttling.bps-total=40000000"}
+          # A PC from before 2013 without a graphics driver: the desktop must not need newer instructions.
+          - {firmware: uefi, install: "apps-use:panel", pc: " old processor", cpu: Westmere}
+          # The owner's test PC: 4 GB of memory, a hard disk, and a processor without AVX and F16C.
+          - {firmware: uefi, install: text, pc: " 4 GB", memory: 4096, cpu: Westmere, slow: 2, disk: ",throttling.bps-total=90000000,throttling.iops-total=150", stick: ",throttling.bps-total=40000000"}
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space and install tools
@@ -123,6 +125,7 @@ jobs:
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso ${{ matrix.firmware }} ${{ matrix.install }}
         env:
           MEMORY: ${{ matrix.memory || 8192 }}
+          CPU: ${{ matrix.cpu || 'host' }}
           SLOW: ${{ matrix.slow || 1 }}
           SCREEN: ${{ matrix.screen || 'virtio-vga' }}  # which stays black after sleep; the ai test sleeps
           DISK_OPTS: ${{ matrix.disk }}
@@ -130,7 +133,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vm-${{ matrix.firmware }}-${{ matrix.install }}-${{ matrix.memory || 8192 }}
+          name: vm-${{ matrix.firmware }}-${{ matrix.cpu && 'old-processor' || matrix.install }}-${{ matrix.memory || 8192 }}
           path: |
             shots
             serial-*.log

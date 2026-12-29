@@ -193,6 +193,7 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 - COSMIC gives every new window the keyboard. `comp-blur.py` leaves it alone for small windows without a title of Windows programs, or typed letters get lost.
 - `firewall-cmd --state` asks for the administrator's password, `--get-default-zone` does not.
 - A drop-down inside a clickable row of Settings opens in the wrong place (libcosmic); use `popup_dropdown`.
+- The desktop's programs draw with Vulkan. Mesa's software Vulkan lacks 16-bit floats on processors without F16C (most from before 2013), and every COSMIC program crashes there as it starts. `ultima-graphics-env` switches the software driver off on them, so they draw with OpenGL. `CPU=Westmere scripts/test-live-iso.py ...` tests on such a processor.
 - COSMIC's Terminal, panel and window manager are built from their own source with a small repair each (`ultima-image/build/*.py`). The build stops if a new version no longer fits the repair.
 
 **Moving from Windows** (`docs/port-app.md`): `ProtOS-Setup.exe` (`windows-setup/`, built with the ISO) installs from within Windows without a USB stick; the app "From Windows" (`ultima-from-windows`, `ultima-security/crates/ultima-port`) shows files and runs programs of the Windows on the same PC, moves everything over and deletes Windows. `scripts/test-windows-setup.ps1` and then `setup-clicks` go the whole way.

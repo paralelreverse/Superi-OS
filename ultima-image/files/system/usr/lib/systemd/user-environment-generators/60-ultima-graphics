@@ -1,0 +1,3 @@
+#!/usr/bin/bash
+# For everything that systemd starts.
+exec /usr/libexec/ultima/ultima-graphics-env

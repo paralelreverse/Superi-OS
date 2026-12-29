@@ -124,7 +124,7 @@ class PC:
     def __init__(self, name, with_iso):
         self.name, self.t0 = name, time.time()
         self.serial = f"serial-{name}.log"
-        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm" + (",smm=on" if SECURE else ""), "-cpu", "host", "-smp", "4", "-m", os.environ.get("MEMORY", "8192"),
+        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm" + (",smm=on" if SECURE else ""), "-cpu", os.environ.get("CPU", "host"), "-smp", "4", "-m", os.environ.get("MEMORY", "8192"),
                "-device", "qemu-xhci,id=xhci", "-device", "usb-tablet", "-device", os.environ.get("SCREEN", "virtio-vga"), "-display", "none", "-no-reboot",
                "-nic", "user,model=virtio-net-pci", "-audiodev", "none,id=a0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=a0",
                "-serial", f"file:{self.serial}", "-qmp", f"unix:{name}.sock,server,nowait",
