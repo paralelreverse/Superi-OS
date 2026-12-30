@@ -73,7 +73,7 @@ public abstract class Am extends IActivityManager.Stub {
     public Intent registerReceiverWithFeature(IApplicationThread c, String pkg, String feat, IIntentReceiver r, IntentFilter f, String perm, int user, int flags) {
         Intent sticky = null;
         if (f.hasAction(Intent.ACTION_BATTERY_CHANGED)) sticky = battery();
-        else if (f.hasAction("android.net.conn.CONNECTIVITY_CHANGE")) sticky = new Intent("android.net.conn.CONNECTIVITY_CHANGE").putExtra("noConnectivity", !Misc.online());
+        else if (f.hasAction("android.net.conn.CONNECTIVITY_CHANGE")) sticky = new Intent("android.net.conn.CONNECTIVITY_CHANGE").putExtra("noConnectivity", !Misc.online()).putExtra("networkInfo", Misc.Net.wifi()).putExtra("networkType", 1);
         if (r != null) {
             Rec k = new Rec(); k.r = r; k.f = f; k.perm = perm; synchronized (recs) { recs.add(k); }
             if (sticky != null) try { app.scheduleRegisteredReceiver(r, sticky, -1, null, null, false, true, 0, PROC_TOP); } catch (RemoteException e) { }

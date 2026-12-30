@@ -395,7 +395,7 @@ pub fn functions(r: &mut dyn Table) {
             let (n, s, f) = unsafe { (cstr(r64(e)), cstr(r64(e + 8)), r64(e + 16)) };
             let s = s.strip_prefix('!').unwrap_or(&s).to_string();
             match vm.find_method_sig(k, Vm::sig_of(&n, &s)) {
-                Some(m) if vm.mth(m).access() & ACC_NATIVE != 0 => { vm.proc().natives.insert(m, f); if vm.cls(k).loader() != 0 { vm.mth(m).nat = 0; } }
+                Some(m) if vm.mth(m).access() & ACC_NATIVE != 0 => { let f = bare(vm, m, f); vm.proc().natives.insert(m, f); if vm.cls(k).loader() != 0 { vm.mth(m).nat = 0; } }
                 _ => { let e = format!("Failed to register native method {}.{n}{s}", vm.cls(k).name()); vm.log(5, "jni", &e); return raise(vm, c, "Ljava/lang/NoSuchMethodError;", e); }
             }
         }
@@ -468,6 +468,9 @@ pub fn lookup(base: u64, name: &str) -> Option<u64> {
     }
     None
 }
+/// In `natives`, beside the address: its code gets only the arguments (@CriticalNative).
+const BARE: u64 = 1 << 63;
+fn bare(vm: &Vm, m: MethodId, f: u64) -> u64 { if f != 0 && crate::natives::reflect::critical(vm, m) { f | BARE } else { f } }
 /// A native method of an app class. None: nobody implements it.
 pub fn call_native(vm: &mut Vm, m: MethodId, a: A) -> Option<NRes> {
     if !vm.proc().ready { return None; }
@@ -486,10 +489,12 @@ pub fn call_native(vm: &mut Vm, m: MethodId, a: A) -> Option<NRes> {
             mangle(&d[1..d.iter().position(|c| *c == b')').unwrap()], &mut l);
             let p = vm.proc();
             let f = p.libs.iter().rev().map(|x| x.1).chain(p.near.iter().copied()).find_map(|b| lookup(b, &n).or_else(|| lookup(b, &l)))?;
+            let f = bare(vm, m, f);
             vm.proc().natives.insert(m, f);
             f
         }
     };
+    let (f, only) = (f & !BARE, f & BARE != 0);
     let c = match attach(vm) { Ok(c) => c, Err(t) => return Some(Err(t)) };
     if vm.trace & T_JNI != 0 { let s = vm.mpretty(m); let w = locate(vm, f); vm.log(3, "jni", &format!("native {s} -> {w}")); }
     // environment, receiver, then the arguments by the procedure call standard
@@ -498,7 +503,7 @@ pub fn call_native(vm: &mut Vm, m: MethodId, a: A) -> Option<NRes> {
     let st = vm.mth(m).access() & ACC_STATIC != 0;
     let mut i = 0;
     let recv = if st { vm.mirror(vm.mth(m).class) } else { i = 1; a.r(0) };
-    let (mut gp, mut fpv, mut stk) = (vec![env(vm, c), local(c, recv)], vec![], vec![]);
+    let (mut gp, mut fpv, mut stk) = (if only { vec![] } else { vec![env(vm, c), local(c, recv)] }, vec![], vec![]);
     for t in &sh[1..] {
         let v = match t { b'J' | b'D' => { i += 2; a.j(i - 2) as u64 } b'L' | b'[' => { i += 1; local(c, a.r(i - 1)) } b'F' => { i += 1; a.u(i - 1) as u64 } _ => { i += 1; a.i(i - 1) as i64 as u64 } };
         if matches!(t, b'F' | b'D') { if fpv.len() < 8 { fpv.push(v) } else { stk.push(v) } } else if gp.len() < 8 { gp.push(v) } else { stk.push(v) }

@@ -30,6 +30,11 @@ ProtOS is not a project of the Tinydroid authors, nor of Google. Android is a tr
 - `java/tinydroid/Box.java` (new): says what an APK is and wants, before it is installed.
 - `core/src/fw`, `core/src/machine.rs`, `java/tinydroid/{Atm,Wm,Sys,Notes,Misc}.java`: the screen can
   change its size while an app runs; no status bar in a window.
+- `java/tinydroid/Pm.java`, `tools/mkimage.py`: apps made for older versions get the parts that Android gives
+  them, `android.test.base` with JUnit beside the old HTTP client.
+- `core/src/a64/jni.rs`: native code that is marked `@CriticalNative` is called the way Android does it. StreetComplete needs that.
+- `core/src/natives/lang.rs`, `java/tinydroid/{Am,Pm}.java`: the boot class path, the details of the network
+  and providers for every process are there. Vespucci, CrossWords and Amethyst did not start without them.
 - Texts that people see say ProtOS.
 - The version for Windows and for the browser, the tests and the web page are left out or not built.
 

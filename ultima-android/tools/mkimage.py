@@ -371,6 +371,9 @@ def main():
     print('  %d fonts, %d KiB' % (len(FONTS), sum(os.path.getsize(P('system/fonts', f)) for f in FONTS) >> 10))
     # small things apps look at, code that was part of the platform once, time zones, trust store and the native C library
     for rel in ('system/build.prop', 'system/framework/org.apache.http.legacy.jar'): shutil.copy(os.path.join(S, rel), P(rel))
+    for name in ('base', 'mock', 'runner'):
+        rel = 'system/framework/android.test.%s.jar' % name; print('  %s: %s' % (rel, os.path.exists(os.path.join(S, rel))))
+        if os.path.exists(os.path.join(S, rel)): shutil.copy(os.path.join(S, rel), P(rel))
     for d in ('apex/com.android.tzdata/etc', 'apex/com.android.conscrypt/cacerts', 'system/etc/security', 'system/usr/share/zoneinfo', 'apex/com.android.runtime/bin', 'apex/com.android.runtime/lib64/bionic'):
         s = os.path.join(S, d)
         if os.path.isdir(s): shutil.copytree(s, P(d), symlinks=True, dirs_exist_ok=True)
