@@ -428,7 +428,7 @@ RUN dnf5 install -y \
         ultima-hibernate-setup.timer ultima-store-list.timer ultima-flatpak-theme-sync.service \
         ultima-ai.socket ultima-sound-start.service ultima-sound-greeter.service firewalld.service \
         ultima-start-menu.service ultima-emergency-restart.service ultima-setup-cleanup.service \
-        ultima-old-processor.service && \
+        ultima-graphics-drivers.service && \
     systemctl disable fedora-atomic-desktop-mandb-update.service fedora-atomic-desktop-appstream-cache-refresh.service && \
     for unit in greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
                 greenboot-task-runner.service greenboot-grub2-set-counter.service \
