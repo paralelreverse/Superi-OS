@@ -642,6 +642,36 @@ def closing():
     say(subprocess.run("coredumpctl info --no-pager -1 2>/dev/null | grep -v Module | cut -c1-150 | head -170", shell=True, capture_output=True, text=True).stdout)
 
 
+# What the Store has not got yet when a new PC opens it for the first time.
+NEW_PC = ["~/.local/share/flatpak", "~/.local/share/ultima/android", "~/.cache/ultima-store", "~/.config/cosmic/org.ultima.Store", "/var/lib/flatpak/appstream"]
+
+
+def starting():
+    """The Store is started again and again, half of the time like the very first time on a new PC. It may never crash."""
+    dumps = lambda: int(subprocess.run("coredumpctl list --no-legend --no-pager 2>/dev/null | wc -l", shell=True, capture_output=True, text=True).stdout.strip() or 0)
+    seen, end, n, told = {}, time.time() + 900, 0, 0
+    while time.time() < end:
+        for first in True, False:
+            if first:
+                for path in NEW_PC:
+                    shutil.rmtree(path.replace("~", HOME), ignore_errors=True)
+                subprocess.run("sync; echo 3 > /proc/sys/vm/drop_caches", shell=True)
+            before, p, t = dumps(), begin("ultima-store"), time.time()
+            time.sleep(2 if first else 1.2)
+            close(p)
+            crashed = dumps() - before
+            a = seen.setdefault("first start" if first else "later start", [0, 0])
+            a[0] += 1
+            a[1] += crashed
+            if crashed and told < 3:
+                told += 1
+                time.sleep(4)
+                say(subprocess.run("coredumpctl info --no-pager -1 2>/dev/null | grep -v Module | cut -c1-170 | head -260", shell=True, capture_output=True, text=True).stdout)
+        n += 1
+    for how, (tries, crashes) in seen.items():
+        check(crashes == 0, f"Store: {tries} times {how}, {crashes} crashes")
+
+
 def again(how="gapplication launch org.gnome.DiskUtility", times=80):
     """Disks once did not open: gio launch ends before its request has left. The assistant uses gapplication instead."""
     good = 0
@@ -1518,7 +1548,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people", "again", "again_menu", "android", "android_apps", "android_store", "android_web", "android_look", "pausing", "listening"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "starting", "settings", "helping", "people", "again", "again_menu", "android", "android_apps", "android_store", "android_web", "android_look", "pausing", "listening"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
