@@ -4,6 +4,8 @@
 //! - `install <at> <file.apk> [--network] [--files]`: puts it into the start menu. Prints JSON.
 //! - `forget <at>`: it will not be installed.
 //! - `run <package> [files...]`
+//! - `refresh`: gets the list of free apps for the Store. Prints JSON.
+//! - `get <package>`: installs or updates an app from that list. Prints JSON lines, first how far it is.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
@@ -15,7 +17,9 @@ use std::process::{Child, Command, ExitCode, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 use ultima_androidbox::apps::{self, Info};
+use ultima_androidbox::catalog::{self, Desk};
 use ultima_androidbox::sandbox::{self, Host, Shares, DATA, FILES, SYSTEM};
+use ultima_security_core::android::Catalog;
 use ultima_security_core::policy::{AppPermissionPolicy, AppRuntimeKind, StoragePreset};
 use ultima_security_core::validate::is_valid_android_package;
 
@@ -187,6 +191,46 @@ fn install(args: &[String]) -> Result<Info, String> {
     }
     apps::publish(&data_home(), &done).map_err(|e| format!("The menu entry could not be made: {e}"))?;
     Ok(done)
+}
+
+// ---------------------------------------------------------------------- from the Store
+
+fn cache_home() -> PathBuf {
+    dirs::cache_dir().unwrap_or_else(|| PathBuf::from("/tmp"))
+}
+
+/// Downloads an app from the list and installs it, or puts its newer version over the old one.
+fn get(package: &str) -> Result<Info, String> {
+    let list = Catalog::load(&data_home()).ok_or("The list of Android apps is not there yet.")?;
+    let app = list.apps.into_iter().find(|a| a.package == package).ok_or("This app is not in the list.")?;
+    if is_open(package) {
+        return Err(format!("{} is open. Close it first.", app.name));
+    }
+    let say = |part: f64| {
+        println!("{}", serde_json::json!({"progress": (part.clamp(0.0, 1.0) * 1000.0).round() / 1000.0}));
+        let _ = std::io::stdout().flush();
+    };
+    let desk = Desk::new(&cache_home())?;
+    // Most of the time goes into the download; what comes then is about the same for every app.
+    let file = catalog::download(&app, &desk, |part| say(part * 0.8))?;
+    say(0.8);
+    let found = look(&file.to_string_lossy())?;
+    let at = found["at"].as_str().unwrap_or_default().to_string();
+    let is_it = Info::load(Path::new(&at)).is_ok_and(|i| i.package == app.package && i.signed.iter().any(|s| app.signed.contains(s)));
+    if !is_it {
+        let _ = looked(&at).map(fs::remove_dir_all);
+        return Err("This is not the app that the list promised. It was not installed.".into());
+    }
+    say(0.9);
+    let mut args = vec![at.clone(), file.to_string_lossy().into_owned()];
+    if app.internet {
+        args.push("--network".into());
+    }
+    let done = install(&args);
+    if done.is_err() {
+        let _ = looked(&at).map(fs::remove_dir_all);
+    }
+    done
 }
 
 // ------------------------------------------------------------------------------ opening
@@ -507,6 +551,8 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        Some("refresh") => print(catalog::refresh(&data_home(), &cache_home()).map(|(apps, new)| serde_json::json!({"ok": true, "apps": apps, "new": new}))),
+        Some("get") if args.len() == 2 => print(get(&args[1]).map(|i| serde_json::json!({"ok": true, "package": i.package, "name": i.name, "version": i.version}))),
         Some("run") if args.len() > 1 => match run(&args[1], &args[2..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
@@ -518,7 +564,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("Usage: ultima-androidbox look <file> | install <at> <file> [--network] [--files] | forget <at> | run <package> [files...]");
+            eprintln!("Usage: ultima-androidbox look <file> | install <at> <file> [--network] [--files] | forget <at> | run <package> [files...] | refresh | get <package>");
             ExitCode::FAILURE
         }
     }

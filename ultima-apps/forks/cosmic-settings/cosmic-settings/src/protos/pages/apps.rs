@@ -311,13 +311,15 @@ pub async fn windows_act(_: String, _: String, _: Value) -> Result<String, Strin
 pub async fn android(_: String) -> Vec<Group> {
     let mut items: Vec<Item> = menu_entries(ANDROID).into_iter().map(|(id, name)| item("", name, "", Control::None).icon(picture(&id))).collect();
     if items.is_empty() {
-        items.push(note("No Android apps yet", "Open an .apk file in Files. F-Droid (f-droid.org) has thousands of free ones."));
+        items.push(note("No Android apps yet", "The Store has thousands of free ones. An .apk file in Files works, too."));
     }
+    items.push(item("get", "Get Android apps", "Opens the Store", Control::Button("Open".into())));
     let limits = note("What does not work", "Google Play and apps that need it, the camera, the microphone and Bluetooth. What an app may do is under All apps.");
     vec![group("", items), group("", vec![limits])]
 }
 
 pub async fn android_act(_: String, _: String, _: Value) -> Result<String, String> {
+    start("ultima-store", &["android"]);
     Ok(String::new())
 }
 

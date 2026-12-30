@@ -168,6 +168,7 @@ ultima-development = Development
 ultima-games = Games
 ultima-security-and-utilities = Security & Utilities
 ultima-system-extensions = System Extensions
+ultima-android-apps = Android apps
 ultima-updates-count = Updates ({$count})
 ultima-flathub-verified-repo = Flathub Verified Repo
 ultima-permissions = Permissions

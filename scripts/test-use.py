@@ -668,6 +668,7 @@ def again_menu():
 
 
 ANDROID = "http://10.0.2.2:8000/android/"
+STORE_GAMES, STORE_MORE, STORE_INSTALL, STORE_REMOVE, STORE_REMOVE_YES = (314, 194), (640, 672), (390, 248), (480, 248), (855, 438)
 
 
 def android_box(package):
@@ -873,6 +874,83 @@ def android_apps():
         android_log(package, 8 if active else 0)
     say(f"@@ GOOD {good} of {len(apps)}")
     say(subprocess.run("journalctl -b --no-pager -o cat | grep -iE 'avc: *denied|segfault|oom' | tail -8; free -m", shell=True, capture_output=True, text=True).stdout)
+
+
+def android_store():
+    """Free Android apps in the Store: find one, install it, open it, update it, remove it."""
+    A, app = "org.ultima.AppAutomation.Store", "org.andstatus.game2048"
+    menu = f"{HOME}/.local/share/applications/ultima-android-{app}.desktop"
+    info = f"{HOME}/.local/share/ultima/android/{app}/data/data/system/box/info"
+    t = time.time()
+    u = window("android-store", "ultima-store android", settle=1)
+    shot("android-store-waits")
+    file = f"{HOME}/.local/share/ultima/android-list.json"
+    while time.time() - t < 150 and not os.path.exists(file):
+        time.sleep(1)
+    check(os.path.exists(file), f"Store: the list of Android apps is there after {time.time() - t:.0f} s")
+    time.sleep(15)
+    shot("android-store-page")
+    say("  ", str(ask(A, "store.open_page", page="android"))[:200])
+    icons = len(glob.glob(f"{HOME}/.cache/ultima-store/android-icons/*"))
+    check(icons >= 60, f"Store: the Android apps have pictures ({icons})")
+    click(*STORE_GAMES, 8)
+    shot("android-store-games")
+    do("move", x=640, y=560)
+    do("wheel", by=150)
+    time.sleep(2)
+    shot("android-store-end")
+    before = len(glob.glob(f"{HOME}/.cache/ultima-store/android-icons/*"))
+    click(*STORE_MORE, 10)
+    more = len(glob.glob(f"{HOME}/.cache/ultima-store/android-icons/*"))
+    check(more > before + 50, f"Store: shows more Android apps ({before}, then {more} pictures)")
+    shot("android-store-more")
+    say("  ", str(ask(A, "store.search", query="2048"))[:200])
+    time.sleep(6)
+    shot("android-store-search")
+    shown = ask(A, "store.show_app", app_id="android:" + app)
+    check(shown.get("ok"), f"Store: shows an Android app {str(shown)[:200]}")
+    time.sleep(6)
+    shot("android-store-app")
+    t = time.time()
+    click(*STORE_INSTALL, 0)
+    shot("android-store-installing")
+    while time.time() - t < 150 and not os.path.exists(menu):
+        time.sleep(.5)
+    check(os.path.exists(menu), f"Store: installs an Android app in {time.time() - t:.0f} s")
+    time.sleep(6)
+    shot("android-store-installed")
+    say("   installed:", str(ask(A, "store.list_installed"))[:900])
+    check("android:" + app in str(ask(A, "store.list_installed")), "Store: the Android app is under Installed")
+    click(*STORE_INSTALL, 14)          # Open
+    shot("android-store-opened")
+    mb, s, active = android_box(app)
+    check(active, f"Store: opens the Android app ({mb} MB)")
+    # as if it had been installed long ago, and is open while it is updated
+    code = re.search(r"^code=(\d+)", read(info), re.M)[1]
+    user("sed", "-i", "s/^code=.*/code=1/; s/^version=.*/version=0.1/", info)
+    say(user("ultima-androidbox", "get", app)[1][-200:])
+    user("systemctl", "--user", "stop", f"app-ultima-android-{app}.scope")
+    time.sleep(3)
+    close(u)
+    u = window("android-store-updates", "ultima-store updates", settle=20)
+    check("android:" + app in str(ask(A, "store.list_updates")), "Store: finds the newer version of the Android app")
+    shot("android-store-update")
+    say("  ", str(ask(A, "store.update_all"))[:200])
+    t = time.time()
+    while time.time() - t < 120 and f"code={code}" not in read(info):
+        time.sleep(1)
+    check(f"code={code}" in read(info), f"Store: updates the Android app in {time.time() - t:.0f} s")
+    time.sleep(5)
+    say("  ", str(ask(A, "store.show_app", app_id="android:" + app))[:200])
+    time.sleep(3)
+    shot("android-store-updated")
+    click(*STORE_REMOVE, 3)
+    shot("android-store-remove")
+    click(*STORE_REMOVE_YES, 6)
+    check(not os.path.exists(menu), "Store: removes the Android app")
+    shot("android-store-removed")
+    close(u)
+    say(subprocess.run("journalctl -b --no-pager -o cat | grep -iE 'androidbox|avc: *denied|ultima-store|panick' | tail -15; free -m", shell=True, capture_output=True, text=True).stdout)
 
 
 def pausing():
@@ -1400,7 +1478,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people", "again", "again_menu", "android", "android_apps", "pausing", "listening"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people", "again", "again_menu", "android", "android_apps", "android_store", "pausing", "listening"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")

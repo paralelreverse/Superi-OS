@@ -1207,6 +1207,7 @@ impl App {
                         }
                         column.into()
                     }
+                    NavPage::Android => self.ultima_android_page(grid_width, size.height),
                     //TODO: reduce duplication
                     nav_page => {
                         // Show loading indicator when no results for current page

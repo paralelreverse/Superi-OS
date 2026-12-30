@@ -10,9 +10,10 @@ use std::{
 
 use crate::{AppId, AppInfo, AppstreamCache, GStreamerCodec, Operation};
 
-/// Windows programs from our own short list. Nobody counts their downloads.
-pub fn is_windows_app(info: &AppInfo) -> bool {
-    info.source_name == bottle::SOURCE_NAME
+/// Windows programs from our own short list, and Android apps. Nobody counts their downloads, and each kind
+/// has a place of its own.
+pub fn is_foreign_app(info: &AppInfo) -> bool {
+    info.source_name == bottle::SOURCE_NAME || info.source_id == android::SOURCE_ID
 }
 
 /// Enum representing the available backend types
@@ -24,6 +25,7 @@ pub enum BackendName {
     Pkgar,
     RpmOstree,
     Bottle,
+    Android,
 }
 
 impl BackendName {
@@ -36,6 +38,7 @@ impl BackendName {
             BackendName::Pkgar => "pkgar",
             BackendName::RpmOstree => "rpm-ostree",
             BackendName::Bottle => "ultima-bottle",
+            BackendName::Android => "ultima-android",
         }
     }
 
@@ -62,6 +65,7 @@ impl std::str::FromStr for BackendName {
             "pkgar" => Ok(BackendName::Pkgar),
             "rpm-ostree" => Ok(BackendName::RpmOstree),
             "ultima-bottle" => Ok(BackendName::Bottle),
+            "ultima-android" => Ok(BackendName::Android),
             _ => Err(format!("unknown backend name: {}", s)),
         }
     }
@@ -79,6 +83,7 @@ mod pkgar;
 #[cfg(feature = "rpm-ostree")]
 mod rpm_ostree;
 
+pub(crate) mod android;
 pub(crate) mod bottle;
 
 #[derive(Clone, Debug)]
@@ -256,6 +261,16 @@ pub fn backends<'a>(
                     None
                 }
             });
+        });
+        backends.push(rx);
+    }
+
+    {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let locale = locale.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let backend = Arc::new(android::Android::new(&locale)) as Arc<dyn Backend>;
+            _ = tx.send(Some((BackendName::Android, backend)));
         });
         backends.push(rx);
     }

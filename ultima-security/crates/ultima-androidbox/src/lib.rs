@@ -4,4 +4,5 @@
 //! the few things that the app may not do itself: play sound, show a notification, open a web page.
 
 pub mod apps;
+pub mod catalog;
 pub mod sandbox;
