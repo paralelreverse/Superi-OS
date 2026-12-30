@@ -1,0 +1,26 @@
+name: Temporary - Android build
+on: {push: {branches: [ci/android-build]}}
+permissions: {contents: read, actions: read}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: {image: "registry.fedoraproject.org/fedora:45", options: "--security-opt seccomp=unconfined"}
+    timeout-minutes: 40
+    steps:
+      - run: dnf5 install -y -q rustup gcc clang java-21-openjdk-devel python3 zip unzip xz tar libxkbcommon-devel git curl diffutils findutils zstd || dnf5 install -y rustup gcc clang java-latest-openjdk-devel python3 zip unzip xz tar libxkbcommon-devel git curl diffutils findutils zstd
+      - run: rustup-init -y --profile minimal --default-toolchain stable --no-modify-path; echo "$HOME/.cargo/bin" >> $GITHUB_PATH; echo /root/.cargo/bin >> $GITHUB_PATH
+      - uses: actions/checkout@v4
+      - run: ultima-android/build.sh $PWD/out
+        env: {LOCKED: "--locked"}
+      - name: What is in this app, and does it open?
+        run: |
+          bash scripts/android-apps.sh net.gsantner.markor org.andstatus.game2048
+          mkdir -p t/data/app; cp www/android/net.gsantner.markor.apk t/data/app/a.apk
+          time timeout 60 out/ultima-android --sys out/image --data $PWD/t --no-adb --size 1080x1920 --dpi 480 --script "learn /data/app/a.apk"
+          cat t/data/system/box/info; grep -q '^package=net.gsantner.markor' t/data/system/box/info && test -s t/data/system/box/icon.png
+          for a in net.gsantner.markor org.andstatus.game2048; do mkdir -p t2; timeout 90 out/ultima-android www/android/$a.apk --sys out/image --data $PWD/t2 --no-adb --size 1080x1920 --dpi 480 --script "wait 8000; shot ultima-android/target/$a.png; mem" > ultima-android/target/$a.log 2>&1 || echo "$a: $?"; tail -5 ultima-android/target/$a.log | cut -c1-300; done
+      - run: tar --zstd -cf android.tar.zst -C out . && ls -la android.tar.zst
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: android, path: "android.tar.zst\nultima-android/Cargo.lock\nultima-android/target/*.png\nultima-android/target/*.log", if-no-files-found: warn}
