@@ -51,7 +51,8 @@
 "net.osmand.plus",
 "org.isoron.uhabits",
 "org.kiwix.kiwixmobile.standalone",
-"com.beemdevelopment.aegis"
+"com.beemdevelopment.aegis",
+"com.kunzisoft.keepass.libre"
 ],
 "good": [
 "InfinityLoop1309.NewPipeEnhanced",
@@ -288,6 +289,7 @@
 "ch.tichu.counter",
 "ch.tiim.markdown_widget",
 "ch.ulys.k19player",
+"chat.delta.lite",
 "chat.fluffy.fluffychat",
 "chat.psstpsst.app",
 "chat.schildi.android",
@@ -626,6 +628,7 @@
 "com.danilolutz.cubetimer",
 "com.danni.happymoments",
 "com.darkempire78.opencalculator",
+"com.darkrockstudios.app.securecamera",
 "com.darkrockstudios.apps.fasttrack",
 "com.darkrockstudios.apps.hammer.android",
 "com.dasp.worldcup2026",
@@ -3273,6 +3276,7 @@
 "org.ligi.passandroid",
 "org.ligi.survivalmanual",
 "org.linaro.glmark2",
+"org.linphone",
 "org.liri.liri",
 "org.localsend.localsend_app",
 "org.lufebe16.freecell",
