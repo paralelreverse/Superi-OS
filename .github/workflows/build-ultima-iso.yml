@@ -127,7 +127,7 @@ jobs:
         with:
           name: protos-0.1-x86_64.iso
       - if: contains(matrix.install, 'android')
-        run: bash scripts/android-apps.sh net.gsantner.markor org.videolan.vlc
+        run: bash scripts/make-samples.sh && bash scripts/android-apps.sh net.gsantner.markor org.videolan.vlc
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso ${{ matrix.firmware }} ${{ matrix.install }}
         env:
           MEMORY: ${{ matrix.memory || 8192 }}

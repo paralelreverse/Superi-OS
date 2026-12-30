@@ -837,7 +837,7 @@ def android():
     # away with it
     gone = user("busctl", "--user", "--json=short", "call", "org.ultima.Secpak", "/org/ultima/Secpak", "org.ultima.Secpak", "Uninstall", "sb", "android:" + notes, "false")
     check(not os.path.exists(f"{menu}ultima-android-{notes}.desktop") and not os.path.exists(f"{HOME}/.local/share/ultima/android/{notes}"), f"Android: removing the app removes everything of it {gone[1][:300]}")
-    u = window("android-settings", "cosmic-settings android-apps", settle=4)
+    u = window("android-settings", "cosmic-settings open android-apps", settle=4)
     close(u)
     say(user("sh", "-c", "du -sh ~/.local/share/ultima/android/*")[1])
 
