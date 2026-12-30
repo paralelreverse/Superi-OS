@@ -16,7 +16,7 @@ ls /usr/libexec/livesys/sessions.d/
 cat /usr/libexec/livesys/sessions.d/livesys-cosmic
 grep -rl localhost-live /usr/libexec/livesys | xargs -r sed -i "s/localhost-live/protos-live/g"
 sed -i 's/^livesys_session=.*/livesys_session=cosmic/' /etc/sysconfig/livesys
-systemctl enable livesys.service livesys-late.service var-tmp.mount
+systemctl enable livesys.service livesys-late.service var-tmp.mount ultima-live-room.service
 # Jobs that only make sense on an installed system. The hibernation one would try to
 # fill the PC's memory with a swap file.
 for unit in ultima-start-menu.service ultima-emergency-restart.service ultima-hibernate-setup.timer ultima-store-list.timer bootloader-update.service rpm-ostree-countme.timer \
