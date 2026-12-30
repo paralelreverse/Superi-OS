@@ -1,0 +1,15 @@
+name: Temporary - Android box
+on: {push: {branches: [ci/android-box]}}
+permissions: {contents: read}
+jobs:
+  box:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: set -o pipefail; cd ultima-security && cargo test --locked -p ultima-androidbox -p ultima-security-core 2>&1 | tail -90
+        shell: bash
+      - run: cd ultima-security && cargo build --locked --release -p ultima-androidbox && time HOME=$PWD/h XDG_DATA_HOME=$PWD/h/.local/share ./target/release/ultima-androidbox refresh; cp $(find h -name android-list.json) android-list.json; ls -la android-list.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with: {name: box, path: "ultima-security/target/release/ultima-androidbox\nultima-security/android-list.json"}

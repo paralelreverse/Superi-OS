@@ -36,7 +36,8 @@ const THERE: [&str; 13] = [
     "android.software.app_widgets",
     "android.software.webview",
 ];
-/// Apps that change the phone around them, or need a part that is not there.
+/// Apps that change the phone around them, or need a part that is not there. Many list one of these besides what they are:
+/// Element is a messenger that can also call, and KeePassDX brings a keyboard. So one that is anything else as well is shown.
 const NOT_HERE: [&str; 29] = [
     "Accessibility",
     "App Manager",
@@ -68,6 +69,8 @@ const NOT_HERE: [&str; 29] = [
     "Volume",
     "Wallpaper",
 ];
+/// These say nothing about what an app is for.
+const VAGUE: [&str; 8] = ["Connectivity", "Development", "Graphics", "Internet", "Multimedia", "Security", "System", "Writing"];
 const DANGEROUS: [&str; 2] = ["KnownVuln", "NSFW"];
 
 type Local<T> = BTreeMap<String, T>;
@@ -270,9 +273,14 @@ fn fits(v: &Version) -> bool {
         && v.file.sha256.len() == 64
 }
 
+fn is_for_phones(categories: &[String]) -> bool {
+    let phone = |c: &String| NOT_HERE.contains(&c.as_str());
+    categories.iter().any(phone) && categories.iter().all(|c| phone(c) || VAGUE.contains(&c.as_str()))
+}
+
 fn app(package: &str, p: &Package, languages: &[String]) -> Option<App> {
     let m = &p.metadata;
-    if !is_valid_android_package(package) || m.categories.iter().any(|c| NOT_HERE.contains(&c.as_str())) {
+    if !is_valid_android_package(package) || is_for_phones(&m.categories) {
         return None;
     }
     let theirs = |v: &Version| v.manifest.signer.sha256.contains(&m.preferred_signer);
@@ -571,6 +579,14 @@ mod tests {
         assert_eq!((a.pictures.as_slice(), a.site.as_str(), a.updated), (&["/a.png".to_string()][..], "https://x.org", 1_700_000_000));
         assert!(a.internet && !a.files && a.warns == ["Ads"] && a.news == "More" && a.signed == ["bb"]);
         assert!(read_index("{\"packages\":".as_bytes(), &[]).is_err());
+    }
+
+    #[test]
+    fn a_phone_thing_that_is_something_else_too_is_shown() {
+        let phone = |c: &[&str]| is_for_phones(&c.iter().map(|c| c.to_string()).collect::<Vec<_>>());
+        assert!(phone(&["Keyboard & IME"]) && phone(&["Keyboard & IME", "System"]) && phone(&["VPN & Proxy", "Internet", "Security"]));
+        assert!(!phone(&["Messaging", "Phone & SMS"]) && !phone(&["Password & 2FA", "Keyboard & IME"]) && !phone(&["Weather", "Wallpaper"]));
+        assert!(!phone(&["System"]) && !phone(&[]));
     }
 
     #[test]
