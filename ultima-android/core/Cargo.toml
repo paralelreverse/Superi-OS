@@ -1,0 +1,21 @@
+[package]
+name = "tinydroid-core"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[features]
+default = ["trace"]
+trace = []
+# check on a normal machine that every read of a mapped file is announced
+lazy = []
+
+[dependencies]
+miniz_oxide = "0.8"
+zune-jpeg = { version = "0.5", default-features = false, features = ["std", "x86", "scaled"] }
+image-webp = "0.2"
+symphonia-core = "0.5"
+symphonia-codec-aac = "0.5"
+
+[build-dependencies]
+cc = "1"

@@ -756,8 +756,16 @@ if INSTALL.startswith("apps-"):
     time.sleep(3)
     pc.type("curl -s 10.0.2.2:8000/test-apps.py > a.py\n")
     time.sleep(2)
-    open("www/apps.sh", "w").write(f"python3 -I a.py {INSTALL[5:]} > /dev/ttyS0 2>&1\n")
+    open("www/apps.sh", "w").write(f"echo @@ APPS-BEGIN > /dev/ttyS0\npython3 -I a.py {INSTALL[5:]} > /dev/ttyS0 2>&1\n")
     pc.type("curl -s 10.0.2.2:8000/apps.sh > a; sudo bash a\n")
+    end = time.time() + 120 * SLOW
+    while time.time() < end and "@@ APPS-BEGIN" not in read(pc):
+        time.sleep(2)
+    pc.shot("-apps-begin")
+    if "@@ APPS-BEGIN" not in read(pc):
+        need(False, "the test began")
+        pc.off()
+        sys.exit(1)
     end = time.time() + 3000
     while time.time() < end and "@@ APPS-END" not in read(pc) and pc.vm.poll() is None:
         time.sleep(2)

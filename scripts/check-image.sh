@@ -60,8 +60,11 @@ ok "nobody keeps passwords: Backup and others cannot save theirs" test -L /etc/s
 ok "the login screen does not unlock the passwords" grep -rq pam_oo7 /etc/pam.d/cosmic-greeter /usr/lib/pam.d/cosmic-greeter
 ok "Windows programs cannot start: Wine is missing" test -x /usr/bin/wineserver -a -x /usr/libexec/ultima/ultima-windows-run -a -d /usr/lib64/wine-wow64/wine/i386-windows
 ok "Wine still carries its debug data (900 MB)" bash -c "[ $(du -sm /usr/lib64/wine-wow64 | cut -f1) -lt 800 ]"
+ok "Android apps cannot start" bash -c "test -x /usr/bin/ultima-androidbox -a -x /usr/bin/ultima-androidhandler-gui && ldd /usr/lib/ultima-android/ultima-android | grep -c 'not found' | grep -qx 0"
+ok "Android's own files are missing" bash -c "test -s /usr/lib/ultima-android/image/system/framework/framework-res.apk -a -s /usr/lib/ultima-android/NOTICE && ls /usr/lib/ultima-android/image/system/framework/classes-*.idx"
+ok "an .apk does not open" bash -c "grep -q '^application/vnd.android.package-archive=org.ultima.AndroidHandler' /etc/xdg/mimeapps.list && grep -q '\*.xapk' /usr/share/mime/globs2"
 ok "the calculator is missing" test -x /usr/bin/gnome-calculator
-ok "on a processor without F16C the desktop's programs crash as they start" bash -c 'test -x /usr/libexec/ultima/ultima-graphics-env && test -x /usr/lib/systemd/user-environment-generators/60-ultima-graphics && ls /usr/share/vulkan/icd.d/lvp_icd*.json && (. /etc/profile.d/ultima-graphics.sh; grep -qwm1 f16c /proc/cpuinfo && [ -z "${VK_LOADER_DRIVERS_DISABLE:-}" ] || [ "$VK_LOADER_DRIVERS_DISABLE" = "lvp_icd*" ])'
+ok "on a processor without F16C the desktop's programs crash as they start" bash -c 'test -x /usr/libexec/ultima/ultima-old-processor && systemctl is-enabled -q ultima-old-processor.service && ls /usr/share/vulkan/icd.d/lvp_icd.*'
 ok "login services do not know the desktop, so no screenshots" grep -qx XDG_CURRENT_DESKTOP=COSMIC /usr/lib/environment.d/50-protos.conf
 ok "Fedora adds its own app shop next to Flathub" test "$(readlink /etc/systemd/system/flatpak-add-fedora-repos.service)" = /dev/null
 ok "Windows+E does not open Files" grep -q '\[Super\], key: "e"): System(HomeFolder)' /usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults

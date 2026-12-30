@@ -395,6 +395,7 @@ def kept():
 def settings():
     """Presses real switches in Settings and looks at what they write down, and at the screen."""
     u = window("settings", "cosmic-settings")
+    without_ai = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") < 6 << 30     # a PC with 4 GB leaves the AI off
 
     def go(page):
         user("timeout", "20", "cosmic-settings", *page.split())
@@ -458,7 +459,8 @@ def settings():
     go("open ai-internet")
     press("assistant may use the internet", (1051, 203), back=[(1051, 203)])
     go("open file-search")
-    press("search in pictures off", (1051, 278), back=[(1051, 278)])
+    if not without_ai:                             # there the page only leads to where the AI is switched on
+        press("search in pictures off", (1051, 278), back=[(1051, 278)])
     go("accessibility")
     press("high contrast", (1051, 326), back=[(1051, 326)])
     press("invert colours", (1051, 372), back=[(1051, 372)], look=.2)
@@ -501,15 +503,19 @@ def settings():
     shot("set-add-a-person")
     check(do("since") > .02, "Settings: the question for a new person opens")
     go("open reading-aloud")
-    click(881, 348, 1)
-    write("Good morning", 1)
-    click(1038, 348, 3)
-    shot("set-reading-aloud")
-    heard = []
-    for _ in range(20):
-        heard = heard or playing()
-        time.sleep(.4)
-    check(bool(heard), f"Settings: reading aloud makes a sound {heard}")
+    if without_ai:
+        shot("set-reading-aloud")
+        say("Settings: reading aloud is not there without the AI")
+    else:
+        click(881, 348, 1)
+        write("Good morning", 1)
+        click(1038, 348, 3)
+        shot("set-reading-aloud")
+        heard = []
+        for _ in range(20):
+            heard = heard or playing()
+            time.sleep(.4)
+        check(bool(heard), f"Settings: reading aloud makes a sound {heard}")
     write("start menu", 3)
     shot("set-search")
     keys("esc", 1)
@@ -659,6 +665,303 @@ def again(how="gapplication launch org.gnome.DiskUtility", times=80):
 
 def again_menu():
     again("exec gnome-disks")           # the Start menu runs the Exec line
+
+
+ANDROID = "http://10.0.2.2:8000/android/"
+
+
+def android_box(package):
+    """What the box of this app needs now: MB, seconds of processor time so far."""
+    unit = f"app-ultima-android-{package}.scope"
+    out = dict(l.split("=", 1) for l in user("systemctl", "--user", "show", "-p", "MemoryCurrent", "-p", "CPUUsageNSec", "-p", "ActiveState", unit)[1].splitlines() if "=" in l)
+    number = lambda k: int(out[k]) if out.get(k, "").isdigit() else 0
+    return number("MemoryCurrent") >> 20, number("CPUUsageNSec") / 1e9, out.get("ActiveState") == "active"
+
+
+def android_get(package):
+    file = f"{HOME}/Downloads/{package}.apk"
+    user("curl", "-sSf", "--create-dirs", "-o", file, ANDROID + package + ".apk", seconds=120)
+    return file
+
+
+def android_answer(out):
+    lines = [l for l in out.splitlines() if l.startswith("{")]
+    return json.loads(lines[-1]) if lines else {"ok": False, "message": "no answer"}
+
+
+def android_install(package, *allowed):
+    file = android_get(package)
+    t = time.time()
+    code, out, err = user("ultima-androidbox", "look", file, seconds=170)
+    a = android_answer(out)
+    looked = time.time() - t
+    if a["ok"]:
+        b = android_answer(user("ultima-androidbox", "install", a["at"], file, *allowed, seconds=170)[1])
+        a = b if not b["ok"] else a
+    if a["ok"]:
+        icon = f"{HOME}/.local/share/ultima/android/{package}/data/data/system/box/icon.png"
+        check(os.path.getsize(icon) > 400, f"Android: {package} has an icon")      # an empty one has 189 bytes
+    say(f"@@ INSTALL {package}: look {looked:.1f} s, all {time.time() - t:.1f} s {a} {err[-600:] if not a['ok'] else ''}")
+    user("rm", "-f", file)
+    return a
+
+
+def android_open(package, name, settle=12):
+    t = time.time()
+    u = begin(f"gio launch {HOME}/.local/share/applications/ultima-android-{package}.desktop")
+    while time.time() - t < 40 and do("look") < .02:
+        time.sleep(.2)
+    say(f"@@ WINDOW {package}: {time.time() - t:.1f} s")
+    time.sleep(settle)
+    shot(name)
+    return u
+
+
+def android_close(package, u):
+    keys("alt f4", 4)
+    for _ in range(10):
+        if not android_box(package)[2]:
+            break
+        time.sleep(1)
+    gone = not android_box(package)[2]
+    user("systemctl", "--user", "stop", f"app-ultima-android-{package}.scope")
+    close(u)
+    return gone
+
+
+def android_log(package, lines=25):
+    out = subprocess.run(["journalctl", "-b", "--no-pager", "-o", "cat", "_UID=1000"], capture_output=True, text=True).stdout
+    if not lines:                  # everything since this app was started
+        rows = out.splitlines()
+        at = max([i for i, l in enumerate(rows) if f"Started app-ultima-android-{package}" in l] or [len(rows) - 60])
+        for l in rows[at + 1:][:60]:
+            say("   ", l[:400])
+        return
+    for l in [l for l in out.splitlines() if re.search(r"androidbox|panick|FATAL|tinydroid|bwrap|exception", l, re.I)][-lines:]:
+        say("   ", l[:260])
+
+
+def android():
+    """An Android app the way a person uses it: open the file, install, find it in the start menu, write a note, save it."""
+    menu, notes = HOME + "/.local/share/applications/", "net.gsantner.markor"
+    file = android_get(notes)
+    say(user("gio", "mime", "application/vnd.android.package-archive")[1], user("gio", "info", "-a", "standard::content-type", file)[1])
+    t = time.time()
+    u = window("android-ask", f"gio open {file}", settle=0)
+    for _ in range(60):
+        if user("sh", "-c", "ls ~/.local/share/ultima/android/.new-*/data/data/system/box/icon.png")[0] == 0:
+            break
+        time.sleep(.5)
+    say(f"  asks after {time.time() - t:.1f} s")
+    time.sleep(2)
+    shot("android-asks")
+    click(*ANDROID_INSTALL, 1)
+    for _ in range(40):
+        if os.path.exists(f"{menu}ultima-android-{notes}.desktop"):
+            break
+        time.sleep(.5)
+    time.sleep(2)
+    shot("android-installed")
+    check(os.path.exists(f"{menu}ultima-android-{notes}.desktop"), "Android: an .apk from Files is installed and in the menu")
+    close(u)
+    if not os.path.exists(f"{menu}ultima-android-{notes}.desktop"):
+        android_install(notes, "--network")
+    say(read(f"{menu}ultima-android-{notes}.desktop"))
+    say(user("busctl", "--user", "--json=short", "call", "org.ultima.Secpak", "/org/ultima/Secpak", "org.ultima.Secpak", "GetPolicy", "s", "android:" + notes)[1][:700])
+    do("desktop")
+    click(24, 776, 4)
+    write("markor", 4)
+    shot("android-start-menu")
+    t = time.time()
+    keys("ret", 1)
+    while time.time() - t < 30 and not android_box(notes)[2]:
+        time.sleep(.2)
+    time.sleep(12)
+    shot("android-open")
+    mb, s, active = android_box(notes)
+    check(active and do("look") > .02, f"Android: Markor opens from the start menu ({mb} MB, {s:.1f} s of processor time)")
+    android_log(notes, 8 if active else 0)
+    # what the box lets it see
+    pids = subprocess.run(["pgrep", "-f", "^/usr/lib/ultima-android/ultima-android"], capture_output=True, text=True).stdout.split()
+    if pids:
+        r = f"/proc/{pids[-1]}/root"
+        say(subprocess.run(f"ls {r}/ {r}/app {r}/etc {r}/run/user/1000 {r}/tmp; ls {r}/home {r}/var; grep -E 'Cap|NoNew|Seccomp' /proc/{pids[-1]}/status; tr '\\0' '\\n' < /proc/{pids[-1]}/environ", shell=True, capture_output=True, text=True).stdout)
+        check(not os.path.exists(r + "/home") and not os.path.exists(r + "/run/user/1000/bus") and not os.path.exists(r + "/run/user/1000/pulse"), "Android: the box hides the home folder, the message bus and the sound server")
+    # a second start shows the same window
+    before = len(pids)
+    user("ultima-androidbox", "run", notes, seconds=15)
+    pids = subprocess.run(["pgrep", "-f", "^/usr/lib/ultima-android/ultima-android"], capture_output=True, text=True).stdout.split()
+    check(len(pids) == before, f"Android: a second start does not open it twice {before} {len(pids)}")
+    # a text of the person is opened with it, changed and saved; first through the pages that Markor shows only once
+    for _ in range(5):
+        click(733, 517, 2)
+    shot("android-notes")
+    put(HOME + "/Documents/plan.md", "# Plan\n\nold line\n")
+    begin(f"ultima-androidbox run {notes} {HOME}/Documents/plan.md")
+    time.sleep(8)
+    shot("android-file")
+    click(640, 430, 2)
+    keys("ctrl end", 1)
+    write("written on the phone", 2)
+    shot("android-file-typed")
+    keys("alt left", 4)
+    shot("android-file-back")
+    time.sleep(6)
+    say(user("sh", "-c", f"ls -la ~/.local/share/ultima/android/{notes}/data/storage/emulated/0/Opened; cat ~/Documents/plan.md")[1])
+    android_log(notes, 0)
+    check("written on the phone" in read(HOME + "/Documents/plan.md"), "Android: what the app saves lands in the file of the person")
+    c = android_box(notes)[1]
+    time.sleep(20)
+    say(f"@@ IDLE {notes}: {(android_box(notes)[1] - c) / 20 * 100:.1f} % of one processor")
+    u = begin("true")
+    check(android_close(notes, u), "Android: Alt+F4 ends the app and its box")
+    # sound, and the window of a video
+    if android_install("org.videolan.vlc", "--files")["ok"]:
+        samples("Music", "song.mp3")
+        samples("Videos", "video-h264.mp4")
+        u = begin(f"ultima-androidbox run org.videolan.vlc {HOME}/Videos/video-h264.mp4")
+        time.sleep(14)
+        shot("android-video-tips")
+        click(*VLC_TIPS, 3)
+        shot("android-video")
+        heard = playing()
+        check("VLC" in heard, f"Android: VLC plays a film with sound {heard}")
+        android_log("org.videolan.vlc", 0)
+        keys("f11", 3)
+        shot("android-video-full")
+        keys("esc", 2)
+        android_close("org.videolan.vlc", u)
+        check(not playing(), f"Android: the sound ends with the app {playing()}")
+        u = android_open("org.videolan.vlc", "android-vlc")
+        android_close("org.videolan.vlc", u)
+    # away with it
+    gone = user("busctl", "--user", "--json=short", "call", "org.ultima.Secpak", "/org/ultima/Secpak", "org.ultima.Secpak", "Uninstall", "sb", "android:" + notes, "false")
+    check(not os.path.exists(f"{menu}ultima-android-{notes}.desktop") and not os.path.exists(f"{HOME}/.local/share/ultima/android/{notes}"), f"Android: removing the app removes everything of it {gone[1][:300]}")
+    u = window("android-settings", "cosmic-settings android-apps", settle=4)
+    close(u)
+    say(user("sh", "-c", "du -sh ~/.local/share/ultima/android/*")[1])
+
+
+# The button "Install" in the window for an .apk.
+ANDROID_INSTALL = (443, 423)
+# VLC shows what its player can do and waits until this is closed.
+VLC_TIPS = (465, 165)
+
+
+def android_apps():
+    """Which of the well-known free apps open and stay open, and what do they need?"""
+    apps = [l.split("|") for l in urllib.request.urlopen(ANDROID + "apps").read().decode().split("\n") if l]
+    good = 0
+    for package, code, size in apps:
+        name = package.split(".")[-1]
+        a = android_install(package, "--network")
+        if not a["ok"]:
+            check(False, f"Android: {name} is installed {a}")
+            continue
+        u = android_open(package, f"android-{name}-a", settle=14)
+        click(640, 590, 5)
+        shot(f"android-{name}-b")
+        mb, s, active = android_box(package)
+        time.sleep(10)
+        idle = (android_box(package)[1] - s) * 10
+        seen = do("look")
+        ended = android_close(package, u)
+        say(f"@@ APP {name}: {int(size) >> 20} MB file, {mb} MB of memory, {s:.0f} s of processor time to open, idle {idle:.0f} %")
+        good += active and seen > .02
+        check(active and seen > .02, f"Android: {name} opens and stays open")
+        check(ended, f"Android: {name} can be closed")
+        android_log(package, 8 if active else 0)
+    say(f"@@ GOOD {good} of {len(apps)}")
+    say(subprocess.run("journalctl -b --no-pager -o cat | grep -iE 'avc: *denied|segfault|oom' | tail -8; free -m", shell=True, capture_output=True, text=True).stdout)
+
+
+def pausing():
+    """On battery, an app nobody has looked at for ten minutes stands still until it is needed. Music goes on."""
+    fake = "/run/fake-power/BAT0"
+    os.makedirs(fake)
+    for name, value in {"type": "Battery", "status": "Discharging", "power_now": "9000000", "present": "1", "capacity": "60"}.items():
+        with open(f"{fake}/{name}", "w") as f:
+            f.write(value + "\n")
+    subprocess.run(["mount", "--bind", "/run/fake-power", "/sys/class/power_supply"])
+    tracked = lambda: json.loads(json.loads(user("busctl", "--user", "--json=short", "call", "org.ultima.Freezer", "/org/ultima/Freezer", "org.ultima.Freezer", "ListTrackedJson")[1] or '{"data": ["[]"]}')["data"][0])
+    quiet, loud = "net.gsantner.markor", "org.videolan.vlc"
+    say(android_install(quiet), android_install(loud, "--files"))
+    samples("Videos", "video-h264.mp4")
+    film = f"{HOME}/Videos/long.mp4"      # half an hour
+    user("ffmpeg", "-loglevel", "error", "-stream_loop", "29", "-i", f"{HOME}/Videos/video-h264.mp4", "-c", "copy", film, seconds=100)
+    begin(f"ultima-androidbox run {loud} {film}")
+    time.sleep(16)
+    click(*VLC_TIPS, 4)
+    shot("pausing-film")
+    check(any("VLC" in x for x in playing()), f"Pausing: the film plays {playing()}")
+    begin(f"ultima-androidbox run {quiet}")
+    time.sleep(10)
+    check(any(a["app_id"] == "android:" + quiet and a["focused"] for a in (time.sleep(16), tracked())[1]), f"Pausing: the app in front is known {tracked()}")
+    begin("cosmic-term")
+    time.sleep(5)
+    keys("meta_l m", 3)            # over the whole screen: only what nobody sees may stand still
+    shot("pausing-begin")
+    stopped = lambda p: read(f"/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-ultima-android-{p}.scope/cgroup.freeze").strip()
+    t = time.time()
+    while time.time() - t < 720 and stopped(quiet) != "1":
+        time.sleep(10)
+        if int(time.time() - t) % 120 < 10:
+            say(f"  {time.time() - t:.0f} s", tracked(), playing())
+    say(tracked())
+    check(stopped(quiet) == "1", f"Pausing: an app without attention stands still after {time.time() - t:.0f} s")
+    check(stopped(loud) == "0", f"Pausing: one that plays sound goes on {playing()}")
+    t = time.time()
+    user("ultima-androidbox", "run", quiet, seconds=15)
+    while time.time() - t < 20 and stopped(quiet) != "0":
+        time.sleep(.1)
+    check(stopped(quiet) == "0", f"Pausing: it goes on when it is opened again ({time.time() - t:.1f} s)")
+    time.sleep(3)
+    shot("pausing-end")
+    say(user("journalctl", "--user", "-u", "ultima-freezer", "-b", "--no-pager", "-o", "cat")[1][-1500:])
+
+
+def listening():
+    """An app nobody sees cannot start to listen to the microphone, a call that has begun goes on."""
+    app = "org.gnome.Calculator"           # as if it came from the Store
+    put(".local/share/applications/listening.desktop", f"[Desktop Entry]\nType=Application\nName=Listening\nNoDisplay=true\nExec=gnome-calculator\nStartupWMClass={app}\nX-Flatpak={app}\n")
+    user("pactl", "load-module", "module-null-sink", "sink_name=there")
+    user("pactl", "set-default-source", "there.monitor")
+
+    def record(n):
+        begin(f"systemd-run --user --scope --collect --unit=app-flatpak-{app}-{n} parec -d there.monitor --client-name=try-{n} > /dev/null")
+        time.sleep(4)
+
+    def muted():
+        """Name of each recording and whether it is muted."""
+        out = user("pactl", "list", "source-outputs")[1]
+        return {m[2]: m[1] == "yes" for m in re.finditer(r"Mute: (yes|no).*?application.name = \"([^\"]*)", out, re.S)}
+
+    def rule(mode):
+        user("busctl", "--user", "call", "org.ultima.PermGuard", "/org/ultima/PermGuard", "org.ultima.PermGuard", "SetMicPolicy", "ss", app, mode)
+        time.sleep(3)
+
+    window("listening-app", "gnome-calculator", settle=5)
+    record(1)
+    check(muted() == {"try-1": False}, f"Microphone: an app in front is heard {muted()}")
+    begin("cosmic-term")
+    time.sleep(5)
+    keys("meta_l m", 8)
+    shot("listening-behind")
+    record(2)
+    check(muted() == {"try-1": False, "try-2": True}, f"Microphone: the call goes on, but nobody starts to listen in secret {muted()}")
+    begin("gnome-calculator")     # it is running, so this shows its window
+    time.sleep(6)
+    shot("listening-front")
+    if any(muted().values()):
+        keys("alt tab", 5)
+    check(muted() == {"try-1": False, "try-2": False}, f"Microphone: back in front it is heard {muted()}")
+    rule("deny")
+    record(3)
+    check(muted() == {"try-1": True, "try-2": True, "try-3": True}, f"Microphone: never means never {muted()}")
+    rule("focused_only")
+    check(not any(muted().values()), f"Microphone: allowed again {muted()}")
+    say(user("pactl", "list", "clients")[1][-3000:])
+    say(user("journalctl", "--user", "-u", "ultima-perm-guard", "-b", "--no-pager", "-o", "cat")[1][-1500:])
 
 
 def saving():
@@ -1097,7 +1400,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people", "again", "again_menu"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people", "again", "again_menu", "android", "android_apps", "pausing", "listening"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")

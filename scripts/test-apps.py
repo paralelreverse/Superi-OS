@@ -137,7 +137,7 @@ SETTINGS = ["open connections", "wired", "wireless", "bluetooth", "vpn", "open h
             "open devices", "mouse", "touchpad", "keyboard", "open printers", "open controllers",
             "open display-section", "displays", "open brightness", "open sound-section", "sound", "open system-sounds",
             "open notifications", "open hub", "open personalisation", "wallpaper", "appearance", "open start-menu", "panel", "window-management", "workspaces", "open theme-packs",
-            "open apps", "open all-apps", "default-apps", "startup-apps", "open background", "open windows-apps", "legacy-applications",
+            "open apps", "open all-apps", "default-apps", "startup-apps", "open background", "open windows-apps", "open android-apps", "legacy-applications",
             "open security", "open app-permissions", "open firewall", "open protection",
             "open accounts", "users", "open parental", "open cloud", "open ai", "open assistant", "open ai-internet", "open file-search",
             "open accessibility-section", "accessibility", "accessibility-magnifier", "accessibility-osk", "open reading-aloud",

@@ -138,7 +138,7 @@ pub fn parse_desktop_file_from_source(
 
     let is_windows_override = ultima_app_id
         .as_deref()
-        .is_some_and(|aid| aid.starts_with("bottle:") || aid.starts_with("umu:"));
+        .is_some_and(|aid| ["bottle:", "umu:", "android:"].iter().any(|k| aid.starts_with(k)));
     let is_system_app = from_system_dir && !is_windows_override;
 
     Some(DesktopAppEntry {

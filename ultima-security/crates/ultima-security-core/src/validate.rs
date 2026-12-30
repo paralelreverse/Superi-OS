@@ -28,8 +28,11 @@ pub fn is_valid_flatpak_app_id(id: &str) -> bool {
     elements.len() >= 2 && elements.iter().all(|e| is_id_element(e))
 }
 
-/// App IDs used in Ultima policies: a Flatpak ID, or `bottle:<slug>` / `umu:<slug>`.
+/// App IDs used in Ultima policies: a Flatpak ID, `bottle:<slug>`, `umu:<slug>` or `android:<package>`.
 pub fn is_valid_policy_app_id(id: &str) -> bool {
+    if let Some(package) = id.strip_prefix("android:") {
+        return is_valid_android_package(package);
+    }
     if let Some(slug) = id
         .strip_prefix("bottle:")
         .or_else(|| id.strip_prefix("umu:"))
@@ -43,6 +46,16 @@ pub fn is_valid_policy_app_id(id: &str) -> bool {
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
     }
     is_valid_flatpak_app_id(id)
+}
+
+/// The name of an Android app, e.g. `org.videolan.vlc`. Android's own rule, so it is always safe
+/// as a single file name and in the name of a systemd unit.
+pub fn is_valid_android_package(name: &str) -> bool {
+    name.len() <= 200
+        && name.contains('.')
+        && name.split('.').all(|part| {
+            part.starts_with(|c: char| c.is_ascii_alphabetic()) && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
 }
 
 /// Relative cgroup v2 path under `/sys/fs/cgroup`, e.g.

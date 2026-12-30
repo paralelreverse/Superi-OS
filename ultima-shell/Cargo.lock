@@ -5395,6 +5395,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultima-androidhandler-gui"
+version = "0.1.0"
+dependencies = [
+ "libcosmic",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "ultima-applet-control-dashboard"
 version = "0.1.0"
 dependencies = [

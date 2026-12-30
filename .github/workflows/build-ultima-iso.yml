@@ -108,7 +108,11 @@ jobs:
           - {firmware: uefi, install: ai, memory: 10240, screen: VGA}
           - {firmware: uefi, install: ai, memory: 4096, screen: VGA}
           # A PC from before 2013 without a graphics driver: the desktop must not need newer instructions.
-          - {firmware: uefi, install: "apps-use:panel", pc: " old processor", cpu: Westmere}
+          - {firmware: uefi, install: "apps-use:panel", as: panel, pc: " old processor", cpu: Westmere}
+          - {firmware: uefi, install: "installed-use:panel", as: panel-installed, pc: " old processor", cpu: Westmere}
+          # Android apps: installed from a file, used and removed; on the owner's kind of PC as well.
+          - {firmware: uefi, install: "installed-use:android", as: android}
+          - {firmware: uefi, install: "installed-use:android", as: android, pc: " 4 GB", memory: 4096, cpu: Westmere, slow: 2}
           # The owner's test PC: 4 GB of memory, a hard disk, and a processor without AVX and F16C.
           - {firmware: uefi, install: text, pc: " 4 GB", memory: 4096, cpu: Westmere, slow: 2, disk: ",throttling.bps-total=90000000,throttling.iops-total=150", stick: ",throttling.bps-total=40000000"}
     steps:
@@ -122,6 +126,8 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: protos-0.1-x86_64.iso
+      - if: contains(matrix.install, 'android')
+        run: bash scripts/android-apps.sh net.gsantner.markor org.videolan.vlc
       - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso ${{ matrix.firmware }} ${{ matrix.install }}
         env:
           MEMORY: ${{ matrix.memory || 8192 }}
@@ -133,7 +139,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vm-${{ matrix.firmware }}-${{ matrix.cpu && 'old-processor' || matrix.install }}-${{ matrix.memory || 8192 }}
+          name: vm-${{ matrix.firmware }}-${{ matrix.cpu && 'old-processor-' || '' }}${{ matrix.as || matrix.install }}-${{ matrix.memory || 8192 }}
           path: |
             shots
             serial-*.log

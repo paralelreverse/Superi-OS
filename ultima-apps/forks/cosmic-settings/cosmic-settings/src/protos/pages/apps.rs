@@ -19,6 +19,7 @@ fn kind(id: &str) -> &'static str {
     match id.split_once(':').map(|(k, _)| k) {
         Some("bottle") => "BottlesWine",
         Some("umu") => "UmuGame",
+        Some("android") => "Android",
         _ => "Flatpak",
     }
 }
@@ -29,7 +30,7 @@ fn standard_policy(id: &str) -> Json {
     json!({
         "app_id": id,
         "runtime": kind,
-        "network_enabled": kind != "BottlesWine",
+        "network_enabled": kind != "BottlesWine" && kind != "Android",
         "storage_preset": if kind == "UmuGame" { json!({"CustomFolder": "~/Games"}) } else { json!("NoFiles") },
         "persist_compat_reset": false,
         "mic_policy": "FocusedOnly",
@@ -40,14 +41,14 @@ fn standard_policy(id: &str) -> Json {
     })
 }
 
-/// Entries that the Windows apps get in the menu: (id, name).
-fn windows_entries() -> Vec<(String, String)> {
+/// Entries that Windows and Android apps get in the menu: (id, name).
+fn menu_entries(prefix: &str) -> Vec<(String, String)> {
     let dir = dirs::data_dir().unwrap_or_default().join("applications");
     let mut found = Vec::new();
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         // "--" marks further programs of the same app.
         let file = e.file_name().to_string_lossy().into_owned();
-        if !file.starts_with("ultima-winapp-") || file.contains("--") {
+        if !file.starts_with(prefix) || !file.ends_with(".desktop") || file.contains("--") {
             continue;
         }
         let text = std::fs::read_to_string(e.path()).unwrap_or_default();
@@ -59,11 +60,40 @@ fn windows_entries() -> Vec<(String, String)> {
     found
 }
 
+const WINDOWS: &str = "ultima-winapp-";
+const ANDROID: &str = "ultima-android-";
+
+/// The name of its picture. Flatpaks call it like the app, the others say it in their menu entry.
+fn picture(id: &str) -> String {
+    let file = match id.split_once(':') {
+        Some(("android", package)) => format!("{ANDROID}{package}.desktop"),
+        Some((_, slug)) => format!("{WINDOWS}{slug}.desktop"),
+        None => return id.to_string(),
+    };
+    let text = std::fs::read_to_string(dirs::data_dir().unwrap_or_default().join("applications").join(file)).unwrap_or_default();
+    text.lines().find_map(|l| l.strip_prefix("Icon=")).unwrap_or("application-x-executable").to_string()
+}
+
+/// What is said beside the name.
+fn origin(id: &str) -> String {
+    match kind(id) {
+        "Android" => "Android app".into(),
+        "Flatpak" => String::new(),
+        _ => "Windows app".into(),
+    }
+}
+
+/// Android apps get neither a microphone nor a camera here, so there is nothing to allow.
+fn has(id: &str, key: &str) -> bool {
+    kind(id) != "Android" || !matches!(key, "mic_policy" | "camera_policy")
+}
+
 /// Every app that is not part of the system: id and name.
 pub async fn names() -> BTreeMap<String, String> {
     let list = out("flatpak", &["list", "--app", "--columns=application,name"]).await.unwrap_or_default();
     let mut all = parse_list(&list);
-    all.extend(windows_entries());
+    all.extend(menu_entries(WINDOWS));
+    all.extend(menu_entries(ANDROID));
     all
 }
 
@@ -128,7 +158,7 @@ pub async fn all(arg: String) -> Vec<Group> {
     if arg.is_empty() {
         let items: Vec<Item> = apps
             .iter()
-            .map(|a| item(a.id.as_str(), a.name.as_str(), "", Control::Enter(if a.id.contains(':') { "Windows app".into() } else { String::new() })).icon(a.id.as_str()))
+            .map(|a| item(a.id.as_str(), a.name.as_str(), "", Control::Enter(origin(&a.id))).icon(picture(&a.id)))
             .collect();
         let own = note("Apps of the system", "Files, Photos, Settings and so on belong to ProtOS and stay. All others can be removed here.");
         return if items.is_empty() {
@@ -141,7 +171,7 @@ pub async fn all(arg: String) -> Vec<Group> {
         return vec![group("", vec![note("This app is no longer installed", "")])];
     };
     let p = &app.policy;
-    let windows = app.id.contains(':');
+    let windows = matches!(kind(&app.id), "BottlesWine" | "UmuGame");
     let yes = |key: &str| p[key].as_bool().unwrap_or(false);
     let mut may = vec![
         item("network_enabled", "Internet", "", Control::Toggle(yes("network_enabled"))),
@@ -150,6 +180,7 @@ pub async fn all(arg: String) -> Vec<Group> {
         item("camera_policy", "Camera", "", choice(&MIC_CAMERA, &p["camera_policy"])),
         item("background_access", "Run in the background", "", Control::Toggle(yes("background_access"))),
     ];
+    may.retain(|i| has(&app.id, &i.id));
     if windows {
         may.push(item("usb_devices_enabled", "USB devices", "For programs that need a dongle or a device", Control::Toggle(yes("usb_devices_enabled"))));
     }
@@ -204,7 +235,7 @@ pub async fn permissions(arg: String) -> Vec<Group> {
     };
     if arg.is_empty() {
         let allowed = |key: &str| {
-            let n = apps.iter().filter(|a| !matches!(&a.policy[key], Json::Bool(false)) && a.policy[key] != "Deny" && a.policy[key] != "NoFiles").count();
+            let n = apps.iter().filter(|a| has(&a.id, key) && !matches!(&a.policy[key], Json::Bool(false)) && a.policy[key] != "Deny" && a.policy[key] != "NoFiles").count();
             match n {
                 0 => "Nobody".to_string(),
                 1 => "1 app".to_string(),
@@ -215,13 +246,14 @@ pub async fn permissions(arg: String) -> Vec<Group> {
     }
     let items: Vec<Item> = apps
         .iter()
+        .filter(|a| has(&a.id, &arg))
         .map(|a| {
             let control = match arg.as_str() {
                 "mic_policy" | "camera_policy" => choice(&MIC_CAMERA, &a.policy[&arg]),
                 "storage_preset" => files_choice(&a.policy),
                 _ => Control::Toggle(a.policy[&arg].as_bool().unwrap_or(false)),
             };
-            item(a.id.as_str(), a.name.as_str(), "", control).icon(a.id.as_str())
+            item(a.id.as_str(), a.name.as_str(), "", control).icon(picture(&a.id))
         })
         .collect();
     if items.is_empty() {
@@ -243,7 +275,7 @@ pub async fn background(_: String) -> Vec<Group> {
     };
     let mut items: Vec<Item> = apps
         .iter()
-        .map(|a| item(a.id.as_str(), a.name.as_str(), "", Control::Toggle(a.policy["background_access"].as_bool().unwrap_or(false))).icon(a.id.as_str()))
+        .map(|a| item(a.id.as_str(), a.name.as_str(), "", Control::Toggle(a.policy["background_access"].as_bool().unwrap_or(false))).icon(picture(&a.id)))
         .collect();
     if items.is_empty() {
         items.push(note("No apps added yet", "Apps from the Store appear here."));
@@ -263,7 +295,7 @@ pub async fn background_act(_: String, id: String, value: Value) -> Result<Strin
 // ------------------------------------------------------------------- Windows and family
 
 pub async fn windows(_: String) -> Vec<Group> {
-    let mut items: Vec<Item> = windows_entries().into_iter().map(|(_, name)| item("", name, "", Control::None)).collect();
+    let mut items: Vec<Item> = menu_entries(WINDOWS).into_iter().map(|(_, name)| item("", name, "", Control::None)).collect();
     if items.is_empty() {
         items.push(note("No Windows apps yet", "Open an .exe or .msi file in Files, or look under Windows apps in the Store."));
     }
@@ -273,6 +305,19 @@ pub async fn windows(_: String) -> Vec<Group> {
 
 pub async fn windows_act(_: String, _: String, _: Value) -> Result<String, String> {
     start("bottles", &[]);
+    Ok(String::new())
+}
+
+pub async fn android(_: String) -> Vec<Group> {
+    let mut items: Vec<Item> = menu_entries(ANDROID).into_iter().map(|(id, name)| item("", name, "", Control::None).icon(picture(&id))).collect();
+    if items.is_empty() {
+        items.push(note("No Android apps yet", "Open an .apk file in Files. F-Droid (f-droid.org) has thousands of free ones."));
+    }
+    let limits = note("What does not work", "Google Play and apps that need it, the camera, the microphone and Bluetooth. What an app may do is under All apps.");
+    vec![group("", items), group("", vec![limits])]
+}
+
+pub async fn android_act(_: String, _: String, _: Value) -> Result<String, String> {
     Ok(String::new())
 }
 
@@ -300,6 +345,9 @@ mod tests {
     fn standard_rules_and_choices() {
         let p = standard_policy("bottle:Games:Notepad");
         assert_eq!((p["runtime"].as_str(), p["network_enabled"].as_bool()), (Some("BottlesWine"), Some(false)));
+        let p = standard_policy("android:org.x.App");
+        assert_eq!((p["runtime"].as_str(), p["network_enabled"].as_bool()), (Some("Android"), Some(false)));
+        assert!(!has("android:org.x.App", "mic_policy") && has("android:org.x.App", "network_enabled") && has("org.x.App", "mic_policy"));
         let p = standard_policy("umu:1");
         assert!(matches!(files_choice(&p), Control::Choice { selected: Some(5), .. }));
         let p = standard_policy("org.x.App");

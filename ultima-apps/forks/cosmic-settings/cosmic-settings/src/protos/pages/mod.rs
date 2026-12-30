@@ -51,6 +51,7 @@ static PAGES: &[Def] = &[
     page!("all-apps", "view-app-grid-symbolic", "All apps", "Permissions, and uninstalling", "remove delete uninstall programs", false, apps::all, apps::act),
     page!("background", "media-playback-pause-symbolic", "Run in the background", "Which apps go on working when you don't look at them", "freeze pause battery", false, apps::background, apps::background_act),
     page!("windows-apps", "application-x-executable-symbolic", "Windows apps", "Programs made for Windows", "exe msi bottles wine", false, apps::windows, apps::windows_act),
+    page!("android-apps", "phone-symbolic", "Android apps", "Apps made for phones", "apk f-droid tinydroid", false, apps::android, apps::android_act),
     // Security
     page!("app-permissions", "security-high-symbolic", "App permissions", "Who may use the camera, microphone, internet and your files", "privacy camera microphone internet files", false, apps::permissions, apps::permissions_act),
     page!("firewall", "network-server-symbolic", "Firewall", "Who can reach this PC over the network", "ports public home", false, security::firewall, security::firewall_act),

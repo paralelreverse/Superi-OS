@@ -13,6 +13,7 @@ name = "ultima-netguard-helper"
 path = "src/bin/ultima-netguard-helper.rs"
 
 [dependencies]
+ultima-freezer = { path = "../ultima-freezer" }
 ultima-security-core = { path = "../ultima-security-core" }
 serde.workspace = true
 serde_json.workspace = true

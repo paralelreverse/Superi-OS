@@ -27,7 +27,6 @@ ProtOS is an opinionated, privacy-first, modular Linux desktop distribution buil
 - Windows dual-boot partition shrinker or native-swap migration tooling. (The `.exe` install handler moved to Phase 3 on 2026-12-20; see `docs/windows-apps.md`.)
 - WinBoat / Windows KVM virtualization (permanently dropped from core scope).
 - Visual Computer Use (PipeWire ScreenCast + `libei` pixel clicking).
-- Android App Support / Waydroid / Android Translation Layer (`ATL`).
 
 ---
 
@@ -171,7 +170,7 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 - `clicks`, `text`, `look`, `ai`: starts the live system, installs it by clicking or by text, starts the installed system.
 - `windows-clicks` (over Windows), `beside-clicks` (next to Windows, which is made smaller).
 - `apps-open`, `apps-settings`, `apps-files`: opens every app, every Settings page and every kind of file.
-- `apps-use:text|files|media|others|plan|store|panel|backup|saving|windows|overview|closing|settings|helping|people`: uses the apps. `installed-…` does it on the installed system, `basic-…` in basic graphics (no 3D driver).
+- `apps-use:text|files|media|others|plan|store|panel|backup|saving|windows|overview|closing|settings|helping|people|android|android_apps|pausing|listening`: uses the apps. `installed-…` does it on the installed system, `basic-…` in basic graphics (no 3D driver).
 - `encrypted-clicks`: an encrypted disk. `installed-update`: an update, going back, and an update that is broken on purpose.
 
 **Learned the hard way:**
@@ -193,14 +192,17 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 - COSMIC gives every new window the keyboard. `comp-blur.py` leaves it alone for small windows without a title of Windows programs, or typed letters get lost.
 - `firewall-cmd --state` asks for the administrator's password, `--get-default-zone` does not.
 - A drop-down inside a clickable row of Settings opens in the wrong place (libcosmic); use `popup_dropdown`.
-- The desktop's programs draw with Vulkan. Mesa's software Vulkan lacks 16-bit floats on processors without F16C (most from before 2013), and every COSMIC program crashes there as it starts. `ultima-graphics-env` switches the software driver off on them, so they draw with OpenGL. `CPU=Westmere scripts/test-live-iso.py ...` tests on such a processor.
+- The desktop's programs draw with Vulkan. Mesa's software Vulkan lacks 16-bit floats on processors without F16C (most from before 2013), and every COSMIC program crashes there as it starts. `ultima-old-processor.service` hides that driver on them, and they draw with OpenGL. The setting `VK_LOADER_DRIVERS_DISABLE` is no use: COSMIC's programs replace it with their own. Tests with `CPU=Westmere` show it.
+- `ultima-freezer` pauses an app only if its windows are known and none can be seen (`focus.rs`). The window manager throws out a paused program as soon as the mouse moves over its window: it does not read its messages.
+- Who plays or records is decided by the process group and the sandbox (`sound.rs`), never by the name a program gives itself.
 - COSMIC's Terminal, panel and window manager are built from their own source with a small repair each (`ultima-image/build/*.py`). The build stops if a new version no longer fits the repair.
 
 **Moving from Windows** (`docs/port-app.md`): `ProtOS-Setup.exe` (`windows-setup/`, built with the ISO) installs from within Windows without a USB stick; the app "From Windows" (`ultima-from-windows`, `ultima-security/crates/ultima-port`) shows files and runs programs of the Windows on the same PC, moves everything over and deletes Windows. `scripts/test-windows-setup.ps1` and then `setup-clicks` go the whole way.
+
+**Android apps:** `ultima-android/` runs one app in one window, without a virtual machine. It is a changed copy of the last version of Tinydroid under the Apache License. Nothing may be taken from later versions (see its README). `ultima-androidbox` (`ultima-security`) installs an `.apk` and starts each app in a box of its own: no home folder, no message bus, no sound server; notifications, web pages and sound go through a pipe. `ultima-androidhandler-gui` (`ultima-shell`) is the window that asks. Rules and removal are under Settings, Apps, like for all other apps (`android:<package>`). Lessons: `ultima-android` packs away its own memory, so nothing in it may call the kernel past the C functions that `host/src/unix/page.rs` replaces (rustix is built with `use-libc` for that; else "Bad address"). A file opened with an app is a copy in `Opened/<folder>/`, which comes back when the app has saved it, also after the app was closed. Test typing with a real keyboard layout: `wtype` sends its first letter as Esc.
 
 **What remains:**
 1. Results from the real test PC (Gigabyte GB-BACE-3160, 4 GB, hard drive): speed, sound, Wi-Fi, Bluetooth, sleep.
 2. Updates for installed PCs need a signing key that only the owner can create (see Known blockers). Updating itself is tested (`installed-update`), with an image of the test.
 3. The drivers of NVIDIA and Broadcom (`wl`) do not load with Secure Boot on: they need a key of our own, which only the owner can create.
-4. Android apps do not run yet.
-5. The name ProtOS has to be checked before a public release.
+4. The name ProtOS has to be checked before a public release.

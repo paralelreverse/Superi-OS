@@ -16,3 +16,5 @@ tokio.workspace = true
 zbus.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+cosmic-protocols = { git = "https://github.com/pop-os/cosmic-protocols", default-features = false, features = ["client"] }
+wayland-client = "0.31"

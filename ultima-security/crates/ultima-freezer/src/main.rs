@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultima_freezer::cgroup::{
-    set_cgroup_freeze, should_freeze, thaw_all_for_sleep, TrackedAppCgroup,
+    set_cgroup_freeze, should_freeze, thaw_all_for_sleep, written, TrackedAppCgroup, BUSY_WRITING,
 };
+use ultima_freezer::focus::Look;
 use ultima_freezer::monitor::{
     detect_active_audio_apps, read_battery_power_state, scan_app_slice_cgroups,
 };
@@ -50,6 +51,8 @@ trait Login1Manager {
 
 struct FreezerState {
     focus_tracking_online: bool,
+    /// Apps with a window.
+    windows: BTreeMap<String, Look>,
     background_access_prefs: HashMap<String, bool>,
     tracked: Vec<TrackedAppCgroup>,
 }
@@ -60,26 +63,6 @@ struct FreezerService {
 
 #[interface(name = "org.ultima.Freezer")]
 impl FreezerService {
-    fn notify_focus_changed(&self, app_id: &str, focused: bool) -> bool {
-        let mut guard = self.state.lock().expect("freezer lock");
-        guard.focus_tracking_online = true;
-        for app in &mut guard.tracked {
-            if app.app_id == app_id {
-                app.focused = focused;
-                if focused {
-                    app.unfocused_for = Duration::ZERO;
-                    if app.frozen {
-                        let _ = set_cgroup_freeze(&app.cgroup_dir, false);
-                        app.frozen = false;
-                    }
-                }
-            } else if focused {
-                app.focused = false;
-            }
-        }
-        true
-    }
-
     fn get_frozen_count(&self) -> u32 {
         let guard = self.state.lock().expect("freezer lock");
         guard.tracked.iter().filter(|a| a.frozen).count() as u32
@@ -156,9 +139,50 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let state = Arc::new(Mutex::new(FreezerState {
         focus_tracking_online: false,
+        windows: BTreeMap::new(),
         background_access_prefs,
         tracked: Vec::new(),
     }));
+
+    // Who is in front? Asked again if the window manager starts anew.
+    let focus_state = state.clone();
+    std::thread::spawn(move || loop {
+        let tell = |now: BTreeMap<String, Look>| {
+            let mut guard = focus_state.lock().expect("freezer lock");
+            guard.focus_tracking_online = true;
+            for app in &mut guard.tracked {
+                let state = now.get(&app.app_id).copied();
+                app.window_known |= state.is_some();
+                app.focused = state.is_some_and(|l| l.visible);
+                if app.focused {
+                    app.unfocused_for = Duration::ZERO;
+                    if app.frozen {
+                        let _ = set_cgroup_freeze(&app.cgroup_dir, false);
+                        app.frozen = false;
+                    }
+                }
+            }
+            guard.windows = now;
+        };
+        let why = ultima_freezer::focus::watch(tell);
+        {
+            let mut guard = focus_state.lock().expect("freezer lock");
+            guard.focus_tracking_online = false;
+            thaw_all_for_sleep(&mut guard.tracked);
+        }
+        tracing::warn!("Nobody says which window is in use, so no app is paused: {why:?}");
+        std::thread::sleep(Duration::from_secs(20));
+    });
+
+    // A paused app cannot save anything, so none may be left behind when the session ends.
+    let end_state = state.clone();
+    tokio::spawn(async move {
+        use tokio::signal::unix::{signal, SignalKind};
+        let (Ok(mut term), Ok(mut int)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt())) else { return };
+        tokio::select! { _ = term.recv() => {}, _ = int.recv() => {} }
+        thaw_all_for_sleep(&mut end_state.lock().expect("freezer lock").tracked);
+        std::process::exit(0);
+    });
 
     // Spawn mandatory system D-Bus PrepareForSleep listener defending against systemd#37590.
     let sleep_state = state.clone();
@@ -193,11 +217,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     loop {
         tick.tick().await;
         let power = read_battery_power_state(Path::new("/sys/class/power_supply"));
-        let audio_apps = detect_active_audio_apps();
+        // On mains nothing is paused, so there is nothing to look after either.
+        let audio_apps = if power.on_battery { detect_active_audio_apps() } else { Default::default() };
         let scopes = scan_app_slice_cgroups(uid);
 
         let mut guard = state.lock().expect("freezer lock");
         let focus_online = guard.focus_tracking_online;
+        guard.tracked.retain(|a| a.cgroup_dir.exists());
         for (app_id, dir) in scopes {
             if !guard.tracked.iter().any(|a| a.cgroup_dir == dir) {
                 let bg = guard
@@ -205,15 +231,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .get(&app_id)
                     .copied()
                     .unwrap_or(false);
+                let window = guard.windows.get(&app_id).copied();
                 guard.tracked.push(TrackedAppCgroup {
                     app_id,
                     cgroup_dir: dir,
-                    focused: false,
+                    focused: window.is_some_and(|l| l.visible),
                     unfocused_for: Duration::ZERO,
                     estimated_watts: power.total_watts,
                     background_access: bg,
                     active_pipewire_audio: false,
                     active_download: false,
+                    window_known: window.is_some(),
+                    written: 0,
                     frozen: false,
                 });
             }
@@ -222,7 +251,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         for app in guard.tracked.iter_mut() {
             app.estimated_watts = power.total_watts;
             app.active_pipewire_audio = audio_apps.contains(&app.app_id);
-            if !app.focused && focus_online {
+            let written = if power.on_battery { written(&app.cgroup_dir) } else { 0 };
+            app.active_download = written.saturating_sub(app.written) > BUSY_WRITING;
+            app.written = written;
+            if power.on_battery && !app.focused && focus_online && !app.active_download && !app.active_pipewire_audio {
                 app.unfocused_for += Duration::from_secs(15);
             } else {
                 app.unfocused_for = Duration::ZERO;

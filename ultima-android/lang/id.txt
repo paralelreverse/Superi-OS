@@ -1,0 +1,1058 @@
+# Indonesian
+#
+# Every text stands here in English first, and below it in this language.
+#
+# For another language, copy this file and name the copy after the language: de.txt, or pt-BR.txt for one country. Then write your words into the second line
+# of every pair. The first line stays as it is, because the program finds a text by it. What is missing here is shown in English.
+# "python3 tests/lang.py" tells what is missing, and what is not needed any more.
+#
+# {0} and {1} are places for a name or a number. They may stand in any order. {0|file|files} is the word that goes with the number {0}: the first one with 1,
+# the last one with all others. A language that has only one word for it just writes that. One that has more than two adds a pair with a rule, such as
+#   plurals
+#   *1 -*11 | *2 *3 *4 -*12 -*13 -*14
+# for Russian, and three words: {0|файл|файла|файлов}. *1 is every number that ends with 1, and 1 is only that one; - takes numbers out again.
+#
+# Lines that begin with # are notes like this one. Texts that Android has, too, are the ones that it has there (Android Open Source Project, see NOTICE).
+
+# ---- Used in many places ----
+
+Cancel
+Batal
+
+OK
+OK
+
+Done
+Selesai
+
+Close
+Tutup
+
+Open
+Buka
+
+Allow
+Izinkan
+
+Don't allow
+Tolak
+
+Install
+Pasang
+
+Installing
+Memasang
+
+Uninstall
+Copot pemasangan
+
+Delete
+Hapus
+
+This can't be undone.
+Yang sudah dihapus tidak bisa dikembalikan.
+
+Share
+Bagikan
+
+Open with
+Buka dengan
+
+Open APK
+Buka APK
+
+Settings
+Setelan
+
+# (the app that shows files)
+Files
+Berkas
+
+{0} {0|file|files}
+{0} berkas
+
+The file can't be read.
+Berkas tidak bisa dibaca.
+
+# (how full the storage is, and the name of the topmost folder)
+Storage
+Penyimpanan
+
+The storage may be full.
+Tempat penyimpanan mungkin penuh.
+
+# ---- Home screen ----
+
+Apps
+Aplikasi
+
+RAM of the whole system, limit {0} MB
+RAM seluruh sistem, batas {0} MB
+
+Clear data
+Hapus data
+
+Cleared the data of {0}
+Data {0} dihapus
+
+This APK can't be read
+APK ini tidak bisa dibaca
+
+# ---- Settings ----
+
+Automatic
+Otomatis
+
+On
+Nyala
+
+Off
+Mati
+
+Applies from the next app you open.
+Berlaku mulai aplikasi berikutnya yang dibuka.
+
+Frames per second (FPS)
+Gambar per detik (FPS)
+
+Dynamic
+Dinamis
+
+Only draws when something has changed, in step with the monitor (about 60). Uses the least power.
+Hanya menggambar kalau ada yang berubah, seirama dengan monitor (sekitar 60). Paling hemat.
+
+Less smooth, easiest on the CPU.
+Gerakan lebih kasar, CPU paling santai.
+
+Right for most monitors.
+Pas untuk kebanyakan monitor.
+
+For monitors with 90 Hz or more.
+Untuk monitor 90 Hz ke atas.
+
+For monitors with 120 Hz or more. Uses the most power.
+Untuk monitor 120 Hz ke atas, paling berat.
+
+This is how movement looks with the choice above. If an app can't keep up with it, the number is divided evenly, such as 120 to 60, so that nothing stutters. Games are not divided: every frame is shown as soon as it is ready, and Unity games that usually stop at 60 go up to 90 or 120, too. If a game runs too fast, choose 60.
+Contoh gerakan dengan pilihan di atas. Kalau sebuah aplikasi lebih berat dari pilihan ini, jumlahnya dibagi rata, misalnya 120 menjadi 60, supaya gerakannya tidak tersendat. Game tidak dibagi: setiap gambarnya tampil begitu jadi, dan game Unity yang biasanya berhenti di 60 ikut naik ke 90 atau 120. Kalau sebuah game jadi berjalan terlalu cepat, pilih 60.
+
+Game mode
+Mode game
+
+Turns on by itself when a game is opened.
+Nyala sendiri kalau yang dibuka adalah game.
+
+For all apps, not only games.
+Untuk semua aplikasi, juga yang bukan game.
+
+Games use as little RAM as other apps.
+Game pun memakai RAM sehemat aplikasi lain.
+
+In game mode RAM has no limit, and there are 60 frames per second unless something else is chosen above. All of this ends when the game is closed.
+Selama mode game, RAM tidak dibatasi, dan gambarnya tetap 60 per detik kecuali dipilih lain di atas. Semuanya berakhir begitu game ditutup.
+
+# (of the computer)
+Processor
+Prosesor
+
+Several cores at once
+Beberapa inti sekaligus
+
+Apps that have a lot to compute use up to four cores and are done sooner. Turn this off if an app has problems with it. Applies from the next app you open.
+Aplikasi yang sedang banyak menghitung memakai sampai empat inti, jadi lebih cepat selesai. Matikan kalau sebuah aplikasi jadi bermasalah. Berlaku mulai aplikasi berikutnya yang dibuka.
+
+Game graphics (OpenGL)
+Gambar game (OpenGL)
+
+Graphics card
+Kartu grafis
+
+The graphics card for games, the processor for other apps.
+Kartu grafis untuk game, prosesor untuk aplikasi lain.
+
+For all apps. The driver alone can use hundreds of MB of RAM.
+Untuk semua aplikasi. Drivernya sendiri bisa memakai ratusan MB RAM.
+
+Uses the least RAM. Choose this if a game looks wrong.
+Paling hemat RAM. Pilih ini kalau gambar sebuah game rusak.
+
+Straight to the window
+Langsung ke jendela
+
+What the graphics card draws is shown without being copied first, which is faster. Turn this off if a game stays blank or flickers.
+Gambar dari kartu grafis tampil tanpa disalin dulu, jadi lebih cepat. Matikan kalau gambar sebuah game kosong atau berkedip.
+
+Web pages
+Halaman web
+
+Chrome or Chromium of this computer runs without a window, and only while a web page can be seen in an app.
+Chrome atau Chromium di komputer ini jalan, tanpa jendela, hanya selama ada halaman web yang terlihat di aplikasi.
+
+Hidden ones, too
+Juga yang tidak terlihat
+
+Also for apps that load pages in the background. Uses more RAM.
+Aplikasi yang memuat halaman di balik layar ikut dilayani. Lebih boros RAM.
+
+Apps only get a button that opens the page in the computer's browser.
+Aplikasi hanya mendapat tombol untuk membuka halamannya di browser komputer.
+
+The number in the status bar does not include the RAM of this browser. It is shown separately, such as 38 MB + web 140 MB.
+RAM browser itu tidak termasuk angka di bilah status: ditulis terpisah, misalnya 38 MB + web 140 MB.
+
+Device
+Perangkat
+
+Language and time
+Bahasa dan waktu
+
+Language, region, time zone and clock. Until you choose something, they are the same as on this computer.
+Bahasa, wilayah, zona waktu, dan format jam. Selama tidak dipilih, semuanya seperti komputer ini.
+
+Status bar
+Bilah status
+
+Show FPS
+Tampilkan FPS
+
+How many frames were really shown in the last second.
+Berapa gambar yang benar-benar tampil dalam satu detik terakhir.
+
+Cache in RAM
+Cache di RAM
+
+Temporary videos and pictures of apps are not written to the SSD. Applies from the next app you open.
+Video dan gambar sementara dari aplikasi tidak ditulis ke SSD. Berlaku mulai aplikasi berikutnya yang dibuka.
+
+Since ProtOS was opened: {0} written to the SSD, {1} kept in RAM.
+Sejak ProtOS dibuka: {0} ditulis ke SSD, {1} cukup di RAM.
+
+# ---- Settings: language and time ----
+
+Language and region
+Bahasa dan wilayah
+
+Same as the computer
+Seperti komputer
+
+Same as the computer: {0}
+Seperti komputer: {0}
+
+Choose a language
+Pilih bahasa
+
+Search languages
+Cari bahasa
+
+Time zone
+Zona waktu
+
+Search cities
+Cari kota
+
+24-hour format
+Format 24 jam
+
+# ---- Files, and choosing one for an app ----
+
+Menu
+Menu
+
+Downloads
+Unduhan
+
+Pictures
+Gambar
+
+Camera
+Kamera
+
+Videos
+Video
+
+Music
+Musik
+
+Documents
+Dokumen
+
+# (the folder that the device has in common with the computer it runs on)
+Computer
+Komputer
+
+No files here yet
+Belum ada berkas di sini
+
+This folder can't be read
+Folder ini tidak bisa dibaca
+
+# (a time)
+today {0}
+hari ini {0}
+
+{0} selected
+{0} dipilih
+
+Select
+Pilih
+
+Select all
+Pilih semua
+
+Sort by name
+Urut nama
+
+Newest first
+Terbaru dulu
+
+Largest first
+Terbesar dulu
+
+New folder
+Folder baru
+
+Folder name
+Nama folder
+
+Create
+Buat
+
+The folder can't be created
+Folder tidak bisa dibuat
+
+Rename
+Ubah nama
+
+That name can't be used
+Nama itu tidak bisa dipakai
+
+Copy
+Salin
+
+Copy here
+Salin ke sini
+
+Copied
+Disalin
+
+Move
+Pindah
+
+Move here
+Pindahkan ke sini
+
+Moved
+Dipindahkan
+
+A folder can't be put inside itself
+Folder tidak bisa ditaruh di dalam dirinya sendiri
+
+Delete {0}?
+Hapus {0}?
+
+Delete {0} {0|file|files}?
+Hapus {0} berkas?
+
+Deleted
+Dihapus
+
+Still busy with the last task
+Masih mengerjakan yang tadi
+
+Failed: {0}
+Gagal: {0}
+
+Folders can't be shared
+Folder tidak bisa dibagikan
+
+Open folder on the computer
+Buka folder di komputer
+
+Details
+Rincian
+
+Location: {0}
+Tempat: {0}
+
+Modified: {0}
+Diubah: {0}
+
+# (how many things are in a folder)
+Items: {0}
+Isi: {0}
+
+Size: {0}
+Ukuran: {0}
+
+Type: {0}
+Jenis: {0}
+
+Free space: {0}
+Sisa ruang: {0}
+
+This picture is too large or can't be read
+Gambar ini terlalu besar atau tidak bisa dibaca
+
+(Only the beginning is shown. The whole file has {0}.)
+(Hanya awalnya yang ditampilkan: berkas ini {0})
+
+Choose a file
+Pilih berkas
+
+Choose a folder
+Pilih folder
+
+Choose a picture
+Pilih gambar
+
+Choose a video
+Pilih video
+
+Choose audio
+Pilih audio
+
+# (how many have been marked)
+Choose {0}
+Pilih {0}
+
+No more than {0}
+Paling banyak {0}
+
+Use this folder
+Pakai folder ini
+
+Save to
+Simpan ke
+
+Save
+Simpan
+
+File name
+Nama berkas
+
+Enter a name first
+Beri nama dulu
+
+Replace the file?
+Ganti berkas?
+
+{0} is already in this folder.
+{0} sudah ada di folder ini.
+
+Replace
+Ganti
+
+Keep both
+Simpan terpisah
+
+Can't write to this folder
+Tidak bisa menulis di folder ini
+
+Internal shared storage
+Penyimpanan bersama internal
+
+# ---- Installing apps ----
+
+Version {0}, {1}
+Versi {0}, {1}
+
+Install {0}?
+Pasang {0}?
+
+The app is copied to ProtOS and appears on the home screen.
+Aplikasi disalin ke ProtOS dan muncul di layar beranda.
+
+Installed, see the home screen
+Terpasang, lihat di beranda
+
+Install this app?
+Pasang aplikasi ini?
+
+Update this app? Its data stays.
+Perbarui aplikasi ini? Datanya tetap ada.
+
+Update
+Perbarui
+
+Uninstall this app and delete its data?
+Copot pemasangan aplikasi ini dan hapus datanya?
+
+Reading the file
+Membaca berkas
+
+Installing {0}: {1}%
+Memasang {0}: {1}%
+
+Installing game data: {0}%
+Memasang data permainan: {0}%
+
+Installed
+Sudah terpasang
+
+This app can't be installed
+Tidak bisa dipasang
+
+# (a reason follows, one of those below)
+Not installed. {0}
+Tidak dipasang. {0}
+
+The file is damaged, or it is not an APK.
+Berkasnya rusak, atau bukan APK.
+
+This app only has code for other processors, not for arm64-v8a.
+Aplikasi ini hanya punya kode untuk prosesor lain, bukan arm64-v8a.
+
+Its signature doesn't match the {0} that is already installed.
+Tanda tangannya berbeda dari {0} yang sudah ada.
+
+Uninstall the old one first if you still want to install this one.
+Copot dulu yang lama kalau tetap mau memasangnya.
+
+The file is incomplete, or it is not an app package.
+Berkasnya tidak utuh, atau bukan paket aplikasi.
+
+The list of its contents is damaged.
+Daftar isinya rusak.
+
+The package ends too early.
+Paketnya terpotong.
+
+The package is incomplete or damaged.
+Paketnya tidak lengkap atau rusak.
+
+{0} can't be read from the package.
+{0} tidak bisa dibaca dari paketnya.
+
+{0} is damaged.
+{0} rusak.
+
+There is no app in it.
+Tidak ada aplikasi di dalamnya.
+
+This is only a part of the app. Use the whole package (.xapk, .apks, .apkm).
+Ini hanya sebagian dari aplikasinya. Pakai paket lengkapnya (.xapk, .apks, .apkm).
+
+There isn't enough storage space: {0} needed, {1} free.
+Tempat penyimpanan tidak cukup, perlu {0} dan tersisa {1}.
+
+{0} is no longer in the storage folder. Install the app again.
+{0} tidak ada lagi di folder storage. Pasang lagi aplikasinya.
+
+{0} can't be opened because the file is damaged. Install the app again.
+{0} tidak bisa dibuka: berkasnya rusak. Pasang lagi aplikasinya.
+
+There is no Play Store here
+Tidak ada Play Store di sini
+
+This app is on Google Play, and ProtOS has no Google Play. If it is open source, F-Droid may have it, too.
+Aplikasi ini ada di Google Play, dan ProtOS tidak punya Google Play. Kalau sumbernya terbuka, mungkin F-Droid juga punya.
+
+This page is on Google Play, and ProtOS has no Google Play.
+Halaman ini ada di Google Play, dan ProtOS tidak punya Google Play.
+
+# (another app)
+Search in {0}
+Cari di {0}
+
+Search on the F-Droid site
+Cari di situs F-Droid
+
+Open in the computer's browser
+Buka di browser komputer
+
+# ---- What an app may do ----
+
+Contacts
+Kontak
+
+Calendar
+Kalender
+
+SMS
+SMS
+
+Call logs
+Log panggilan
+
+Allow {0} to access your contacts?
+Izinkan {0} mengakses kontak?
+
+Allow {0} to access your calendar?
+Izinkan {0} mengakses kalender?
+
+Allow {0} to send and view SMS messages?
+Izinkan {0} mengirim dan melihat SMS?
+
+Allow {0} to access your phone call logs?
+Izinkan {0} mengakses log panggilan telepon?
+
+Allow {0} to see which apps are used and when?
+Izinkan {0} melihat aplikasi mana yang dipakai dan kapan?
+
+Allow {0} to display over other apps?
+Izinkan {0} tampil di atas aplikasi lain?
+
+Allow {0} to change the settings of this device?
+Izinkan {0} mengubah setelan perangkat ini?
+
+Allow {0} to install other apps?
+Izinkan {0} memasang aplikasi lain?
+
+Let {0} always run in the background?
+Izinkan {0} selalu berjalan di latar belakang?
+
+Always run in the background
+Selalu berjalan di latar belakang
+
+Set {0} as your default SMS app?
+Tetapkan {0} sebagai aplikasi SMS default Anda?
+
+Set {0} as your default phone app?
+Tetapkan {0} sebagai aplikasi telepon default Anda?
+
+This app will be able to use SMS, contacts and call logs on this device.
+Aplikasi ini akan bisa memakai SMS, kontak, dan riwayat panggilan di perangkat ini.
+
+Current default: {0}
+Default saat ini: {0}
+
+Set as default
+Jadikan default
+
+Allow {0} to modify this item?
+Izinkan {0} untuk mengubah item ini?
+
+Allow {0} to modify {1} {1|item|items}?
+Izinkan {0} untuk mengubah {1} item?
+
+Allow {0} to move this item to trash?
+Izinkan {0} untuk memindahkan item ini ke sampah?
+
+Allow {0} to move {1} {1|item|items} to trash?
+Izinkan {0} untuk memindahkan {1} item ke sampah?
+
+Items in the trash are deleted after 30 days.
+Sesudah 30 hari dihapus untuk seterusnya.
+
+Allow {0} to move this item out of trash?
+Izinkan {0} untuk mengeluarkan item ini dari sampah?
+
+Allow {0} to move {1} {1|item|items} out of trash?
+Izinkan {0} untuk mengeluarkan {1} item dari sampah?
+
+Allow {0} to delete this item?
+Izinkan {0} untuk menghapus item ini?
+
+Allow {0} to delete {1} {1|item|items}?
+Izinkan {0} untuk menghapus {1} item?
+
+Connection request
+Permintaan sambungan
+
+{0} wants to set up a VPN connection that allows it to monitor network traffic. Only accept if you trust the source.
+{0} ingin menyiapkan sambungan VPN yang memungkinkannya memantau traffic jaringan. Terima hanya jika Anda memercayai sumber.
+
+Can't record the screen
+Tidak bisa merekam layar
+
+{0} wants to record or share the screen. This device can't do that yet.
+{0} ingin merekam atau membagikan layar. Perangkat ini belum bisa melakukannya.
+
+# ---- What an app asks for ----
+
+Add account
+Tambah akun
+
+# (what kind of account)
+Add account: {0}
+Tambah akun: {0}
+
+Choose an account for {0}
+Pilih akun untuk {0}
+
+No accounts
+Tidak ada akun
+
+{0} wants to use an account of this device, but there is none that fits.
+{0} ingin memakai akun yang ada di perangkat ini, tetapi belum ada yang cocok.
+
+No certificates
+Tidak ada sertifikat
+
+{0} asks for a certificate to sign in, but there is none on this device.
+{0} meminta sertifikat untuk masuk, tetapi tidak ada yang terpasang di perangkat ini.
+
+Certificates can't be installed on this device.
+Sertifikat tidak bisa dipasang di perangkat ini.
+
+Choose a contact
+Pilih kontak
+
+There are no contacts on this device yet.
+Belum ada kontak di perangkat ini.
+
+# (a list of sounds to choose from)
+Sounds
+Nada
+
+Default sound
+Suara bawaan
+
+# (no sound at all)
+Silent
+Tanpa suara
+
+Ringtone
+Nada dering
+
+Notification sound
+Nada pemberitahuan
+
+Alarm sound
+Nada alarm
+
+This picture can't be opened
+Gambar ini tidak bisa dibuka
+
+The picture can't be saved
+Gambar tidak bisa disimpan
+
+# ---- Sharing, printing, downloads ----
+
+Install the app
+Pasang aplikasi
+
+It opens right after that
+Lalu langsung dibuka
+
+Save to Files
+Simpan ke Berkas
+
+In the Downloads folder
+Masuk ke folder Unduhan
+
+Copy text
+Salin teks
+
+Text copied
+Teks disalin
+
+Saved to Downloads: {0}
+Tersimpan di Unduhan: {0}
+
+{0} {0|file|files} saved to Downloads
+{0} berkas disimpan di Unduhan
+
+Print {0}
+Cetak {0}
+
+# (how the paper lies)
+Landscape
+Mendatar
+
+Save as PDF
+Simpan sebagai PDF
+
+This can't be printed
+Tidak bisa dicetak
+
+Downloaded: {0}
+Selesai diunduh: {0}
+
+Couldn't download {0}
+Gagal mengunduh {0}
+
+# ---- Short messages ----
+
+# (a button that takes all notifications away)
+Clear all
+Hapus semua
+
+# (a button beside an answer to a notification)
+Send
+Kirim
+
+Volume {0}%
+Volume {0}%
+
+# (a name in the list of apps that can open a page)
+Browser on the computer
+Browser komputer
+
+No apps can perform this action.
+Tidak ada aplikasi yang dapat melakukan tindakan ini.
+
+{0} has no screen to open
+{0} tidak punya layar sendiri untuk dibuka
+
+ProtOS has no settings page for this
+ProtOS tidak punya layar setelan untuk ini
+
+This device can't make phone calls
+Tidak ada telepon di sini
+
+This device has no camera
+Tidak ada kamera di sini
+
+There is no SMS app yet
+Belum ada aplikasi untuk SMS
+
+There is no email app yet
+Belum ada aplikasi untuk email
+
+There is no clock app yet
+Belum ada aplikasi jam
+
+There is no calendar app yet
+Belum ada aplikasi kalender
+
+This app only works in portrait
+Aplikasi ini hanya mau layar tegak
+
+This app only works in landscape
+Aplikasi ini hanya mau layar mendatar
+
+Web pages are turned off in the settings
+Halaman web dimatikan di Setelan
+
+Web pages can't be shown here
+Halaman web tidak bisa ditampilkan di sini
+
+This computer has no Chrome or Chromium
+Komputer ini tidak punya Chrome atau Chromium
+
+Full screen. F11 brings the window back, Esc is still the back button. The other buttons appear when the mouse touches the bottom edge.
+Layar penuh. F11 mengembalikan jendela, Esc tetap tombol kembali. Tombol lain muncul kalau tetikus menyentuh tepi bawah.
+
+The next time you open this game, its picture will be sharper.
+Mulai kali berikutnya game ini dibuka, gambarnya lebih tajam.
+
+The next time you open this game, its picture will be as sharp as the monitor. F11 brings the window back.
+Mulai kali berikutnya game ini dibuka, gambarnya setajam monitor. F11 mengembalikan jendela.
+
+The graphics card can't keep up. The next time you open this game, its picture will be a little less sharp, so that it runs smoothly.
+Kartu grafis kewalahan. Mulai kali berikutnya gambar game ini sedikit kurang tajam, supaya lancar.
+
+The graphics card isn't used this time, because ProtOS stopped unexpectedly last time.
+Kartu grafis tidak dipakai kali ini, karena terakhir kali ProtOS berhenti di tengah jalan.
+
+# ---- When an app has stopped ----
+
+# (an app, and why)
+{0} has stopped: {1}.
+{0} telah berhenti: {1}.
+
+# (such a why)
+it closed itself (code {0})
+menutup dirinya sendiri (kode {0})
+
+# (an app that has stopped)
+The home screen
+Beranda
+
+{0} didn't respond and was opened again.
+{0} tidak merespons dan dibuka lagi.
+
+The app stopped while opening (code {0}).
+Aplikasi berhenti saat dibuka (kode {0}).
+
+The app stopped because of an error.
+Aplikasi tadi berhenti karena kesalahan.
+
+The app stopped because of an error and was opened again.
+Aplikasi tadi berhenti karena kesalahan dan dibuka lagi.
+
+The app got stuck.
+Aplikasi tadi macet.
+
+The app got stuck and was opened again.
+Aplikasi tadi macet dan dibuka lagi.
+
+The details are in the storage folder, in the file tinydroid.log.
+Rinciannya ada di folder storage, berkas tinydroid.log.
+
+# ---- The window on Windows, and the page of --serve ----
+
+Back
+Kembali
+
+Home
+Beranda
+
+Network on
+Jaringan nyala
+
+Network off
+Jaringan mati
+
+Dynamic FPS
+FPS dinamis
+
+# (a button that leaves the full screen)
+Window
+Jendela
+
+Full screen
+Layar penuh
+
+Exit full screen
+Kembali ke jendela
+
+Dynamic (follows the monitor, as needed)
+Dinamis (mengikuti monitor, seperlunya)
+
+Game mode: automatic
+Mode game otomatis
+
+Game mode: on
+Mode game nyala
+
+Game mode: off
+Mode game mati
+
+Rotate screen
+Putar layar
+
+# (in the title of the window)
+game mode
+mode game
+
+ProtOS, opening...
+ProtOS, membuka...
+
+An app wants to open this page in the browser:
+Aplikasi ingin membuka halaman ini di browser:
+
+Android apps
+Aplikasi Android
+
+All files
+Semua berkas
+
+Too many files at once. Drag in a few at a time, or the folder they are in.
+Terlalu banyak berkas sekaligus. Tarik sedikit demi sedikit, atau tarik foldernya.
+
+The file can't be opened.
+Berkas tidak bisa dibuka.
+
+Copied to Downloads: {0}
+Disalin ke Unduhan: {0}
+
+{0} {0|file|files} copied to Downloads
+{0} berkas disalin ke Unduhan
+
+{0} can't be copied: {1}
+{0} tidak bisa disalin: {1}
+
+The file can't be copied
+Berkas tidak bisa disalin
+
+# (a folder)
+The file can't be copied to {0}
+Berkas tidak bisa disalin ke {0}
+
+# (a button that brings the keyboard)
+Keyboard
+Ketik
+
+Rotate
+Putar
+
+Frames per second
+Gambar per detik
+
+Connecting
+Menyambung
+
+Disconnected, trying again
+Terputus, mencoba lagi
+
+Copying {0}
+Menyalin {0}
+
+{0} MB RAM, {1} MB of it can't be released
+{0} MB RAM, {1} MB di antaranya tidak bisa dilepas
+
+browser for web pages: {0} MB
+browser untuk halaman web: {0} MB
+
+Put the .apk file into {0}/data/app
+Taruh berkas .apk di {0}/data/app
+
+# ---- Starting ----
+
+ProtOS is already running on this computer. A computer can only run one.
+ProtOS sudah berjalan di komputer ini. Satu komputer hanya bisa menjalankan satu.
+
+ProtOS is already running on this computer, as administrator. A computer can only run one.
+ProtOS sudah berjalan di komputer ini, sebagai administrator. Satu komputer hanya bisa menjalankan satu.
+
+ProtOS is already running on this computer: without a window, for another user or in a sandbox. A computer can only run one.
+ProtOS sudah berjalan di komputer ini, tanpa jendela, pada pengguna lain atau di dalam sandbox. Satu komputer hanya bisa menjalankan satu.
+
+ProtOS can't make sure that it is the only one on this computer: {0}
+ProtOS tidak bisa memastikan bahwa ia satu-satunya di komputer ini: {0}
+
+Close that one first, then check again.
+Tutup yang itu dulu, lalu periksa lagi.
+
+The ProtOS that is open can't take files right now. Try again later.
+ProtOS yang sudah terbuka tidak bisa menerima berkas sekarang. Coba lagi nanti.
+
+The ProtOS that was opened before is stuck.
+ProtOS yang dibuka sebelumnya macet.
+
+End it and start again?
+Akhiri yang lama dan mulai lagi?
+
+The other ProtOS doesn't close. End it in the Task Manager, then try again.
+ProtOS yang lain tidak berakhir. Akhiri lewat Task Manager, lalu coba lagi.
+
+# (a version)
+ProtOS {0} is still open.
+ProtOS {0} masih terbuka.
+
+Another version of ProtOS is still open.
+ProtOS versi lain masih terbuka.
+
+Close it and open ProtOS {0}?
+Tutup yang itu dan buka ProtOS {0}?
+
+ProtOS can't start.
+ProtOS tidak bisa mulai.
+
+The folder "image" is missing. It belongs next to {0}.
+Folder "image" tidak ada di samping {0}.
+
+Extract the whole ZIP file to a folder first, then start {0} from there.
+Ekstrak dulu seluruh isi berkas ZIP ke satu folder, lalu jalankan {0} dari folder itu.
+
+The folder "image" is from another version of ProtOS and can't be adapted:
+Folder "image" berasal dari versi ProtOS yang lain, dan tidak bisa disesuaikan:
+
+Extract the ZIP of this version into a new, empty folder, and move only the folder "storage" there.
+Ekstrak ZIP versi ini ke folder baru yang kosong, lalu pindahkan ke sana hanya folder "storage".
+
+ProtOS can't start itself again: {0}
+ProtOS tidak bisa menjalankan dirinya lagi: {0}
+
+ProtOS stopped because of an error.
+ProtOS berhenti karena kesalahan.
+
+ProtOS got stuck while starting.
+ProtOS macet saat mulai.
+
+Close ProtOS?
+Tutup ProtOS?
+
+This app isn't responding.
+Aplikasi ini tidak merespons.
+
+Open it again? If not, ProtOS keeps waiting.
+Buka lagi aplikasinya? Kalau tidak, ProtOS terus menunggu.
+
+This app got stuck while opening.
+Aplikasi ini macet saat dibuka.
+
+Go back to the home screen?
+Kembali ke beranda?

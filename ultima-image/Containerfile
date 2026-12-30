@@ -123,6 +123,14 @@ RUN set -euo pipefail && \
         /out/usr/share/dbus-1/services/org.ultima.Alarms.service && \
     rm -rf /root/.cargo /root/.rustup /build/ultima-*
 
+# Android apps (ultima-android/README.md says what it is made from). One process per app, no virtual
+# machine: about 120 MB on the disk, and memory only while an app is open.
+FROM registry.fedoraproject.org/fedora:${FEDORA_VERSION} AS android
+RUN dnf5 install -y rustup gcc clang java-21-openjdk-devel python3 zip unzip xz libxkbcommon-devel diffutils findutils && dnf5 clean all && \
+    rustup-init -y --profile minimal --default-toolchain stable --no-modify-path
+COPY ultima-android/ /build/ultima-android/
+RUN PATH=/root/.cargo/bin:$PATH bash /build/ultima-android/build.sh /out/usr/lib/ultima-android && rm -rf /build /tmp/android-tools
+
 # The program that runs the AI model. Fedora's own package needs
 # 5 GB of AMD tools (ROCm). This one holds a part for every kind of processor and one for graphics
 # cards (Vulkan), and picks the fitting one when it starts.
@@ -289,6 +297,7 @@ COPY --from=panel /out/usr/ /usr/
 COPY --from=comp /out/usr/ /usr/
 COPY --from=terminal /out/usr/ /usr/
 COPY --from=llama /out/usr/ /usr/
+COPY --from=android /out/usr/ /usr/
 
 # The Hub replaces COSMIC's notification daemon: cosmic-session keeps starting
 # "cosmic-notifications", which is now a launcher that runs ultima-hubd and falls back to
@@ -370,7 +379,7 @@ RUN dnf5 install -y \
     done && \
     rm -f /etc/xdg/autostart/com.system76.CosmicInitialSetup*.desktop /etc/xdg/autostart/nvidia-settings*.desktop && \
     { echo '[Default Applications]'; echo 'application/pdf=org.gnome.Evince.desktop'; cat /tmp/build/standard-apps.list; \
-      for app in org.ultima.Files org.ultima.Player org.ultima.Music org.ultima.Photos org.ultima.Calendar org.ultima.WinHandler; do \
+      for app in org.ultima.Files org.ultima.Player org.ultima.Music org.ultima.Photos org.ultima.Calendar org.ultima.WinHandler org.ultima.AndroidHandler; do \
           sed -n 's/^MimeType=//p' "/usr/share/applications/${app}.desktop" | tr ';' '\n' | sed '/^$/d' | sed "s|\$|=${app}.desktop|" || exit 1; \
       done; } > /etc/xdg/mimeapps.list && \
     dnf5 clean all && \
@@ -383,7 +392,7 @@ RUN dnf5 install -y \
     sed -i 's#Suspend: "systemctl suspend"#Suspend: "/usr/libexec/ultima/ultima-idle-sleep"#' $keys && \
     grep -q 'Suspend: "/usr/libexec/ultima/ultima-idle-sleep"' $keys && \
     tar -C /usr/lib/protos/flatpak/exports/share -ch --exclude='*.cache' --exclude=index.theme . | tar -C /usr/share -x --no-overwrite-dir --no-same-owner && \
-    { gtk-update-icon-cache -qf /usr/share/icons/hicolor || true; } && update-desktop-database /usr/share/applications && \
+    { gtk-update-icon-cache -qf /usr/share/icons/hicolor || true; } && update-desktop-database /usr/share/applications && update-mime-database /usr/share/mime && \
     systemctl mask flatpak-add-fedora-repos.service && \
     mkdir -p /etc/flatpak/remotes.d && \
     curl -sSfL --retry 5 -o /etc/flatpak/remotes.d/flathub.flatpakrepo https://dl.flathub.org/repo/flathub.flatpakrepo && \
@@ -415,7 +424,8 @@ RUN dnf5 install -y \
     systemctl enable cups.socket ipp-usb.service podman.socket pcscd.socket \
         ultima-hibernate-setup.timer ultima-store-list.timer ultima-flatpak-theme-sync.service \
         ultima-ai.socket ultima-sound-start.service ultima-sound-greeter.service firewalld.service \
-        ultima-start-menu.service ultima-emergency-restart.service ultima-setup-cleanup.service && \
+        ultima-start-menu.service ultima-emergency-restart.service ultima-setup-cleanup.service \
+        ultima-old-processor.service && \
     systemctl disable fedora-atomic-desktop-mandb-update.service fedora-atomic-desktop-appstream-cache-refresh.service && \
     for unit in greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
                 greenboot-task-runner.service greenboot-grub2-set-counter.service \

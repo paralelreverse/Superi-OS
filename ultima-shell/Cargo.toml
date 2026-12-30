@@ -11,6 +11,7 @@ members = [
     "crates/ultima-applet-hub",
     "crates/ultima-welcome",
     "crates/ultima-winhandler-gui",
+    "crates/ultima-androidhandler-gui",
 ]
 
 [workspace.package]

@@ -4,7 +4,6 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BatteryPowerReading {
@@ -37,10 +36,11 @@ pub fn read_battery_power_state(power_supply_root: &Path) -> BatteryPowerReading
             if status.trim().eq_ignore_ascii_case("Discharging") {
                 on_battery = true;
             }
-            if let Ok(raw_uw) = fs::read_to_string(p.join("power_now")) {
-                if let Ok(uw) = raw_uw.trim().parse::<u64>() {
-                    total_watts += microwatts_to_watts(uw);
-                }
+            let number = |name: &str| fs::read_to_string(p.join(name)).ok()?.trim().parse::<i64>().ok().map(i64::unsigned_abs);
+            // About half of all laptops only know the current and the voltage.
+            let from_current = || Some((u128::from(number("current_now")?) * u128::from(number("voltage_now")?) / 1_000_000) as u64);
+            if let Some(uw) = number("power_now").or_else(from_current) {
+                total_watts += microwatts_to_watts(uw);
             }
         }
     }
@@ -69,6 +69,9 @@ pub fn extract_app_id_from_scope(scope_name: &str) -> Option<String> {
     if let Some(rest) = stripped.strip_prefix("app-ultima-umu-") {
         return Some(format!("umu:{rest}"));
     }
+    if let Some(rest) = stripped.strip_prefix("app-ultima-android-") {
+        return Some(format!("android:{rest}"));
+    }
     None
 }
 
@@ -95,30 +98,28 @@ pub fn scan_app_slice_cgroups(uid: u32) -> Vec<(String, PathBuf)> {
     found
 }
 
-/// Best-effort probe of PipeWire/Pulse sink-inputs so apps playing audio are never frozen.
+/// Apps that play or record something right now. They are never paused.
 pub fn detect_active_audio_apps() -> HashSet<String> {
-    let mut active = HashSet::new();
-    let Ok(out) = Command::new("pactl").args(["list", "sink-inputs"]).output() else {
-        return active;
-    };
-    if !out.status.success() {
-        return active;
-    }
-    let text = String::from_utf8_lossy(&out.stdout);
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if let Some(val) = trimmed.strip_prefix("application.process.binary = ") {
-            active.insert(val.trim_matches('"').to_string());
-        } else if let Some(val) = trimmed.strip_prefix("application.id = ") {
-            active.insert(val.trim_matches('"').to_string());
-        }
-    }
-    active
+    crate::sound::now().into_iter().filter(|s| !s.stopped).filter_map(|s| s.app).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_both_kinds_of_batteries() {
+        let root = std::env::temp_dir().join(format!("ultima_power_{}", std::process::id()));
+        for (dir, files) in [("BAT0", vec![("type", "Battery"), ("status", "Discharging"), ("current_now", "1500000"), ("voltage_now", "12000000")]), ("BAT1", vec![("type", "Battery"), ("status", "Full"), ("power_now", "-2000000")]), ("AC", vec![("type", "Mains")])] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+            for (name, value) in files {
+                fs::write(root.join(dir).join(name), format!("{value}\n")).unwrap();
+            }
+        }
+        let r = read_battery_power_state(&root);
+        assert!(r.on_battery && (r.total_watts - 20.0).abs() < 0.01, "{}", r.total_watts);
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn converts_microwatts_and_extracts_flatpak_and_bottle_scope_ids() {

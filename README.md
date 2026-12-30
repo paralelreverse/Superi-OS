@@ -38,7 +38,7 @@ bash scripts/ultima-update.sh --mode bootc --local-build --flavor main
 - WinBoat / Windows KVM virtualization
 - Visual Computer Use (an AI that clicks on the screen)
 
-Android apps do not run yet. Windows programs run in a closed box with the Wine that is part of the system, and ProtOS can be installed next to Windows.
+Android apps (`.apk` files) open in windows of their own, without a virtual machine and without Google's services: open the file in Files, press Install, and the app is in the start menu. They cannot use the camera, the microphone or Bluetooth, and not every app works. Windows programs run in a closed box with the Wine that is part of the system, and ProtOS can be installed next to Windows.
 
 <img width="1344" height="756" alt="1000116370" src="https://github.com/user-attachments/assets/e8cfa76f-fa77-42d6-906c-f4944e586ddf" /><img width="1344" height="756" alt="1000116392" src="https://github.com/user-attachments/assets/a08d452f-654d-4adb-8cd0-888074c2ad85" />
 <img width="1344" height="756" alt="1000116391" src="https://github.com/user-attachments/assets/16b8a1f7-26ac-4131-a7b5-fc4cf79ea7db" />
