@@ -1,0 +1,14 @@
+[Unit]
+Description=Leave out the graphics drivers that this PC cannot use
+RequiresMountsFor=/usr/share/vulkan/icd.d /usr/share/glvnd/egl_vendor.d /run
+# That one decides between NVIDIA's own driver and nouveau.
+After=nvidia-fallback.service
+Before=display-manager.service greetd.service cosmic-greeter.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/ultima/ultima-graphics-drivers
+
+[Install]
+WantedBy=graphical.target

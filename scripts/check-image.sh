@@ -66,7 +66,8 @@ ok "web pages in Android apps have no engine" test -x /usr/lib64/chromium-browse
 ok "the list of Android apps cannot be checked" bash -c "test -x /usr/bin/openssl -a -x /usr/bin/unzip -a -x /usr/bin/curl && python3 -m json.tool /usr/share/ultima/android/tested.json > /dev/null"
 ok "an .apk does not open" bash -c "grep -q '^application/vnd.android.package-archive=org.ultima.AndroidHandler' /etc/xdg/mimeapps.list && grep -q '\*.xapk' /usr/share/mime/globs2"
 ok "the calculator is missing" test -x /usr/bin/gnome-calculator
-ok "on a processor without F16C the desktop's programs crash as they start" bash -c 'test -x /usr/libexec/ultima/ultima-old-processor && systemctl is-enabled -q ultima-old-processor.service && ls /usr/share/vulkan/icd.d/lvp_icd.*'
+ok "on a processor without F16C the desktop's programs crash as they start" bash -c 'test -x /usr/libexec/ultima/ultima-graphics-drivers && systemctl is-enabled -q ultima-graphics-drivers.service && ls /usr/share/vulkan/icd.d/lvp_icd.*'
+ok "NVIDIA's driver cannot be taken off the list of graphics drivers" bash -c 'ls /usr/share/vulkan/icd.d/*nvidia* /usr/share/glvnd/egl_vendor.d/*nvidia*'
 ok "login services do not know the desktop, so no screenshots" grep -qx XDG_CURRENT_DESKTOP=COSMIC /usr/lib/environment.d/50-protos.conf
 ok "Fedora adds its own app shop next to Flathub" test "$(readlink /etc/systemd/system/flatpak-add-fedora-repos.service)" = /dev/null
 ok "Windows+E does not open Files" grep -q '\[Super\], key: "e"): System(HomeFolder)' /usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults
