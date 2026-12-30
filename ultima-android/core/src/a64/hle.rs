@@ -134,7 +134,9 @@ pub fn install(vm: &mut Vm) {
     pr.stubs = p;
     pr.ret = p;
     pr.park = p;
-    let e = exe(&hlt(0).to_le_bytes());
+    // libraries made with Rust ask the program itself for the Java that it runs (ProtOS)
+    let ready: Vec<u8> = [hlt(0), RET, hlt(id("JNI_GetCreatedJavaVMs").unwrap()), RET].iter().flat_map(|w| w.to_le_bytes()).collect();
+    let e = exe(&ready, &[Sym { name: "JNI_GetCreatedJavaVMs".into(), off: 8, size: 8, func: true }]);
     vm.ext.files.synth.insert("/system/bin/tinydroid".into(), std::rc::Rc::new(e));
     // libc: which of its functions are replaced, and where others are
     let path = "/apex/com.android.runtime/lib64/bionic/libc.so";

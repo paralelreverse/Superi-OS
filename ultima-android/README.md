@@ -32,6 +32,7 @@ ProtOS is not a project of the Tinydroid authors, nor of Google. Android is a tr
   change its size while an app runs; no status bar in a window.
 - `java/com/android/internal/util/Predicate.java`: older apps with ACRA inside still ask for it.
 - `core/src/a64/jni.rs`: native code that is marked `@CriticalNative` is called the way Android does it. StreetComplete needs that.
+- `core/src/a64/hle.rs`: native code finds `JNI_GetCreatedJavaVMs` in the program, which the Rust parts of Matrix messengers look for.
 - `core/src/natives/lang.rs`, `java/tinydroid/{Am,Pm}.java`: the boot class path, the details of the network
   and providers for every process are there. Vespucci, CrossWords and Amethyst did not start without them.
 - Texts that people see say ProtOS.

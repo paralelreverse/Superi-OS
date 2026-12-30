@@ -255,6 +255,12 @@ pub fn functions(r: &mut dyn Table) {
     r.f("GetEnv", |vm, c| { if vm.t().peer == 0 { if x!(c, 1) != 0 { w64(x!(c, 1), 0); } return Ok(-2i64 as u64); } let p = x!(c, 1); env_out(vm, c, p); Ok(0) });
     r.f("GetVersion", |_, _| Ok(0x10006));
     r.f("GetJavaVM", |vm, c| { w64(x!(c, 1), vm.proc().jvm); Ok(0) });
+    r.f("JNI_GetCreatedJavaVMs", |vm, c| {
+        let (all, room, n) = (x!(c, 0), x!(c, 1) as i32, x!(c, 2));
+        if all != 0 && room > 0 { w64(all, vm.proc().jvm); }
+        if n != 0 { w32(n, 1); }
+        Ok(0)
+    });
     r.f("DefineClass", |vm, c| raise(vm, c, "Ljava/lang/UnsupportedOperationException;", "DefineClass".into()));
     r.f("FindClass", |vm, c| {
         let n = unsafe { cstr(x!(c, 1)) };

@@ -1497,4 +1497,4 @@ fn connect(vm: &mut Vm, c: &mut Ctx, fd: i32, p: u64, _n: u64) -> NRes {
 }
 /// Name -> bytes for the files that the native side needs under /system.
 pub fn stub_files(vm: &mut Vm, libs: Vec<(String, Vec<u8>)>) { for (n, b) in libs { vm.ext.files.synth.insert(n, std::rc::Rc::new(b)); } }
-pub fn exe(ready: &[u8]) -> Vec<u8> { elfw::build(None, &["libc.so", "libdl.so", "libm.so", "liblog.so", "libstdc++.so"], &[], ready, &[], Some("/system/bin/linker64")) }
+pub fn exe(ready: &[u8], syms: &[elfw::Sym]) -> Vec<u8> { elfw::build(None, &["libc.so", "libdl.so", "libm.so", "liblog.so", "libstdc++.so"], syms, ready, &[], Some("/system/bin/linker64")) }
