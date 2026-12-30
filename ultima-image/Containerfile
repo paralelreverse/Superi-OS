@@ -341,6 +341,9 @@ RUN dnf5 install -y \
         bottles \
         podman \
         bubblewrap \
+        chromium-headless \
+        openssl \
+        unzip \
         flatpak \
         nftables \
         evolution-data-server \

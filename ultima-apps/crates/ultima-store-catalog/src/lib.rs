@@ -6,7 +6,9 @@
 //!   `ultima-secpakd` policy model.
 //! - [`extensions`]: the "System Extensions" category.
 //! - [`automation`]: the Store's `org.ultima.AppAutomation` actions.
+//! - [`android`]: the free Android apps from F-Droid.
 
+pub mod android;
 pub mod automation;
 pub mod badge;
 pub mod extensions;

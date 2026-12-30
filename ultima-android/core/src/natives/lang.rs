@@ -605,7 +605,8 @@ pub fn register(n: &mut Nats) {
     n.n("vmInstructionSet", |vm, _| Ok(vm.str_new("arm64") as u64));
     n.n("vmVersion", |vm, _| Ok(vm.str_new("2.1.0") as u64));
     n.n("vmLibrary", |vm, _| Ok(vm.str_new("libart.so") as u64));
-    n.n("bootClassPath", |vm, _| Ok(vm.str_new("/system/framework/framework.jar") as u64));
+    // Libraries look here to tell this Java from the one of old Androids: they search for core-oj.jar.
+    n.n("bootClassPath", |vm, _| Ok(vm.str_new("/apex/com.android.art/javalib/core-oj.jar:/apex/com.android.art/javalib/core-libart.jar:/apex/com.android.art/javalib/core-icu4j.jar:/apex/com.android.art/javalib/okhttp.jar:/apex/com.android.art/javalib/bouncycastle.jar:/apex/com.android.art/javalib/apache-xml.jar:/system/framework/framework.jar:/system/framework/ext.jar") as u64));
     n.n("classPath", |vm, _| Ok(vm.str_new("") as u64));
     n.n("properties", |vm, _| Ok(vm.arr_strs(&[]) as u64));
     n.n("getNotifyNativeInterval", |_, _| Ok(384));

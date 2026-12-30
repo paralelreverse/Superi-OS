@@ -645,6 +645,10 @@ impl App {
         // Load only enough icons to show one page of results
         //TODO: load in background
         for result in results.iter_mut().take(MAX_RESULTS) {
+            // Ultima: its picture has to be downloaded first; `load_icons_for_results` does that
+            if ultima::icon_is_missing(&result.info) {
+                continue;
+            }
             let Some(backend) = backends.get(&result.backend_name) else {
                 continue;
             };
@@ -715,6 +719,10 @@ impl App {
 
         // Load icons for top results
         for result in results.iter_mut().take(MAX_RESULTS) {
+            // Ultima: its picture has to be downloaded first; `load_icons_for_results` does that
+            if ultima::icon_is_missing(&result.info) {
+                continue;
+            }
             let Some(backend) = backends.get(&result.backend_name) else {
                 continue;
             };
@@ -733,6 +741,7 @@ impl App {
     fn categories(&self, categories: &'static [Category]) -> Task<Message> {
         let apps = self.apps.clone();
         let backends = self.backends.clone();
+        let group = ultima::android_group();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
@@ -743,6 +752,9 @@ impl App {
                                 return None;
                             }
                             for category in categories {
+                                if matches!(category, Category::Android) {
+                                    return ultima::android_place(info);
+                                }
                                 //TODO: this hack makes it easier to add applets to the nav bar
                                 if matches!(category, Category::CosmicApplet) {
                                     // Ultima: System Extensions = applets, Settings
@@ -766,6 +778,10 @@ impl App {
                         duration,
                         results.len()
                     );
+                    // Ultima: another group was chosen in the meantime
+                    if ultima::android_group() != group {
+                        return action::none();
+                    }
                     action::app(Message::CategoryResults(categories, results))
                 })
                 .await
@@ -793,7 +809,7 @@ impl App {
             }
             ExplorePage::PopularApps => {
                 Self::generic_search(apps, backends, |_id, info, _installed| {
-                    if !matches!(info.kind, AppKind::DesktopApplication) || backend::is_windows_app(info) {
+                    if !matches!(info.kind, AppKind::DesktopApplication) || backend::is_foreign_app(info) {
                         return None;
                     }
                     Some(-(info.monthly_downloads as i64))
@@ -820,7 +836,7 @@ impl App {
             }
             ExplorePage::RecentlyUpdated => {
                 Self::generic_search(apps, backends, |id, info, _installed| {
-                    if !matches!(info.kind, AppKind::DesktopApplication) || backend::is_windows_app(info) {
+                    if !matches!(info.kind, AppKind::DesktopApplication) || backend::is_foreign_app(info) {
                         return None;
                     }
                     // Finds the newest release and sorts from newest to oldest
@@ -914,11 +930,16 @@ impl App {
             _ => return Task::none(),
         };
         let backends = self.backends.clone();
+        let group = ultima::android_group();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
                     let icons =
-                        Self::load_icons_for_results(&results, &backends, Some(MAX_RESULTS));
+                        Self::load_icons_for_results(&results, &backends, Some(ultima::shown(categories)));
+                    // Ultima: these pictures belong to the group that was shown when it began
+                    if ultima::android_group() != group {
+                        return action::none();
+                    }
                     action::app(Message::CategoryIconsLoaded(categories, icons))
                 })
                 .await
@@ -977,6 +998,13 @@ impl App {
         let mut icons = Vec::new();
         // Load at most `limit` icons, or all of them when `limit` is None
         let limit = limit.unwrap_or(results.len());
+        ultima::fetch_icons(
+            results
+                .iter()
+                .take(limit)
+                .filter(|result| result.icon_opt.is_none())
+                .map(|result| &*result.info),
+        );
         for (i, result) in results.iter().enumerate().take(limit) {
             // Skip results that already have icons (e.g., preserved from previous results)
             if result.icon_opt.is_some() {
@@ -1090,6 +1118,7 @@ impl App {
                             let stats_weight = |weight: i64| -> i64 {
                                 //TODO: make sure no overflows
                                 (weight << 56) - (info.monthly_downloads as i64)
+                                    + ultima::android_after(info)
                             };
 
                             //TODO: fuzzy match (nucleus-matcher?)
@@ -1151,6 +1180,12 @@ impl App {
 
         let sources = self.selected_sources(backend_name, &id, &info);
         let addons = self.selected_addons(backend_name, &id, &info);
+        // Ultima: opened without a list that has its picture
+        let picture = if icon_opt.is_none() {
+            self.ultima_picture(backend_name, &id, &info)
+        } else {
+            Task::none()
+        };
         self.selected_opt = Some(Selected {
             backend_name,
             id,
@@ -1163,7 +1198,7 @@ impl App {
             addons,
             addons_view_more: false,
         });
-        self.update_scroll()
+        Task::batch([picture, self.update_scroll()])
     }
 
     fn scroll_context(&self) -> ScrollContext {
@@ -2530,8 +2565,8 @@ impl Application for App {
                     })
                     .icon(widget::icon::from_name(Self::APP_ID).size(64));
 
-                // Only show data deletion option for Flatpak apps
-                if is_flatpak {
+                // Only show data deletion option for Flatpak apps (Ultima: and Android apps)
+                if is_flatpak || *backend_name == BackendName::Android {
                     dialog = dialog.control(
                         widget::checkbox(self.uninstall_purge_data)
                             .label(fl!("delete-app-data"))

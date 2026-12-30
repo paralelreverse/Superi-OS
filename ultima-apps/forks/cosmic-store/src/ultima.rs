@@ -8,13 +8,13 @@ use std::{
     fmt,
     sync::{
         Arc, Mutex, RwLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
 use appstream::xmltree;
 use cosmic::{
-    Application, Element, action,
+    Application, Apply, Element, action,
     app::Task,
     iced::{Alignment, Border, Color, Length},
     theme, widget,
@@ -25,9 +25,11 @@ use ultima_store_catalog::{
     badge::{BadgeColour, VERIFIED_BADGE_COLOUR, Verification, verification_from_custom},
 };
 
-use crate::app_info::{AppInfo, AppProvide};
+use crate::app_info::{AppIcon, AppInfo, AppProvide};
+use crate::backend::{BackendName, android};
 use crate::nav::NavPage;
-use crate::{App, AppId, Message, fl};
+use crate::search::SearchResult;
+use crate::{App, AppId, MAX_RESULTS, Message, fl};
 
 // ---------------------------------------------------------------------------------------------
 // Verified Official
@@ -81,6 +83,14 @@ pub enum UltimaMessage {
     /// Add or remove an extension of Settings.
     SettingsExtension(&'static str, bool),
     OpenSettings(&'static str),
+    /// Show this group of Android apps, or all of them.
+    AndroidGroup(usize),
+    /// Show more of them.
+    AndroidMore,
+    /// Get the list of Android apps once more.
+    AndroidAgain,
+    /// The picture for the page of this app.
+    Picture(AppId, widget::icon::Handle),
 }
 
 impl fmt::Debug for UltimaMessage {
@@ -90,6 +100,10 @@ impl fmt::Debug for UltimaMessage {
             Self::Automation(call) => write!(f, "Automation({:?})", call.method),
             Self::SettingsExtension(id, add) => write!(f, "SettingsExtension({id}, {add})"),
             Self::OpenSettings(id) => write!(f, "OpenSettings({id})"),
+            Self::AndroidGroup(n) => write!(f, "AndroidGroup({n})"),
+            Self::AndroidMore => write!(f, "AndroidMore"),
+            Self::AndroidAgain => write!(f, "AndroidAgain"),
+            Self::Picture(id, _) => write!(f, "Picture({id:?})"),
         }
     }
 }
@@ -135,6 +149,7 @@ fn store_page(nav_page: NavPage) -> Option<StorePage> {
         NavPage::Develop => StorePage::Development,
         NavPage::Game => StorePage::Games,
         NavPage::Utilities => StorePage::SecurityAndUtilities,
+        NavPage::Android => StorePage::Android,
         NavPage::Applets => StorePage::SystemExtensions,
         _ => return None,
     })
@@ -150,6 +165,7 @@ fn nav_page(store_page: StorePage) -> NavPage {
         StorePage::Development => NavPage::Develop,
         StorePage::Games => NavPage::Game,
         StorePage::SecurityAndUtilities => NavPage::Utilities,
+        StorePage::Android => NavPage::Android,
         StorePage::SystemExtensions => NavPage::Applets,
     }
 }
@@ -186,6 +202,7 @@ impl App {
         let page = match what {
             "updates" => NavPage::Updates,
             "settings-extensions" => NavPage::Applets,
+            "android" => NavPage::Android,
             _ => return None,
         };
         let id = self.nav_model.iter().find(|id| self.nav_model.data::<NavPage>(*id) == Some(&page))?;
@@ -272,6 +289,31 @@ impl App {
             UltimaMessage::OpenSettings(id) => {
                 if let Ok(mut child) = std::process::Command::new("cosmic-settings").args(["open", id]).spawn() {
                     std::thread::spawn(move || child.wait());
+                }
+                Task::none()
+            }
+            UltimaMessage::AndroidGroup(n) => {
+                ANDROID_GROUP.store(n, Ordering::SeqCst);
+                ANDROID_SHOWN.store(MAX_RESULTS, Ordering::SeqCst);
+                self.category_results = None;
+                match NavPage::Android.categories() {
+                    Some(categories) => self.categories(categories),
+                    None => Task::none(),
+                }
+            }
+            UltimaMessage::AndroidMore => {
+                ANDROID_SHOWN.fetch_add(MAX_RESULTS, Ordering::SeqCst);
+                match NavPage::Android.categories() {
+                    Some(categories) => self.load_category_icons(categories),
+                    None => Task::none(),
+                }
+            }
+            UltimaMessage::AndroidAgain => self.update_backends(true),
+            UltimaMessage::Picture(id, picture) => {
+                if let Some(selected) = &mut self.selected_opt
+                    && selected.id == id
+                {
+                    selected.icon_opt = Some(picture);
                 }
                 Task::none()
             }
@@ -499,6 +541,10 @@ pub fn card_pills<'a>(info: &AppInfo) -> Vec<Element<'a, Message>> {
         pills.push(pill("Windows app · Sandboxed".into(), false));
         return pills;
     }
+    if info.source_id == android::SOURCE_ID {
+        pills.push(pill(android_label(info).into(), false));
+        return pills;
+    }
     if info.ultima_verified.is_some() {
         pills.push(pill("Verified".into(), true));
     }
@@ -513,6 +559,9 @@ pub fn header_pills<'a>(info: &AppInfo) -> Element<'a, Message> {
     let mut pills = Vec::new();
     if info.source_id == crate::backend::bottle::SOURCE_ID {
         pills.push(pill("Windows app · Sandboxed".into(), false));
+    }
+    if info.source_id == android::SOURCE_ID {
+        pills.push(pill(android_label(info).into(), false));
     }
     if let Some(by) = &info.ultima_verified {
         let label = if by.is_empty() {
@@ -533,6 +582,9 @@ pub fn header_pills<'a>(info: &AppInfo) -> Element<'a, Message> {
 
 /// The "Permissions" section of the app page: each pill with a plain-language sentence.
 pub fn permissions_section<'a>(info: &AppInfo) -> Option<Element<'a, Message>> {
+    if info.source_id == android::SOURCE_ID {
+        return Some(android_section(info));
+    }
     let (pills, network) = with_profile(info, |p| (p.pills(), p.network))?;
     let spacing = theme::spacing();
     let mut column = widget::column::with_capacity(pills.len() + 2)
@@ -575,4 +627,243 @@ pub fn nav_footer<'a, M: 'static>() -> Element<'a, M> {
         style
     }))
     .into()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Android apps
+
+/// The group that is shown on the page, counted from 1; 0 are all of them.
+static ANDROID_GROUP: AtomicUsize = AtomicUsize::new(0);
+/// So many of them are on the page.
+static ANDROID_SHOWN: AtomicUsize = AtomicUsize::new(MAX_RESULTS);
+
+pub fn android_group() -> usize {
+    ANDROID_GROUP.load(Ordering::SeqCst)
+}
+
+/// How many apps of these categories are on their page?
+pub fn shown(categories: &[crate::nav::Category]) -> usize {
+    if categories == [crate::nav::Category::Android] { ANDROID_SHOWN.load(Ordering::SeqCst) } else { MAX_RESULTS }
+}
+
+fn marked(info: &AppInfo, what: &str) -> bool {
+    info.provides
+        .iter()
+        .any(|p| matches!(p, AppProvide::Id(id) if id.strip_prefix(android::MARK) == Some(what)))
+}
+
+/// Its place on the Android page, or `None` if it is in another group than the one that is shown.
+pub fn android_place(info: &AppInfo) -> Option<i64> {
+    if info.source_id != android::SOURCE_ID || info.priority == android::ONLY_HERE {
+        return None;
+    }
+    let group = ANDROID_GROUP.load(Ordering::SeqCst);
+    (group == 0 || marked(info, &format!("group-{}", group - 1))).then_some(info.priority)
+}
+
+/// In a search, an Android app comes after what fits as well and was made for a PC.
+pub fn android_after(info: &AppInfo) -> i64 {
+    if info.source_id == android::SOURCE_ID { 1 + info.priority } else { 0 }
+}
+
+fn android_label(info: &AppInfo) -> &'static str {
+    if info.priority == android::ONLY_HERE {
+        return "Android app · From a file";
+    }
+    if marked(info, "tested") { "Android app · Tested" } else { "Android app · Not tested" }
+}
+
+/// Its picture is on F-Droid and not here yet.
+fn missing_icon(info: &AppInfo) -> Option<(&str, &str)> {
+    let mut url = None;
+    let mut file = None;
+    for icon in &info.icons {
+        match icon {
+            AppIcon::Local(path, ..) => {
+                if std::path::Path::new(path).is_file() {
+                    return None;
+                }
+                // (the last one is the Store's; the one before belongs to the installed app)
+                file = Some(path.as_str());
+            }
+            AppIcon::Remote(at, ..) => url = Some(at.as_str()),
+            _ => {}
+        }
+    }
+    Some((url?, file?)).filter(|_| info.source_id == android::SOURCE_ID)
+}
+
+pub fn icon_is_missing(info: &AppInfo) -> bool {
+    missing_icon(info).is_some()
+}
+
+/// Download the pictures of these apps, many at a time. Takes as long as that takes, so not in the window's thread.
+pub fn fetch_icons<'a>(infos: impl Iterator<Item = &'a AppInfo>) {
+    let missing: Vec<(&str, &str)> = infos.filter_map(missing_icon).collect();
+    if missing.is_empty() {
+        return;
+    }
+    if let Some(folder) = missing.first().and_then(|(_, file)| std::path::Path::new(file).parent()) {
+        let _ = std::fs::create_dir_all(folder);
+    }
+    let mut curl = std::process::Command::new("curl");
+    curl.args(["-fsSL", "--proto", "=https", "--parallel", "--parallel-max", "12", "--connect-timeout", "8", "--max-time", "45", "--remove-on-error"]);
+    for (url, file) in &missing {
+        curl.args(["-o", file, url]);
+    }
+    match curl.stderr(std::process::Stdio::null()).status() {
+        Ok(status) => log::info!("{} pictures of Android apps: {status}", missing.len()),
+        Err(err) => log::warn!("curl: {err}"),
+    }
+}
+
+/// "What it may do" on the page of an Android app.
+fn android_section<'a>(info: &AppInfo) -> Element<'a, Message> {
+    let mut lines: Vec<String> = Vec::new();
+    lines.push("It runs shut off from the rest of the PC: it sees neither your files nor your other apps or passwords.".into());
+    if marked(info, "internet") {
+        lines.push("It may use the internet. You can turn that off in Settings, under Apps.".into());
+    }
+    if marked(info, "files") {
+        lines.push("It works with files. You decide in Settings, under Apps, which folders it may see.".into());
+    }
+    if !marked(info, "tested") && info.priority != android::ONLY_HERE {
+        lines.push("Nobody has tried it on ProtOS yet. Not every Android app works on a PC; you can remove it again at any time.".into());
+    }
+    for provide in &info.provides {
+        if let AppProvide::Id(id) = provide
+            && let Some(text) = id
+                .strip_prefix(android::MARK)
+                .and_then(|m| m.strip_prefix("warns-"))
+                .and_then(ultima_store_catalog::android::warning)
+        {
+            lines.push(text.into());
+        }
+    }
+    let mut column = widget::column::with_capacity(lines.len() + 1)
+        .spacing(theme::spacing().space_xxs)
+        .push(widget::text::title4(fl!("ultima-permissions")));
+    for line in lines {
+        column = column.push(widget::text::body(line));
+    }
+    column.into()
+}
+
+impl App {
+    /// The page "Android apps": a button for each group, and below them the apps.
+    pub(crate) fn ultima_android_page(&self, grid_width: usize, height: f32) -> Element<'_, Message> {
+        let spacing = theme::spacing();
+        let group = ANDROID_GROUP.load(Ordering::SeqCst);
+        let head = widget::column::with_children([
+            widget::text::title2(NavPage::Android.title()).into(),
+            widget::text::body("Free apps made for phones, from F-Droid. Apps that need Google Play are not here, because they do not work.").into(),
+        ])
+        .spacing(spacing.space_xxs);
+        let mut column = widget::column::with_capacity(3)
+            .spacing(spacing.space_s)
+            .width(Length::Fill)
+            .push(widget::container(head).padding([0, spacing.space_s]));
+
+        let there = self
+            .backends
+            .get(&BackendName::Android)
+            .is_some_and(|b| b.info_caches().iter().any(|c| c.infos.values().any(|i| i.priority > android::ONLY_HERE)));
+        let results = match &self.category_results {
+            Some((categories, results)) if NavPage::Android.categories().is_some_and(|c| std::ptr::eq(*categories, c)) => Some(results),
+            _ => None,
+        };
+        if !there {
+            let content: Element<_> = if self.is_loading_the_list() {
+                self.ultima_waiting("Getting the list of Android apps…")
+            } else {
+                widget::column::with_children([
+                    widget::text::body("The list of Android apps could not be loaded. Is the PC online?").into(),
+                    widget::button::suggested("Try again")
+                        .on_press(Message::Ultima(UltimaMessage::AndroidAgain))
+                        .into(),
+                ])
+                .spacing(spacing.space_s)
+                .align_x(Alignment::Center)
+                .into()
+            };
+            return column
+                .push(widget::container(content).center(Length::Fill))
+                .height(Length::Fixed(height))
+                .into();
+        }
+
+        let names = std::iter::once("All").chain(ultima_store_catalog::android::GROUPS.iter().map(|(name, _)| *name));
+        let buttons = names
+            .enumerate()
+            .map(|(n, name)| {
+                let button = if n == group { widget::button::suggested(name) } else { widget::button::standard(name) };
+                button.on_press(Message::Ultima(UltimaMessage::AndroidGroup(n))).into()
+            })
+            .collect::<Vec<Element<_>>>();
+        column = column.push(
+            widget::container(
+                widget::flex_row(buttons)
+                    .column_spacing(spacing.space_xxs)
+                    .row_spacing(spacing.space_xxs),
+            )
+            .padding([0, spacing.space_s]),
+        );
+        let Some(results) = results else {
+            return column
+                .push(self.ultima_waiting(&fl!("loading")))
+                .height(Length::Fixed(height))
+                .into();
+        };
+        let shown = results.len().min(ANDROID_SHOWN.load(Ordering::SeqCst));
+        column = column.push(SearchResult::grid_view(&results[..shown], spacing, grid_width, Message::SelectCategoryResult));
+        if results.len() > shown {
+            column = column.push(
+                widget::column::with_children([
+                    widget::text::caption(format!("{shown} of {} apps", results.len())).into(),
+                    widget::button::standard("Show more")
+                        .on_press(Message::Ultima(UltimaMessage::AndroidMore))
+                        .into(),
+                ])
+                .spacing(spacing.space_xxs)
+                .align_x(Alignment::Center)
+                .width(Length::Fill),
+            );
+        }
+        column.into()
+    }
+
+    /// Look for the picture of an app that was opened without one.
+    pub(crate) fn ultima_picture(&self, backend_name: BackendName, id: &AppId, info: &Arc<AppInfo>) -> Task<Message> {
+        let Some(backend) = self.backends.get(&backend_name).cloned() else {
+            return Task::none();
+        };
+        let (id, info) = (id.clone(), info.clone());
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    fetch_icons(std::iter::once(&*info));
+                    let caches = backend.info_caches();
+                    caches.iter().find(|c| c.source_id == info.source_id).map(|c| c.icon(&info))
+                })
+                .await
+                .ok()
+                .flatten()
+            },
+            move |picture| match picture {
+                Some(picture) => action::app(Message::Ultima(UltimaMessage::Picture(id.clone(), picture))),
+                None => action::none(),
+            },
+        )
+    }
+
+    fn ultima_waiting(&self, text: &str) -> Element<'_, Message> {
+        widget::column::with_capacity(2)
+            .push(widget::indeterminate_circular())
+            .push(widget::text(text.to_string()))
+            .spacing(theme::spacing().space_s)
+            .align_x(Alignment::Center)
+            .apply(widget::container)
+            .center(Length::Fill)
+            .into()
+    }
 }

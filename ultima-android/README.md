@@ -30,6 +30,8 @@ ProtOS is not a project of the Tinydroid authors, nor of Google. Android is a tr
 - `java/tinydroid/Box.java` (new): says what an APK is and wants, before it is installed.
 - `core/src/fw`, `core/src/machine.rs`, `java/tinydroid/{Atm,Wm,Sys,Notes,Misc}.java`: the screen can
   change its size while an app runs; no status bar in a window.
+- `java/tinydroid/Pm.java`, `tools/mkimage.py`: apps made for older versions get the parts that Android gives
+  them, `android.test.base` with JUnit beside the old HTTP client.
 - Texts that people see say ProtOS.
 - The version for Windows and for the browser, the tests and the web page are left out or not built.
 

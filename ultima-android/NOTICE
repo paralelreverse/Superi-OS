@@ -424,6 +424,12 @@ translit66l.dat and world66l.dat belong to 3.5.
       Copyright 2004 The Apache Software Foundation.
     Licence: [Apache-2.0]
 
+  JUnit 3 (junit.* in android.test.base.jar and android.test.runner.jar)
+      Copyright (c) 1997-2009 Erich Gamma, Kent Beck.
+    Licence: Common Public License 1.0, https://spdx.org/licenses/CPL-1.0.html
+    Provided without any warranty of its authors. Unchanged; its source code is in the Android Open
+    Source Project, https://android.googlesource.com/platform/frameworks/base (test-base, test-runner).
+
   libphonenumber (com.android.i18n.phonenumbers)
       Copyright (C) 2009 The Libphonenumber Authors
     Licence: [Apache-2.0]

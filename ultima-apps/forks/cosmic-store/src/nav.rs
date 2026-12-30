@@ -25,6 +25,8 @@ pub enum Category {
     Utility,
     /// Ultima: freedesktop `Security` additional category
     Security,
+    /// Ultima: apps made for phones
+    Android,
     CosmicApplet,
 }
 
@@ -43,6 +45,7 @@ impl Category {
             Self::System => "System",
             Self::Utility => "Utility",
             Self::Security => "Security",
+            Self::Android => "X-Android",
             Self::CosmicApplet => "CosmicApplet",
         }
     }
@@ -62,6 +65,8 @@ pub enum NavPage {
     Relax,
     Socialize,
     Utilities,
+    /// Ultima: free Android apps from F-Droid
+    Android,
     Applets,
     Installed,
     Updates,
@@ -80,6 +85,7 @@ impl NavPage {
             Self::Develop,
             Self::Game,
             Self::Utilities,
+            Self::Android,
             Self::Applets,
         ]
     }
@@ -96,6 +102,7 @@ impl NavPage {
             Self::Develop => fl!("ultima-development"),
             Self::Game => fl!("ultima-games"),
             Self::Utilities => fl!("ultima-security-and-utilities"),
+            Self::Android => fl!("ultima-android-apps"),
             Self::Applets => fl!("ultima-system-extensions"),
             _ => self.upstream_title(),
         }
@@ -112,6 +119,7 @@ impl NavPage {
             Self::Relax => fl!("relax"),
             Self::Socialize => fl!("socialize"),
             Self::Utilities => fl!("utilities"),
+            Self::Android => fl!("ultima-android-apps"),
             Self::Applets => fl!("applets"),
             Self::Installed => fl!("installed-apps"),
             Self::Updates => fl!("updates"),
@@ -140,6 +148,7 @@ impl NavPage {
                 Category::System,
                 Category::Utility,
             ]),
+            Self::Android => Some(&[Category::Android]),
             Self::Applets => Some(&[Category::CosmicApplet]),
             _ => None,
         }
@@ -156,6 +165,7 @@ impl NavPage {
             Self::Relax => icon_cache_icon("store-relax-symbolic", 16),
             Self::Socialize => icon_cache_icon("store-socialize-symbolic", 16),
             Self::Utilities => icon_cache_icon("store-utilities-symbolic", 16),
+            Self::Android => icon_cache_icon("store-android-symbolic", 16),
             Self::Applets => icon_cache_icon("store-applets-symbolic", 16),
             Self::Installed => icon_cache_icon("store-installed-symbolic", 16),
             Self::Updates => icon_cache_icon("store-updates-symbolic", 16),

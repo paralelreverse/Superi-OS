@@ -25,6 +25,7 @@ pub enum StorePage {
     Development,
     Games,
     SecurityAndUtilities,
+    Android,
     SystemExtensions,
 }
 
@@ -38,6 +39,7 @@ impl StorePage {
         Self::Development,
         Self::Games,
         Self::SecurityAndUtilities,
+        Self::Android,
         Self::SystemExtensions,
     ];
 
@@ -51,6 +53,7 @@ impl StorePage {
             Self::Development => "development",
             Self::Games => "games",
             Self::SecurityAndUtilities => "security-and-utilities",
+            Self::Android => "android",
             Self::SystemExtensions => "system-extensions",
         }
     }
@@ -119,7 +122,7 @@ pub fn capabilities() -> Vec<AppCapability> {
         cap("store.search", "Search the Store. Params: {\"query\": text}", false),
         cap(
             "store.show_app",
-            "Open an app's page, where the user can install it. Params: {\"app_id\": Flatpak app ID}",
+            "Open an app's page, where the user can install it. Params: {\"app_id\": Flatpak app ID, or android:<package>}",
             false,
         ),
         cap("store.list_installed", "List installed apps with their sandbox pill", false),

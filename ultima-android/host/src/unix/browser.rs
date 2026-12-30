@@ -4,7 +4,7 @@ use std::process::{Child, Command, Stdio};
 
 /// Google Chrome first, as on Windows. Newer systems let only programs that they know make a sandbox, and a Chromium that did not come from the system's own packages is not one of them: it ends at once.
 const NAMES: &[&str] = &["google-chrome-stable", "google-chrome", "chrome", "chromium", "chromium-browser", "microsoft-edge-stable", "microsoft-edge", "brave-browser", "brave", "vivaldi-stable", "ungoogled-chromium"];
-const PLACES: &[&str] = &["/opt/google/chrome/chrome", "/opt/microsoft/msedge/msedge", "/opt/brave.com/brave/brave", "/usr/lib/chromium/chromium", "/usr/lib64/chromium-browser/chromium-browser", "/snap/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"];
+const PLACES: &[&str] = &["/opt/google/chrome/chrome", "/opt/microsoft/msedge/msedge", "/opt/brave.com/brave/brave", "/usr/lib/chromium/chromium", "/usr/lib64/chromium-browser/chromium-browser", /* the one without a window, which ProtOS has */ "/usr/lib64/chromium-browser/headless_shell", "/snap/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"];
 /// What this system wants besides: more features that are switched off, and more switches
 pub const OFF: &str = "";
 pub fn more(_: &mut Vec<String>) {}

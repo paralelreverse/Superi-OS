@@ -62,6 +62,8 @@ ok "Windows programs cannot start: Wine is missing" test -x /usr/bin/wineserver 
 ok "Wine still carries its debug data (900 MB)" bash -c "[ $(du -sm /usr/lib64/wine-wow64 | cut -f1) -lt 800 ]"
 ok "Android apps cannot start" bash -c "test -x /usr/bin/ultima-androidbox -a -x /usr/bin/ultima-androidhandler-gui && ldd /usr/lib/ultima-android/ultima-android | grep -c 'not found' | grep -qx 0"
 ok "Android's own files are missing" bash -c "test -s /usr/lib/ultima-android/image/system/framework/framework-res.apk -a -s /usr/lib/ultima-android/NOTICE && ls /usr/lib/ultima-android/image/system/framework/classes-*.idx"
+ok "web pages in Android apps have no engine" test -x /usr/lib64/chromium-browser/headless_shell
+ok "the list of Android apps cannot be checked" bash -c "test -x /usr/bin/openssl -a -x /usr/bin/unzip -a -x /usr/bin/curl && python3 -m json.tool /usr/share/ultima/android/tested.json > /dev/null"
 ok "an .apk does not open" bash -c "grep -q '^application/vnd.android.package-archive=org.ultima.AndroidHandler' /etc/xdg/mimeapps.list && grep -q '\*.xapk' /usr/share/mime/globs2"
 ok "the calculator is missing" test -x /usr/bin/gnome-calculator
 ok "on a processor without F16C the desktop's programs crash as they start" bash -c 'test -x /usr/libexec/ultima/ultima-old-processor && systemctl is-enabled -q ultima-old-processor.service && ls /usr/share/vulkan/icd.d/lvp_icd.*'

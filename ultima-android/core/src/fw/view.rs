@@ -285,6 +285,7 @@ pub fn compose(vm: &mut Vm) -> bool {
     if let Grab::Wanted = vm.ext.fw.screen.grab {
         let mut p = vec![0u32; (full.w() * full.h()) as usize];
         let open = if vis.iter().any(|v| v.secret()) { Some(vis.iter().map(|v| v.black()).collect::<Vec<_>>()) } else { None };
+        if open.is_some() { vm.log(4, "tinydroid", "black in this picture: a window that wants none taken of it"); }
         paint(vm, open.as_deref().unwrap_or(&vis), &full, p.as_mut_ptr() as *mut u8, full.w() as usize * 4, Fmt::Rgba);
         for x in &mut p { *x |= 0xff00_0000; }
         vm.ext.fw.screen.grab = Grab::Done(p);
