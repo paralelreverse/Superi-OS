@@ -1,0 +1,27 @@
+name: Temporary - try all Android apps
+on: {push: {branches: [ci/android-learn]}}
+permissions: {contents: read, actions: read}
+jobs:
+  try:
+    name: share ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    container: {image: "registry.fedoraproject.org/fedora:45", options: "--privileged"}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: {n: [0,1,2]}
+    steps:
+      - run: dnf5 install -y -q libxkbcommon python3 python3-pillow unzip zstd curl tar bubblewrap openssl util-linux chromium-headless google-noto-sans-fonts google-noto-color-emoji-fonts >/dev/null 2>&1; ls -la /usr/lib64/chromium-browser/headless_shell
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v8
+        with: {name: android, run-id: "52764703608", github-token: "${{ github.token }}", path: got}
+      - uses: actions/download-artifact@v8
+        with: {name: box, run-id: "52763765718", github-token: "${{ github.token }}", path: gotbox}
+      - run: mkdir -p /usr/lib/ultima-android; tar --zstd -xf $(find got -name android.tar.zst) -C /usr/lib/ultima-android; cp $(find gotbox -name android-list.json) list.json
+      - run: |
+          echo 0 > /proc/sys/kernel/apparmor_restrict_unprivileged_userns; useradd u; mkdir -p tried /tmp/t; chown -R u tried /tmp/t; chmod a+x /__w /__w/*
+          runuser -u u -- python3 scripts/temp-tryapps.py list.json ${{ matrix.n }} 3 100000 app.kite chat.schildi.android io.element.android.x app.status.mobile im.vector.app chat.fluffy.fluffychat org.videolan.vlc org.schabi.newpipe net.gsantner.markor app.organicmaps org.lichess.mobileV2 de.danoeh.antennapod com.unciv.app org.breezyweather de.westnordost.streetcomplete com.logseq.app net.minetest.minetest com.shatteredpixel.shatteredpixeldungeon app.vger.voyager com.nextcloud.client com.ichi2.anki org.openttd.fdroid com.termux org.koreader.launcher.fdroid org.wikipedia com.kunzisoft.keepass.libre org.jellyfin.mobile com.standardnotes com.github.libretube org.joinmastodon.android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "tried-${{ matrix.n }}", path: tried}
