@@ -4,7 +4,7 @@
 Usage: test-apps.py open|settings|files|use:<part, see test-use.py>. A picture is taken of everything. The mouse, the keyboard and the
 pictures belong to the host: http://10.0.2.2:8000/do/... Writes to the serial port.
 """
-import configparser, glob, json, os, pwd, re, subprocess, sys, time, urllib.parse, urllib.request
+import configparser, glob, json, os, pwd, re, shutil, subprocess, sys, time, urllib.parse, urllib.request
 
 PART, _, SHARE = sys.argv[1].partition(":")      # settings:1/2 is the first half of the pages
 WHO = pwd.getpwuid(1000)
