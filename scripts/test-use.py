@@ -876,6 +876,20 @@ def android_apps():
     say(subprocess.run("journalctl -b --no-pager -o cat | grep -iE 'avc: *denied|segfault|oom' | tail -8; free -m", shell=True, capture_output=True, text=True).stdout)
 
 
+def android_look():
+    """The apps in the file "look" (they forbid pictures of themselves, so only a real screen shows whether they draw anything)."""
+    say(user("ultima-androidbox", "refresh", seconds=120)[1][-200:])
+    for package in urllib.request.urlopen(ANDROID + "look").read().decode().split():
+        got = user("ultima-androidbox", "get", package, seconds=300)[1][-300:]
+        if '"ok":true' not in got:
+            say(f"@@ LOOK {package} not-installed {got}")
+            continue
+        u = android_open(package, f"android-look-{package}", settle=9)
+        say(f"@@ LOOK {package} {'open' if android_box(package)[2] else 'closed'} {do('look'):.3f}")
+        android_close(package, u)
+        user("rm", "-rf", f"{HOME}/.local/share/ultima/android/{package}")
+
+
 def android_web():
     """Apps from the Store's list that need the most: made of web pages (their engine is a program of its own in the same box), a map, a game."""
     say(user("ultima-androidbox", "refresh", seconds=120)[1][-200:])
@@ -1504,7 +1518,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people", "again", "again_menu", "android", "android_apps", "android_store", "android_web", "pausing", "listening"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people", "again", "again_menu", "android", "android_apps", "android_store", "android_web", "android_look", "pausing", "listening"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
