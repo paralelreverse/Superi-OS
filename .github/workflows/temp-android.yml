@@ -1,0 +1,24 @@
+name: Temporary - the Store
+on: {push: {branches: [ci/android-gui]}}
+permissions: {contents: read}
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd ultima-apps && cargo test --locked -p ultima-store-catalog 2>&1 | tail -60
+        shell: bash
+  store:
+    runs-on: ubuntu-24.04
+    container: {image: "registry.fedoraproject.org/fedora:45"}
+    timeout-minutes: 60
+    steps:
+      - run: dnf5 install -y -q rustup gcc gcc-c++ clang git just pkgconf-pkg-config tar libxkbcommon-devel wayland-devel dbus-devel systemd-devel flatpak-devel openssl-devel fontconfig-devel freetype-devel glib2-devel expat-devel mold
+      - run: rustup-init -y --profile minimal --default-toolchain stable --no-modify-path; echo /github/home/.cargo/bin >> $GITHUB_PATH; echo /root/.cargo/bin >> $GITHUB_PATH
+      - uses: actions/checkout@v4
+      - run: cd ultima-apps/forks/cosmic-store && cargo build --release --locked 2>&1 | grep -v "Compiling\|Download" | tail -150; ls -la target/release/ultima-store
+        shell: bash
+        env: {CARGO_PROFILE_RELEASE_LTO: "off", CARGO_PROFILE_RELEASE_DEBUG: "0"}
+      - uses: actions/upload-artifact@v4
+        with: {name: store, path: ultima-apps/forks/cosmic-store/target/release/ultima-store}
