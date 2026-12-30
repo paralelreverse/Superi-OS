@@ -126,7 +126,7 @@ RUN set -euo pipefail && \
 # Android apps (ultima-android/README.md says what it is made from). One process per app, no virtual
 # machine: about 120 MB on the disk, and memory only while an app is open.
 FROM registry.fedoraproject.org/fedora:${FEDORA_VERSION} AS android
-RUN dnf5 install -y rustup gcc clang java-21-openjdk-devel python3 zip unzip xz libxkbcommon-devel diffutils findutils && dnf5 clean all && \
+RUN dnf5 install -y rustup gcc clang java-latest-openjdk-devel python3 zip unzip xz tar curl libxkbcommon-devel diffutils findutils && dnf5 clean all && \
     rustup-init -y --profile minimal --default-toolchain stable --no-modify-path
 COPY ultima-android/ /build/ultima-android/
 RUN PATH=/root/.cargo/bin:$PATH bash /build/ultima-android/build.sh /out/usr/lib/ultima-android && rm -rf /build /tmp/android-tools
