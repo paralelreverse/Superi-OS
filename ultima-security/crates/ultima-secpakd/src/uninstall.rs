@@ -15,6 +15,7 @@ use ultima_security_core::windows_sandbox::{sanitize_winapp_slug, winapp_data_ro
 pub enum UninstallKind {
     Flatpak,
     WindowsBottle,
+    Android,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +70,31 @@ pub fn plan_uninstall(
             systemd_scope_to_stop: Some(format!("app-ultima-bottle-{slug}.scope")),
             command: Vec::new(),
             files_to_remove: entries,
+            dirs_to_remove,
+        });
+    }
+
+    // (the ID was checked above: the package is a plain name)
+    if let Some(package) = app_id.strip_prefix("android:") {
+        let root = xdg_data_home.join("ultima/android").join(package);
+        let name = format!("ultima-android-{package}");
+        let mut files_to_remove = vec![
+            xdg_data_home.join(format!("applications/{name}.desktop")),
+            xdg_data_home.join(format!("icons/hicolor/256x256/apps/{name}.png")),
+        ];
+        let dirs_to_remove = if keep_data {
+            files_to_remove.push(root.join("data/data/system/box/info"));
+            vec![root.join("data/data/app"), root.join("data/data/app-lib"), root.join("data/data/cache")]
+        } else {
+            vec![root]
+        };
+        return Ok(UninstallPlan {
+            app_id: app_id.to_string(),
+            kind: UninstallKind::Android,
+            keep_data,
+            systemd_scope_to_stop: Some(format!("app-ultima-android-{package}.scope")),
+            command: Vec::new(),
+            files_to_remove,
             dirs_to_remove,
         });
     }
@@ -171,6 +197,19 @@ pub fn execute_uninstall(plan: &UninstallPlan) -> UninstallReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn android_plan_stays_in_the_folder_of_the_app() {
+        let data = Path::new("/home/alex/.local/share");
+        let all = plan_uninstall("android:org.videolan.vlc", false, data, Path::new("/x")).unwrap();
+        assert_eq!(all.dirs_to_remove, vec![data.join("ultima/android/org.videolan.vlc")]);
+        assert_eq!(all.systemd_scope_to_stop.as_deref(), Some("app-ultima-android-org.videolan.vlc.scope"));
+        let keep = plan_uninstall("android:org.videolan.vlc", true, data, Path::new("/x")).unwrap();
+        assert!(keep.dirs_to_remove.iter().all(|d| d.starts_with(data.join("ultima/android/org.videolan.vlc/data/data"))));
+        for bad in ["android:", "android:x", "android:../..", "android:a.b/..", "android:a..b", "android:a.-b"] {
+            assert!(plan_uninstall(bad, false, data, Path::new("/x")).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn flatpak_plan_respects_keep_data_and_never_removes_home_folders() {

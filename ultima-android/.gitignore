@@ -1,0 +1,11 @@
+target/
+image
+storage
+web/www/*.pack
+web/www/*.wasm
+web/www/packs.json
+__pycache__/
+/image-win/
+/web/www/NOTICE*.txt
+/web/www/LICENSE.txt
+openjdk-classes-src.tar.gz

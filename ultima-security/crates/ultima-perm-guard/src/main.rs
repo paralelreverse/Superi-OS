@@ -1,25 +1,19 @@
 //! Entry point for `ultima-perm-guard` (`org.ultima.PermGuard` D-Bus service).
-//! Runs a live 500 ms reconciliation loop cross-checking `app.slice` systemd scope
-//! liveness (`cosmic-comp#2856` defense) + 1.5s Alt-Tab debounce, enforcing
-//! WirePlumber & `PermissionStore`, and applying atomic `nftables` cgroup v2 rules.
+//! Mutes recordings of apps that may not listen (`mic_cam.rs`), tells `PermissionStore`, and applies
+//! atomic `nftables` cgroup v2 rules.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultima_perm_guard::enforcer::{
-    apply_network_blocks, build_flatpak_network_override_args, enforce_wireplumber_capture,
-    probe_live_app_scopes, set_portal_device_permission, user_app_slice_dir,
+    apply_network_blocks, build_flatpak_network_override_args, set_portal_device_permission,
 };
-use ultima_perm_guard::mic_cam::{
-    evaluate_with_focus_availability, reconcile_toplevel_with_systemd_scopes, CaptureEnforcement,
-    ToplevelAppState,
-};
+use ultima_perm_guard::mic_cam::{listen, set_muted, Microphone};
 use ultima_perm_guard::network_kill::{render_nft_kill_script, BlockedCgroupScope};
 use ultima_security_core::policy::{AppPermissionPolicy, MicCamState};
-use ultima_security_core::sys::current_uid;
 use ultima_security_core::validate::{
     is_safe_cgroup_rel_path, is_valid_flatpak_app_id, is_valid_policy_app_id,
 };
@@ -56,13 +50,11 @@ fn load_persisted_policies(path: &Path) -> (HashMap<String, MicCamState>, HashMa
 }
 
 struct PermGuardState {
-    /// Set once a compositor bridge has called `NotifyFocusChanged`. Until then only
-    /// `deny` mic policies are enforced (see `evaluate_with_focus_availability`).
-    focus_tracking_online: bool,
+    microphone: Microphone,
+    /// Asks to look at all recordings.
+    look_again: mpsc::Sender<()>,
     mic_policies: HashMap<String, MicCamState>,
     cam_policies: HashMap<String, MicCamState>,
-    toplevels: Vec<ToplevelAppState>,
-    last_enforcement: HashMap<String, CaptureEnforcement>,
     blocked_network_scopes: HashMap<String, BlockedCgroupScope>,
 }
 
@@ -72,30 +64,6 @@ struct PermGuardService {
 
 #[interface(name = "org.ultima.PermGuard")]
 impl PermGuardService {
-    fn notify_focus_changed(&self, app_id: &str, systemd_scope: &str, activated: bool) -> bool {
-        if !is_valid_policy_app_id(app_id) {
-            return false;
-        }
-        let mut guard = self.state.lock().expect("perm guard lock");
-        guard.focus_tracking_online = true;
-        let now = Instant::now();
-        if let Some(tl) = guard.toplevels.iter_mut().find(|t| t.app_id == app_id) {
-            tl.systemd_scope = systemd_scope.to_string();
-            tl.activated = activated;
-            if activated {
-                tl.last_focused_at = now;
-            }
-        } else {
-            guard.toplevels.push(ToplevelAppState {
-                app_id: app_id.to_string(),
-                systemd_scope: systemd_scope.to_string(),
-                activated,
-                last_focused_at: now,
-            });
-        }
-        true
-    }
-
     async fn set_mic_policy(&self, app_id: &str, mode: &str) -> bool {
         // An empty or malformed ID would match every capture stream's scope.
         if !is_valid_policy_app_id(app_id) {
@@ -111,12 +79,10 @@ impl PermGuardService {
         {
             let mut guard = self.state.lock().expect("perm guard lock");
             guard.mic_policies.insert(app_id.to_string(), parsed);
+            let _ = guard.look_again.send(());
         }
         let allow_portal = parsed != MicCamState::Deny;
         let _ = set_portal_device_permission("microphone", app_id, allow_portal).await;
-        if parsed == MicCamState::Deny {
-            enforce_wireplumber_capture(app_id, false);
-        }
         tracing::info!(%app_id, ?parsed, "Updated microphone policy");
         true
     }
@@ -193,8 +159,6 @@ impl PermGuardService {
             let mut guard = self.state.lock().expect("perm guard lock");
             guard.mic_policies.remove(app_id);
             guard.cam_policies.remove(app_id);
-            guard.last_enforcement.remove(app_id);
-            guard.toplevels.retain(|t| t.app_id != app_id);
             let removed_net = guard.blocked_network_scopes.remove(app_id).is_some();
             if removed_net {
                 Some(guard.blocked_network_scopes.values().cloned().collect::<Vec<_>>())
@@ -216,7 +180,7 @@ impl PermGuardService {
             .map(String::as_str)
             .collect();
         serde_json::json!({
-            "focus_tracking_online": guard.focus_tracking_online,
+            "recordings": guard.microphone.running,
             "mic_policies": guard.mic_policies,
             "cam_policies": guard.cam_policies,
             "blocked_network_scopes": blocked,
@@ -231,12 +195,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_env_filter("ultima_perm_guard=info")
         .init();
 
-    let uid = current_uid().unwrap_or_else(|| {
-        tracing::warn!("Could not read UID from /proc/self/status; assuming 1000");
-        1000
-    });
-    let app_slice = user_app_slice_dir(uid);
-
     let (mic_policies, cam_policies) = load_persisted_policies(&default_policy_store_path());
     tracing::info!(
         mic_count = mic_policies.len(),
@@ -244,12 +202,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Loaded persisted permission policies"
     );
 
+    let (look_again, asked) = mpsc::channel();
     let state = Arc::new(Mutex::new(PermGuardState {
-        focus_tracking_online: false,
+        microphone: Microphone::new(&default_policy_store_path().with_file_name("muted-microphones")),
+        look_again: look_again.clone(),
         mic_policies,
         cam_policies,
-        toplevels: Vec::new(),
-        last_enforcement: HashMap::new(),
         blocked_network_scopes: HashMap::new(),
     }));
 
@@ -258,34 +216,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .serve_at("/org/ultima/PermGuard", PermGuardService { state: state.clone() })?
         .build()
         .await?;
+    tracing::info!("ultima-perm-guard listening on org.ultima.PermGuard");
 
-    tracing::info!("ultima-perm-guard listening on org.ultima.PermGuard (500ms cosmic-comp#2856 loop)");
-    tracing::info!(
-        "Focus tracking is offline until NotifyFocusChanged is called; only `deny` mic policies are enforced until then"
-    );
+    // Which windows are there?
+    let windows = state.clone();
+    std::thread::spawn(move || loop {
+        let why = ultima_freezer::focus::watch(|now| {
+            let mut guard = windows.lock().expect("perm guard lock");
+            guard.microphone.windows(&now, Instant::now());
+            if !guard.microphone.running.is_empty() {
+                let _ = guard.look_again.send(());
+            }
+        });
+        windows.lock().expect("perm guard lock").microphone.blind();
+        tracing::warn!("Nobody says which windows there are: {why:?}");
+        std::thread::sleep(Duration::from_secs(20));
+    });
 
-    let mut tick = tokio::time::interval(Duration::from_millis(500));
-    loop {
-        tick.tick().await;
-        let live_scopes = probe_live_app_scopes(&app_slice);
-        let now = Instant::now();
-        let mut guard = state.lock().expect("perm guard lock");
-        let reconciled = reconcile_toplevel_with_systemd_scopes(&guard.toplevels, &live_scopes);
-        let focus_online = guard.focus_tracking_online;
-        let policies: Vec<(String, MicCamState)> = guard
-            .mic_policies
-            .iter()
-            .map(|(k, v)| (k.clone(), *v))
-            .collect();
+    // Does somebody start to listen?
+    std::thread::spawn(move || loop {
+        if let Err(e) = listen(&look_again) {
+            tracing::warn!("The sound server does not answer: {e}");
+        }
+        std::thread::sleep(Duration::from_secs(5));
+    });
 
-        for (app_id, policy) in policies {
-            let tl = reconciled.iter().find(|t| t.app_id == app_id);
-            let desired = evaluate_with_focus_availability(policy, focus_online, tl, now);
-            let prev = guard.last_enforcement.get(&app_id).copied();
-            if prev != Some(desired) {
-                enforce_wireplumber_capture(&app_id, desired == CaptureEnforcement::AllowCapture);
-                guard.last_enforcement.insert(app_id, desired);
+    tokio::task::spawn_blocking(move || {
+        while asked.recv().is_ok() {
+            while asked.try_recv().is_ok() {}
+            let streams = ultima_freezer::sound::now();
+            let guard = &mut *state.lock().expect("perm guard lock");
+            for (stream, muted) in guard.microphone.check(&streams, &guard.mic_policies, Instant::now()) {
+                set_muted(stream, muted);
+                let app = streams.iter().find(|s| s.number == stream).and_then(|s| s.app.as_deref());
+                tracing::info!(app, muted, "Microphone of an app");
             }
         }
-    }
+    })
+    .await?;
+    Ok(())
 }

@@ -1,0 +1,14 @@
+[package]
+name = "ultima-androidbox"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ultima-security-core = { path = "../ultima-security-core" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

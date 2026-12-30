@@ -6,7 +6,7 @@
 //!   before system suspend.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub const IDLE_FREEZE_MIN_UNFOCUSED: Duration = Duration::from_secs(10 * 60);
@@ -16,12 +16,17 @@ pub const IDLE_FREEZE_MIN_WATTS: f32 = 0.85;
 pub struct TrackedAppCgroup {
     pub app_id: String,
     pub cgroup_dir: PathBuf,
+    /// One of its windows can be seen.
     pub focused: bool,
     pub unfocused_for: Duration,
     pub estimated_watts: f32,
     pub background_access: bool,
     pub active_pipewire_audio: bool,
     pub active_download: bool,
+    /// One of its windows was seen, so it is known when the person looks at it.
+    pub window_known: bool,
+    /// What it had written to the disk the last time.
+    pub written: u64,
     pub frozen: bool,
 }
 
@@ -30,6 +35,7 @@ pub struct TrackedAppCgroup {
 /// frozen when compositor focus reporting is unavailable.
 pub fn should_freeze(app: &TrackedAppCgroup, on_battery: bool, focus_tracking_online: bool) -> bool {
     if !focus_tracking_online
+        || !app.window_known
         || !on_battery
         || app.focused
         || app.background_access
@@ -39,6 +45,23 @@ pub fn should_freeze(app: &TrackedAppCgroup, on_battery: bool, focus_tracking_on
         return false;
     }
     app.unfocused_for >= IDLE_FREEZE_MIN_UNFOCUSED && app.estimated_watts >= IDLE_FREEZE_MIN_WATTS
+}
+
+/// More than this in 15 seconds is a download or something else that must not stop.
+pub const BUSY_WRITING: u64 = 300_000;
+
+/// What all processes of the app have written to the disk so far.
+pub fn written(cgroup_dir: &Path) -> u64 {
+    let mut total = 0;
+    let mut todo = vec![cgroup_dir.to_path_buf()];
+    while let Some(dir) = todo.pop() {
+        for pid in fs::read_to_string(dir.join("cgroup.procs")).unwrap_or_default().lines() {
+            let io = fs::read_to_string(format!("/proc/{pid}/io")).unwrap_or_default();
+            total += io.lines().find_map(|l| l.strip_prefix("write_bytes: ")).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
+        }
+        todo.extend(fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+    }
+    total
 }
 
 pub fn set_cgroup_freeze(cgroup_dir: &PathBuf, freeze: bool) -> std::io::Result<()> {
@@ -74,6 +97,8 @@ mod tests {
             background_access: false,
             active_pipewire_audio: false,
             active_download: false,
+            window_known: true,
+            written: 0,
             frozen: false,
         }
     }
@@ -88,6 +113,9 @@ mod tests {
         app.active_pipewire_audio = true;
         assert!(!should_freeze(&app, true, true)); // Playing audio exempt
         app.active_pipewire_audio = false;
+        app.window_known = false;
+        assert!(!should_freeze(&app, true, true)); // Nobody would know when it is needed again
+        app.window_known = true;
 
         app.active_download = true;
         assert!(!should_freeze(&app, true, true)); // Active download exempt

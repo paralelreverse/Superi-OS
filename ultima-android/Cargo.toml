@@ -1,0 +1,27 @@
+[workspace]
+members = ["core", "host"]
+default-members = ["core", "host"]
+resolver = "2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+debug = 0
+
+# faster edit/run loop, still optimised enough to boot the framework
+[profile.dev]
+opt-level = 2
+debug = 1
+panic = "unwind"
+overflow-checks = false
+debug-assertions = false
+
+# as fast as release within a few per cent, and built again in a third of the time: for work on speed
+[profile.quick]
+inherits = "release"
+opt-level = 2
+lto = "off"
+codegen-units = 8
+incremental = true

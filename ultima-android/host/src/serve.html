@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="[[en]]"><head><meta charset="utf-8"><title>Tinydroid</title><meta name="viewport" content="width=device-width">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:12px;background:#0b2a6f;color:#fff;font:16px/1.5 system-ui,sans-serif}
+#p{background:#0a0f1c;border-radius:42px;padding:14px 14px 8px;box-shadow:0 0 0 2px #27375f,0 30px 60px -20px #040d26}
+canvas{display:block;height:min(calc(100vh - 150px),960px);object-fit:contain;border-radius:28px;touch-action:none;outline:0;background:#0b2a6f}
+canvas.lie{height:auto;width:min(calc(100vw - 48px),calc((100vh - 150px) * var(--a)),1280px)}canvas:fullscreen{width:100vw;height:100vh;border-radius:0;background:#000}
+#k{display:grid;grid-template-columns:repeat(5,1fr)}#k button{height:46px;border:0;border-radius:12px;background:none;color:#dbe7ff;font:inherit;cursor:pointer}#k button:hover{background:#182443}
+#s select{margin-left:12px;padding:4px 8px;border:1px solid #3a5aa8;border-radius:8px;background:#12337d;color:#fff;font:inherit}#t{position:fixed;width:240px;padding:0;border:0;font-size:16px;opacity:0;pointer-events:none}#s{color:#cfe0fb}
+</style></head><body>
+<div id="p"><canvas id="c" tabindex="0"></canvas><input id="t" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="[[Keyboard]]"><div id="k"><button data-k="4">[[Back]]</button><button data-k="3">[[Home]]</button><button id="kb">[[Keyboard]]</button><button id="r">[[Rotate]]</button><button id="w">[[Full screen]]</button></div></div>
+<div id="s"><span id="m">[[Connecting]]</span><select id="f" aria-label="[[Frames per second]]"><option value="0">[[Dynamic FPS]]</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120">120 FPS</option></select></div>
+<script>
+const $ = i => document.getElementById(i), c = $('c'), g = c.getContext('2d', { alpha: false });
+let ws, img, px, down = false, last = '', typing = false, half = false;
+const say = m => ws.readyState === 1 && ws.send(m);
+let ac, heard = 0;
+const listen = () => { if (!ac) { ac = new AudioContext({ sampleRate: 48000 }); say('sound'); } if (ac.state === 'suspended') ac.resume(); };
+const hear = d => {   // 48 kHz, left and right in turn; pieces follow each other without a gap
+  if (!ac || ac.state !== 'running') return;
+  const n = d.length / 2, b = ac.createBuffer(2, n, 48000), l = b.getChannelData(0), r = b.getChannelData(1), t = ac.currentTime;
+  for (let i = 0; i < n; i++) { l[i] = d[2 * i] / 32768; r[i] = d[2 * i + 1] / 32768; }
+  if (heard < t + .01) heard = t + .06; else if (heard > t + .4) return;
+  const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(heard); heard += n / 48000;
+};
+function open() {
+  ws = new WebSocket('ws://' + location.host + '/ws'); ws.binaryType = 'arraybuffer'; ws.onopen = () => ac && say('sound');
+  ws.onclose = () => { $('m').textContent = `[[Disconnected, trying again]]`; setTimeout(open, 400); };
+  ws.addEventListener('message', e => { if (typeof e.data === 'string' && e.data.startsWith('url http') && confirm(`[[An app wants to open this page in the browser:]]\n\n` + e.data.slice(4, 304))) window.open(e.data.slice(4), '_blank', 'noopener'); });
+  ws.onmessage = e => {
+    if (typeof e.data === 'string') { const [k, ...r] = e.data.split(' '), v = r.join(' '); if (k === 'mem') $('m').textContent = v; else if (k === 'fps') $('f').value = v; else if (k === 'language') location.reload(); else if (k === 'more') more && more(); else if (k === 'typing') { typing = v === '1'; half = false; $('t').value = last = ''; $('t').blur(); (typing ? $('t') : c).focus(); } else if (k === 'caret') place(v.split(' ').map(Number)); else if (k === 'keyboard' && v === '1') { $('t').value = last = ''; $('t').focus(); } else if (k === 'keyboard' && !typing) c.focus(); return; }
+    // u16 screen w, h, then x, y, w, h of the changed part; rows of runs (count, colour)
+    if (!new Uint16Array(e.data, 0, 1)[0]) return hear(new Int16Array(e.data, 4));
+    const h = new Uint16Array(e.data, 0, 6), d = new Uint32Array(e.data, 12), [W, H, x, y, w, n] = h;
+    if (c.width !== W || c.height !== H || !img) { c.width = W; c.height = H; c.style.aspectRatio = W + '/' + H; c.style.setProperty('--a', W / H); c.classList.toggle('lie', W > H); img = g.createImageData(W, H); px = new Uint32Array(img.data.buffer); }
+    let i = 0;
+    for (let r = y; r < y + n; r++) for (let q = r * W + x, z = q + w; q < z;) { const k = d[i++]; if (k & 0x80000000) { const m = k & 0xffff; px.set(d.subarray(i, i + m), q); i += m; q += m; } else { px.fill(d[i++], q, q + k); q += k; } }
+    g.putImageData(img, 0, 0, x, y, w, n);
+    say('ok');
+  };
+}
+// files that are dropped here go to the device in pieces, each one when the last one is written
+let more;
+const put = async f => {
+  $('m').textContent = `[[Copying {0}]]`.replace('{0}', () => f.name);
+  say(`file ${f.size} ${f.name}`);
+  for (let o = 0; o < f.size; o += 32768) { const b = await f.slice(o, o + 32768).arrayBuffer(); await new Promise(r => { more = r; say(b); }); }
+  say('done');
+};
+document.ondragover = e => e.preventDefault();
+document.ondrop = async e => { e.preventDefault(); for (const f of [...e.dataTransfer.files]) await put(f); };
+// the picture is as big as it fits, with nothing beside it or above
+const at = e => { const r = c.getBoundingClientRect(), k = Math.min(r.width / c.width, r.height / c.height); return Math.round((e.clientX - r.left - (r.width - k * c.width) / 2) / k) + ' ' + Math.round((e.clientY - r.top - (r.height - k * c.height) / 2) / k); };
+// text goes into a field that nobody sees, so that input methods, dead keys and the panel with emoji work; it lies where the caret is, and their lists of words open there
+// (a view that is not a field for text, such as a web page, does not say where in it one writes: that is where somebody has tapped)
+let tapped = [0, 0];
+const place = ([l, t, r, b]) => { if (b - t > c.height / 7) [l, t, b] = [tapped[0], tapped[1] - 20, tapped[1] + 20]; const q = c.getBoundingClientRect(), k = Math.min(q.width / c.width, q.height / c.height), s = $('t').style; s.left = q.left + (q.width - k * c.width) / 2 + l * k + 'px'; s.top = q.top + (q.height - k * c.height) / 2 + t * k + 'px'; s.height = Math.max(8, (b - t) * k) + 'px'; };
+c.onmousedown = e => { if (typing) e.preventDefault(); };
+c.onpointerdown = e => { if (e.button) return; if (half) { $('t').blur(); $('t').focus(); } listen(); down = true; tapped = at(e).split(' ').map(Number); c.setPointerCapture(e.pointerId); say('t 0 ' + at(e)); };
+c.onpointermove = e => down && say('t 2 ' + at(e));
+c.onpointerup = e => { if (down) { down = false; say('t 1 ' + at(e)); } };
+c.oncontextmenu = e => { e.preventDefault(); key(4); };
+c.addEventListener('wheel', e => { e.preventDefault(); const far = d => -Math.max(-120, Math.min(120, d)) * 1.4; say(`w ${at(e)} ${far(e.deltaX)} ${far(e.deltaY)} ${+(Math.abs(e.deltaY) + Math.abs(e.deltaX) >= 50)}`); }, { passive: false });
+const key = (k, m) => { say(`k 0 ${k} ${m || 0}`); say(`k 1 ${k} ${m || 0}`); };
+for (const b of document.querySelectorAll('[data-k]')) b.onclick = () => key(+b.dataset.k);
+const K = { Backspace: 67, Enter: 66, Tab: 61, Escape: 4, ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Delete: 112, Home: 122, End: 123 };
+// without a text to write, letters are the keys of a keyboard: down and up, as games want them
+const G = { Space: 62, ShiftLeft: 59, ShiftRight: 60, ControlLeft: 113, ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Enter: 66 };
+const code = e => /^Key[A-Z]$/.test(e.code) ? e.code.charCodeAt(3) - 65 + 29 : /^Digit\d$/.test(e.code) ? +e.code[5] + 7 : G[e.code];
+const ku = e => { const k = code(e); if (!typing && k && e.target !== $('t')) { e.preventDefault(); say(`k 1 ${k} ${e.shiftKey ? 1 : 0}`); } };
+const kd = e => { if (e.key === 'F10') { e.preventDefault(); say('meter'); return; } if (e.metaKey || e.altKey || e.isComposing || e.ctrlKey && e.code !== 'ControlLeft') return; const g = code(e); if (!typing && g && e.target !== $('t')) { e.preventDefault(); say(`k 0 ${g} ${e.shiftKey ? 1 : 0}`); return; } if (K[e.key]) { e.preventDefault(); key(K[e.key], e.shiftKey ? 1 : 0); $('t').value = last = ''; } else if (e.key.length === 1 && e.target !== $('t')) { e.preventDefault(); say('x ' + e.key); } };
+c.addEventListener('keydown', kd); c.addEventListener('keyup', ku); $('t').addEventListener('keydown', kd);
+$('r').onclick = () => { say('turn'); c.focus(); };
+$('w').onclick = () => { c.requestFullscreen(); c.focus(); };
+$('t').addEventListener('compositionstart', () => { half = true; last = $('t').value; say('c '); });
+$('t').addEventListener('compositionupdate', e => { if (half) say('c ' + e.data); });
+$('t').addEventListener('compositionend', e => { if (!half) return; half = false; say((e.data ? 'x ' : 'c ') + e.data); $('t').value = last = ''; });
+$('t').addEventListener('input', e => { if (half || e.isComposing) return; const v = $('t').value; let i = 0; while (i < v.length && v[i] === last[i]) i++; for (let k = last.length; k > i; k--) key(67); if (v.length > i) say('x ' + v.slice(i)); last = v; });
+$('f').onchange = () => { say('fps ' + $('f').value); c.focus(); };
+$('kb').onclick = () => { $('t').value = last = ''; $('t').focus(); };
+open();
+</script></body></html>

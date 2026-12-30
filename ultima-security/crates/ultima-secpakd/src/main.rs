@@ -211,6 +211,8 @@ impl SecpakService {
                 let override_text = generate_per_app_override(&effective_meta, &pol);
                 self.write_override(&pol.app_id, &override_text)
             }
+            // Its box reads the rules at each start.
+            AppRuntimeKind::Android => true,
             AppRuntimeKind::BottlesWine | AppRuntimeKind::UmuGame => {
                 let bottle = pol
                     .bottle_name
@@ -257,13 +259,7 @@ impl SecpakService {
         }
         let pol = {
             let mut guard = self.store.lock().expect("secpak store lock");
-            let runtime = if app_id.starts_with("bottle:") {
-                AppRuntimeKind::BottlesWine
-            } else if app_id.starts_with("umu:") {
-                AppRuntimeKind::UmuGame
-            } else {
-                AppRuntimeKind::Flatpak
-            };
+            let runtime = AppRuntimeKind::of(app_id);
             let mut pol = guard
                 .get(app_id)
                 .cloned()
@@ -281,6 +277,8 @@ impl SecpakService {
                 let ov = generate_per_app_override(&meta, &pol);
                 self.write_override(&pol.app_id, &ov)
             }
+            // Its box reads the rules at each start.
+            AppRuntimeKind::Android => true,
             AppRuntimeKind::BottlesWine | AppRuntimeKind::UmuGame => {
                 let bottle = pol
                     .bottle_name

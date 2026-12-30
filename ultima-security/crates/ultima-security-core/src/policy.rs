@@ -7,6 +7,20 @@ pub enum AppRuntimeKind {
     Flatpak,
     BottlesWine,
     UmuGame,
+    /// A phone app in its own box (`ultima-androidbox`).
+    Android,
+}
+
+impl AppRuntimeKind {
+    /// The kind of an app, by its ID in Settings.
+    pub fn of(app_id: &str) -> Self {
+        match app_id.split_once(':') {
+            Some(("bottle", _)) => Self::BottlesWine,
+            Some(("umu", _)) => Self::UmuGame,
+            Some(("android", _)) => Self::Android,
+            _ => Self::Flatpak,
+        }
+    }
 }
 
 /// Android-style Storage Scopes presets (Default = zero access to `~/`).
@@ -76,7 +90,7 @@ impl AppPermissionPolicy {
         let app_id = app_id.into();
         let storage_preset = match runtime {
             AppRuntimeKind::UmuGame => StoragePreset::CustomFolder("~/Games".into()),
-            AppRuntimeKind::Flatpak | AppRuntimeKind::BottlesWine => StoragePreset::NoFiles,
+            AppRuntimeKind::Flatpak | AppRuntimeKind::BottlesWine | AppRuntimeKind::Android => StoragePreset::NoFiles,
         };
         let background_access = app_id == "io.github.homebound.Homebound";
         Self {

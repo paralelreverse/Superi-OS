@@ -3,4 +3,6 @@
 //! mandatory pre-sleep thaw defending against `systemd#37590`.
 
 pub mod cgroup;
+pub mod focus;
 pub mod monitor;
+pub mod sound;

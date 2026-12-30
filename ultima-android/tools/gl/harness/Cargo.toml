@@ -1,0 +1,32 @@
+[package]
+name = "glh"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "gl"
+path = "src/lib.rs"
+
+[[bin]]
+name = "glh"
+path = "src/main.rs"
+
+[features]
+default = ["scenes"]
+scenes = []
+
+[dependencies]
+
+[profile.dev]
+opt-level = 2
+debug = 1
+panic = "abort"
+overflow-checks = false
+debug-assertions = false
+
+[profile.release]
+opt-level = 3
+debug = 1
+panic = "abort"
+
+[workspace]

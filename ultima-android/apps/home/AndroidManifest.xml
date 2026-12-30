@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="id.tinydroid.home" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30" />
+    <application android:label="Tinydroid" android:icon="@drawable/ic" android:theme="@style/Home" android:supportsRtl="true">
+        <activity android:name=".Home" android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".Berkas" android:theme="@style/Files" android:launchMode="singleTop" />
+        <activity android:name=".Atur" android:theme="@style/Files" />
+        <activity android:name=".Lihat" android:theme="@style/Files" />
+    </application>
+</manifest>

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Install Android app
+Comment=Shows what an Android app wants, and installs it
+Exec=ultima-androidhandler-gui %f
+Icon=application-vnd.android.package-archive
+Terminal=false
+NoDisplay=true
+StartupNotify=true
+MimeType=application/vnd.android.package-archive;application/x-android-bundle;

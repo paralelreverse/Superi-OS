@@ -1,0 +1,24 @@
+[package]
+name = "tinydroid"
+version = "0.11.2"
+edition = "2021"
+license = "Apache-2.0"
+
+[features]
+default = ["trace"]
+trace = ["tinydroid-core/trace"]
+lazy = ["tinydroid-core/lazy"]
+
+[dependencies]
+tinydroid-core = { path = "../core", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+# the window (unix/window.rs)
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+xkbcommon = { version = "0.8", features = ["wayland"] }
+
+# win/heap.rs looks into its blocks, so this has to be the very version that was checked
+[target.'cfg(windows)'.dependencies]
+dlmalloc = "=0.2.13"

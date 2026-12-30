@@ -20,6 +20,7 @@ PARTS = {
     "rust-player-settings": ("rust-builder", "cosmic-player cosmic-settings", [*SOURCES, WALLPAPER], ["out"]),
     "rust-store-backup-music": ("rust-builder", "cosmic-store ultima-backup ultima-music", [*SOURCES, WALLPAPER], ["out"]),
     "llama": ("llama", "", ["ultima-image/build/whisper-once.sh"], ["out", "voice"]),
+    "android": ("android", "", ["ultima-android"], ["out"]),
     "models": ("models", "", ["ultima-image/build/models.sha256"], ["out"]),
     "flatpaks": ("flatpaks", "", ["ultima-image/files/flatpak"], ["var/lib/flatpak"]),
     "panel": ("panel", "", ["ultima-image/build/panel-focus.py"], ["out"]),

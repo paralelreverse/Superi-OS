@@ -190,6 +190,7 @@ impl Tree {
         take::<applications::startup_apps::Page>(pages, s, "Start with the PC");
         own(pages, s, "background");
         own(pages, s, "windows-apps");
+        own(pages, s, "android-apps");
         take::<applications::legacy_applications::Page>(pages, s, "Older apps");
 
         let s = at("security");

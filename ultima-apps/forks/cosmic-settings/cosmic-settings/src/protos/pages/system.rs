@@ -20,7 +20,8 @@ fn places() -> Vec<(&'static str, &'static str, &'static str, PathBuf)> {
     vec![
         ("apps", "Apps", "view-app-grid-symbolic", PathBuf::from("/var/lib/flatpak")),
         ("app-data", "Data of apps", "folder-symbolic", home().join(".var/app")),
-        ("windows", "Windows apps", "folder-symbolic", home().join(".local/share/bottles")),
+        ("windows", "Windows apps", "folder-symbolic", home().join(".local/share/ultima/winapps")),
+        ("android", "Android apps", "phone-symbolic", home().join(".local/share/ultima/android")),
         ("downloads", "Downloads", "folder-download-symbolic", dir(dirs::download_dir(), "Downloads")),
         ("documents", "Documents", "folder-documents-symbolic", dir(dirs::document_dir(), "Documents")),
         ("pictures", "Pictures", "folder-pictures-symbolic", dir(dirs::picture_dir(), "Pictures")),
