@@ -931,9 +931,12 @@ def android_web():
     say(user("ultima-androidbox", "refresh", seconds=120)[1][-200:])
     for package in "com.jsearra.scramblednet", "com.logseq.app", "de.westnordost.streetcomplete", "net.minetest.minetest":
         name = package.split(".")[-1]
-        got = user("ultima-androidbox", "get", package, seconds=300)[1][-300:]
+        t = time.time()                     # (108 MB for the map, and F-Droid's server can be slow)
+        code, out, err = user("ultima-androidbox", "get", package, seconds=1200)
+        got = f"{out[-300:]} {err[-200:]}"
+        say(f"@@ GOT {name} after {time.time() - t:.0f} s")
         if '"ok":true' not in got:
-            check(False, f"Android: {name} is installed {got}")
+            check(False, f"Android: {name} is installed {code} {got}")
             continue
         u = android_open(package, f"android-{name}-a", settle=20)
         mb, s, active = android_box(package)

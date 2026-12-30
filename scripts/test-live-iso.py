@@ -730,7 +730,11 @@ sudo mount ${l}p1 mnt; sudo mkdir -p mnt/EFI/Microsoft/Boot; sudo cp windows.efi
 sudo ntfs-3g ${l}p3 mnt; sudo mkdir -p mnt/Windows/System32 mnt/Users/Anna/Documents; echo old | sudo tee mnt/Users/Anna/Documents/old.txt; sudo umount mnt; sudo losetup -d $l
 """, shell=True, check=True)
 pc = PC("live", not SETUP)
-pc.watch(12, 3)
+# The menu goes on by itself after some seconds. A key that comes later than that would answer the welcome question.
+end = time.time() + 40 * SLOW
+while time.time() < end and "GRUB version" not in read(pc):
+    time.sleep(.5)
+time.sleep(1.5)
 if BASIC:
     pc.key("down")
     time.sleep(.5)
