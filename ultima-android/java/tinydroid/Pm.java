@@ -73,15 +73,10 @@ public abstract class Pm extends IPackageManager.Stub {
         for (PackageParser.Service x : p.services) if (x.info.processName == null) x.info.processName = a.processName;
         for (PackageParser.Provider x : p.providers) if (x.info.processName == null) x.info.processName = a.processName;
         a.flags |= ApplicationInfo.FLAG_INSTALLED;
-        ArrayList<String> files = new ArrayList<>(); ArrayList<SharedLibraryInfo> infos = new ArrayList<>();
-        for (int i = 0; i < PARTS.length; i++) {
-            String jar = "/system/framework/" + PARTS[i] + ".jar";
-            // (the test runner needs the stand-ins as well)
-            if (a.targetSdkVersion >= SINCE[i] && !wants(p, PARTS[i]) && !(i == 2 && wants(p, PARTS[3])) || !new File(jar).exists()) continue;
-            files.add(jar);
-            infos.add(new SharedLibraryInfo(jar, null, null, PARTS[i], SharedLibraryInfo.VERSION_UNDEFINED, SharedLibraryInfo.TYPE_BUILTIN, new VersionedPackage("android", 0L), null, null));
+        if ((a.targetSdkVersion < 28 || wants(p.usesLibraries) || wants(p.usesOptionalLibraries)) && new File(HTTP_JAR).exists()) {
+            p.usesLibraryFiles = new String[] { HTTP_JAR };
+            p.usesLibraryInfos = new ArrayList<>(java.util.Arrays.asList(new SharedLibraryInfo(HTTP_JAR, null, null, HTTP, SharedLibraryInfo.VERSION_UNDEFINED, SharedLibraryInfo.TYPE_BUILTIN, new VersionedPackage("android", 0L), null, null)));
         }
-        if (!files.isEmpty()) { p.usesLibraryFiles = files.toArray(new String[0]); p.usesLibraryInfos = infos; }
         a.seInfo = "default";
         a.initForUser(0);
         for (String s : new String[] { "", "/files", "/cache", "/code_cache", "/databases", "/shared_prefs" }) { new File(data + s).mkdirs(); }
@@ -98,13 +93,10 @@ public abstract class Pm extends IPackageManager.Stub {
         return p;
     }
 
-    /** Parts that belonged to Android once: apps made for a version before that of SINCE have them, others have to ask. */
-    private static final String[] PARTS = { "org.apache.http.legacy", "android.test.base", "android.test.mock", "android.test.runner" };
-    private static final int[] SINCE = { 28, 30, 0, 0 };
-    private static boolean wants(PackageParser.Package p, String part) {
-        return p.usesLibraries != null && p.usesLibraries.contains(part) || p.usesOptionalLibraries != null && p.usesOptionalLibraries.contains(part);
-    }
-    public String[] getSystemSharedLibraryNames() { return PARTS.clone(); }
+    /** The HTTP client that was part of Android once: old apps have it, others have to ask. */
+    static final String HTTP = "org.apache.http.legacy", HTTP_JAR = "/system/framework/" + HTTP + ".jar";
+    private static boolean wants(ArrayList<String> l) { return l != null && l.contains(HTTP); }
+    public String[] getSystemSharedLibraryNames() { return new String[] { HTTP }; }
     static void sign(PackageParser.Package p, String path) {
         byte[][] c = Sys.certs(Bundles.base(path));
         if (c == null) return;
