@@ -1,0 +1,27 @@
+name: Temporary - the Store in ProtOS
+on: {push: {branches: [ci/android-vm2]}}
+permissions: {contents: read, actions: read}
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf
+          sudo chmod 666 /dev/kvm; mkdir -p www/new www/samples www/android
+          docker run --rm -v $PWD/www/new:/o registry.fedoraproject.org/fedora:45 sh -c "dnf5 install -y -q openssl unzip >/dev/null 2>&1; cp /usr/bin/openssl /usr/bin/unzip /o/"
+          cp ultima-image/files/system/usr/share/ultima/android/tested.json www/new/
+      - uses: actions/download-artifact@v8
+        with: {name: box, run-id: "52747021715", github-token: "${{ github.token }}", path: got}
+      - uses: actions/download-artifact@v8
+        with: {name: store, run-id: "52755338717", github-token: "${{ github.token }}", path: got}
+      - run: for f in $(find got -type f -name 'ultima-*'); do sudo cp $f www/new/; done; sudo chmod -R a+r www; ls -la www/new
+      - uses: actions/download-artifact@v8
+        with: {name: protos-0.1-x86_64.iso, run-id: "52702360200", github-token: "${{ github.token }}"}
+      - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "apps-use:android_store"
+        env: {MEMORY: "8192", LIVE_PATCH: scripts/temp-live-patch.sh}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: store-use, path: "shots\nserial-*.log"}
