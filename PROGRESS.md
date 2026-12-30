@@ -182,6 +182,8 @@ Code added after 2026-12-19 was written in a session **without a Rust toolchain*
 - The taskbar reads the list of icon folders once, at login. `ultima-icons.conf` makes the folder for the icons of Windows programs before that.
 - Two partitions of one btrfs share a link in `/dev/disk/by-uuid`. If the one marked incomplete finishes last, it takes the link, and the start waits for ever or gives up. It happened once in two starts, and not once in 60 on a small disk. `65-ultima-two-parts.rules` settles it. A start that worked once proves nothing: force the race (a udev rule that sleeps on `ID_BTRFS_READY=0`).
 - The desktop puts the PC to sleep after half an hour without asking whether something is running. `ultima-idle-sleep` asks first; everything that can take long holds a `systemd-inhibit --what=idle` lock (`awake.rs`, `ultima-settings-helper update`).
+- For a moment after `sfdisk` every partition counts as removed. That message can come after the new drive is already open, and systemd then closes it again. `ultima-port-helper` waits (`udevadm settle`) and checks that the drive stays open.
+- The live system keeps everything it writes in `/run`, which gets only 20 % of the memory. `ultima-live-room.service` makes that 40 %, or a PC with 4 GB has no room to install apps from the USB stick.
 - `gio launch` loses the start of a `DBusActivatable` app about 1 time in 20: it ends before its call has left. Use `gapplication launch <id>`, which waits for the answer.
 - The installer locks the whole disk that it was started from. `ultima-image/live/own-partition.py` makes that only its own partition when ProtOS Setup has put it on the PC's disk.
 - `secure-clicks` and `secure-text` run a test with Secure Boot on, with the keys that PCs come with.

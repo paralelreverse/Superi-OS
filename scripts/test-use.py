@@ -106,7 +106,7 @@ def others():
     shot("monitor-search")
     close(u)
     close(busy)
-    u = window("disks", "gio launch $(ls /usr/share/applications/*isk*tility*.desktop /usr/share/applications/*isks*.desktop 2>/dev/null | head -1)", settle=5)
+    u = window("disks", "gapplication launch org.gnome.DiskUtility", settle=5)
     close(u)
     u = window("proto-link", "gio launch $(ls /usr/share/applications/*omebound*.desktop | head -1)", settle=8)
     close(u)
@@ -1396,7 +1396,7 @@ def backup():
     say("  ", str(ask("org.ultima.Backup", "get_status"))[:900])
     say(user("lsblk", "-o", "NAME,LABEL,FSTYPE,SIZE,TRAN,HOTPLUG,MOUNTPOINT")[1])
     close(u)
-    u = window("disks", "gio launch /usr/share/applications/org.gnome.DiskUtility.desktop")
+    u = window("disks", "gapplication launch org.gnome.DiskUtility")
     close(u)
 
 
