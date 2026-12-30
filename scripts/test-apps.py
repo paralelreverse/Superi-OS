@@ -4,7 +4,7 @@
 Usage: test-apps.py open|settings|files|use:<part, see test-use.py>. A picture is taken of everything. The mouse, the keyboard and the
 pictures belong to the host: http://10.0.2.2:8000/do/... Writes to the serial port.
 """
-import configparser, glob, json, os, pwd, re, subprocess, sys, time, urllib.parse, urllib.request
+import configparser, glob, json, os, pwd, re, shutil, subprocess, sys, time, urllib.parse, urllib.request
 
 PART, _, SHARE = sys.argv[1].partition(":")      # settings:1/2 is the first half of the pages
 WHO = pwd.getpwuid(1000)
@@ -137,7 +137,7 @@ SETTINGS = ["open connections", "wired", "wireless", "bluetooth", "vpn", "open h
             "open devices", "mouse", "touchpad", "keyboard", "open printers", "open controllers",
             "open display-section", "displays", "open brightness", "open sound-section", "sound", "open system-sounds",
             "open notifications", "open hub", "open personalisation", "wallpaper", "appearance", "open start-menu", "panel", "window-management", "workspaces", "open theme-packs",
-            "open apps", "open all-apps", "default-apps", "startup-apps", "open background", "open windows-apps", "legacy-applications",
+            "open apps", "open all-apps", "default-apps", "startup-apps", "open background", "open windows-apps", "open android-apps", "legacy-applications",
             "open security", "open app-permissions", "open firewall", "open protection",
             "open accounts", "users", "open parental", "open cloud", "open ai", "open assistant", "open ai-internet", "open file-search",
             "open accessibility-section", "accessibility", "accessibility-magnifier", "accessibility-osk", "open reading-aloud",
@@ -158,7 +158,7 @@ def main():
         for f, name, _, hidden in everything:
             say("  in the menu" if not hidden else "  hidden     ", name, "|", os.path.basename(f))
         for f, name, command, hidden in part([e for e in everything if not e[3]]):
-            close(try_out(re.sub(r"\W+", "-", name.lower()), f"gio launch '{f}'"))
+            close(try_out(re.sub(r"\W+", "-", name.lower()), f"gapplication launch {os.path.basename(f)[:-8]}" if "\nDBusActivatable=true" in open(f).read() else f"gio launch '{f}'"))
     if PART == "settings":
         subprocess.run(["runuser", "-u", WHO.pw_name, "--", "bash", "-c", """echo '{"installed": ["ext-earbuds", "ext-keyboards", "ext-mice", "ext-vr"]}' > ~/.config/ultima/extensions.json"""], env=ENV)
         first = try_out("settings", "cosmic-settings")

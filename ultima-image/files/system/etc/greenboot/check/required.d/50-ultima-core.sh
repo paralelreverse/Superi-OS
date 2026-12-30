@@ -22,6 +22,18 @@ systemctl is-active --quiet dbus-broker.service || systemctl is-active --quiet d
   || fail "system D-Bus is not running"
 systemctl is-active --quiet systemd-logind.service || fail "systemd-logind is not running"
 
+# The login screen or the desktop must really be there: the same cosmic-comp for ten seconds. An old PC
+# with a hard drive gets three minutes for that. Somebody who starts in text mode does not need it.
+if [ "$(systemctl get-default)" = graphical.target ] && ! grep -qE ' (3|single|rescue|systemd\.unit=[^ ]*)( |$)' /proc/cmdline; then
+  screen=""
+  for _ in $(seq 18); do
+    pid="$(pgrep -o -x cosmic-comp || true)"
+    sleep 10
+    if [ -n "$pid" ] && [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = cosmic-comp ]; then screen=yes; break; fi
+  done
+  [ -n "$screen" ] || fail "the login screen does not come up"
+fi
+
 # Writable state must be writable (a read-only /var breaks every daemon).
 probe="/var/lib/ultima/.greenboot-probe"
 mkdir -p /var/lib/ultima
