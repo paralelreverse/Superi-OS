@@ -1,0 +1,30 @@
+name: Temporary - Android on the finished ISO
+on: {push: {branches: [ci/android-vm4]}}
+permissions: {contents: read, actions: read}
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: stick-4gb, part: "apps-use:android", apps: "net.gsantner.markor org.videolan.vlc"}
+          - {name: web-4gb, part: "installed-use:android_web", apps: "net.gsantner.markor org.videolan.vlc"}
+          - {name: web-4gb-stick, part: "apps-use:android_web", apps: "net.gsantner.markor org.videolan.vlc"}
+          - {name: basic, part: "basic-apps-use:panel", apps: "net.gsantner.markor org.videolan.vlc"}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf
+          sudo chmod 666 /dev/kvm
+      - run: bash scripts/make-samples.sh && bash scripts/android-apps.sh ${{ matrix.apps }}
+      - uses: actions/download-artifact@v8
+        with: {name: protos-0.1-x86_64.iso, run-id: "52822828528", github-token: "${{ github.token }}"}
+      - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "${{ matrix.part }}"
+        env: {MEMORY: "4096", CPU: "Westmere", SLOW: "2"}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "${{ matrix.name }}", path: "shots\nserial-*.log"}
