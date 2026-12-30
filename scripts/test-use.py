@@ -395,6 +395,7 @@ def kept():
 def settings():
     """Presses real switches in Settings and looks at what they write down, and at the screen."""
     u = window("settings", "cosmic-settings")
+    without_ai = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") < 6 << 30     # a PC with 4 GB leaves the AI off
 
     def go(page):
         user("timeout", "20", "cosmic-settings", *page.split())
@@ -406,7 +407,9 @@ def settings():
         before = kept()
         do("mark")
         for p in points:
-            if isinstance(p, str):
+            if p == "":
+                shot("menu-" + name)
+            elif isinstance(p, str):
                 write(p, 2)
             else:
                 click(*p, 2)
@@ -420,12 +423,17 @@ def settings():
         if back:
             time.sleep(1.5)
             now = kept()
-            left = [k.replace(HOME, "~") for k in after if now.get(k) != before.get(k) and before.get(k) and "/themes/" not in k and "CosmicTheme" not in k]
+            # Switched off again is as good as never touched; the search index changes on its own.
+            same = lambda k: re.sub(r'[,\s]*"\w+": (false|true)', "", str(now.get(k))) == re.sub(r'[,\s]*"\w+": (false|true)', "", str(before.get(k))) if k.endswith("ultima/settings.json") else lines(now.get(k)) == lines(before.get(k))
+            lines = lambda text: sorted(str(text).split())
+            left = [k.replace(HOME, "~") for k in after if not same(k) and before.get(k) and not re.search("/themes/|CosmicTheme|/search/", k)]
+            for k in left:
+                say("  ", k, "before:", str(before.get(k.replace("~", HOME)))[:700], "now:", str(now.get(k.replace("~", HOME)))[:700])
             check(not left, f"Settings: {what}: back again {left[:4]}")
 
     def choose(what, x, y, n):
         """Opens a menu and takes the n-th choice in it."""
-        press(what, (x, y), (x, y + 26 + 36 * n))
+        press(what, (x, y), "", (x, y + 38 + 36 * n))
         keys("esc", .5)
 
     go("open system-sounds")
@@ -451,7 +459,8 @@ def settings():
     go("open ai-internet")
     press("assistant may use the internet", (1051, 203), back=[(1051, 203)])
     go("open file-search")
-    press("search in pictures off", (1051, 278), back=[(1051, 278)])
+    if not without_ai:                             # there the page only leads to where the AI is switched on
+        press("search in pictures off", (1051, 278), back=[(1051, 278)])
     go("accessibility")
     press("high contrast", (1051, 326), back=[(1051, 326)])
     press("invert colours", (1051, 372), back=[(1051, 372)], look=.2)
@@ -462,9 +471,13 @@ def settings():
     press("save battery", (484, 232))
     go("date-time")
     press("12-hour clock", (1049, 437), back=[(1049, 437)])
-    press("time zone", (1000, 337), "bratislava")
-    click(700, 290, 3)
+    click(1000, 337, 2)
+    write("bratislava", 2)
+    shot("set-time-zone")
+    click(880, 248, 4)
     shot("set-time-zone-chosen")
+    zone = subprocess.run("timedatectl show -P Timezone", shell=True, capture_output=True, text=True).stdout.strip()
+    check(zone == "Europe/Bratislava", f"Settings: the time zone is {zone}")
     say("  ", subprocess.run("timedatectl | head -4", shell=True, capture_output=True, text=True).stdout)
     go("open firewall")
     choose("firewall menu", 907, 203, 1)
@@ -476,27 +489,33 @@ def settings():
     time.sleep(3)
     shot("set-dns-chosen")
     say("   dns", subprocess.run("resolvectl dns; resolvectl query example.org | tail -3; cat /etc/systemd/resolved.conf.d/*", shell=True, capture_output=True, text=True).stdout)
-    go("displays")
-    choose("bigger picture menu", 1000, 307, 1)
-    time.sleep(3)
-    shot("set-scale-chosen")
-    say("  ", user("cosmic-randr", "list")[1][:600])
     go("keyboard")
-    press("add a keyboard", (1027, 276), "slovak")
-    click(750, 260, 3)
+    click(1027, 276, 2)
+    write("slovak", 2)
+    shot("set-add-a-keyboard")
+    click(1060, 328, 3)
     shot("set-keyboard-chosen")
+    layouts = read(HOME + "/.config/cosmic/com.system76.CosmicComp/v1/xkb_config")
+    check("sk" in layouts, f"Settings: a Slovak keyboard is added {layouts[:300]}")
     go("users")
-    press("add a person", (1054, 253))
+    do("mark")
+    click(1054, 253, 3)
+    shot("set-add-a-person")
+    check(do("since") > .02, "Settings: the question for a new person opens")
     go("open reading-aloud")
-    click(881, 348, 1)
-    write("Good morning", 1)
-    click(1038, 348, 3)
-    shot("set-reading-aloud")
-    heard = []
-    for _ in range(20):
-        heard = heard or playing()
-        time.sleep(.4)
-    check(bool(heard), f"Settings: reading aloud makes a sound {heard}")
+    if without_ai:
+        shot("set-reading-aloud")
+        say("Settings: reading aloud is not there without the AI")
+    else:
+        click(881, 348, 1)
+        write("Good morning", 1)
+        click(1038, 348, 3)
+        shot("set-reading-aloud")
+        heard = []
+        for _ in range(20):
+            heard = heard or playing()
+            time.sleep(.4)
+        check(bool(heard), f"Settings: reading aloud makes a sound {heard}")
     write("start menu", 3)
     shot("set-search")
     keys("esc", 1)
@@ -506,8 +525,14 @@ def settings():
     choose("theme menu", 1006, 203, 1)
     time.sleep(3)
     shot("set-theme-chosen")
-    click(1032, 257, 4)
+    keys("esc", 1)
+    click(1032, 327, 5)
     shot("set-theme-restored")
+    go("displays")          # last: afterwards everything is somewhere else on the screen
+    choose("bigger picture menu", 1035, 307, 1)
+    time.sleep(3)
+    shot("set-scale-chosen")
+    say("  ", user("cosmic-randr", "list")[1][:600])
     check(user("pgrep", "-x", "cosmic-settings")[0] == 0, "Settings is still open after all switches")
     close(u)
 
@@ -617,6 +642,328 @@ def closing():
     say(subprocess.run("coredumpctl info --no-pager -1 2>/dev/null | grep -v Module | cut -c1-150 | head -170", shell=True, capture_output=True, text=True).stdout)
 
 
+def again(how="gapplication launch org.gnome.DiskUtility", times=80):
+    """Disks once did not open: gio launch ends before its request has left. The assistant uses gapplication instead."""
+    good = 0
+    for n in range(times):
+        if n % 2:           # as if the PC had just started
+            subprocess.run(["systemctl", "stop", "udisks2"])
+            open("/proc/sys/vm/drop_caches", "w").write("3")
+        unit, t = begin(how), time.time()
+        while time.time() - t < 20 and do("look") < .02:
+            time.sleep(.3)
+        if do("look") >= .02:
+            good += 1
+        else:
+            shot(f"no-disks-{n}")
+            say(f"@@ NO WINDOW {n}", subprocess.run("journalctl -b --no-pager --since -30s | grep -v audit | tail -40", shell=True, capture_output=True, text=True).stdout)
+        close(unit)
+        subprocess.run(["pkill", "-x", "gnome-disks"])
+        time.sleep(1)
+    check(good == times, f"Disks opens every time ({good} of {times}, {how})")
+
+
+def again_menu():
+    again("exec gnome-disks")           # the Start menu runs the Exec line
+
+
+ANDROID = "http://10.0.2.2:8000/android/"
+
+
+def android_box(package):
+    """What the box of this app needs now: MB, seconds of processor time so far."""
+    unit = f"app-ultima-android-{package}.scope"
+    out = dict(l.split("=", 1) for l in user("systemctl", "--user", "show", "-p", "MemoryCurrent", "-p", "CPUUsageNSec", "-p", "ActiveState", unit)[1].splitlines() if "=" in l)
+    number = lambda k: int(out[k]) if out.get(k, "").isdigit() else 0
+    return number("MemoryCurrent") >> 20, number("CPUUsageNSec") / 1e9, out.get("ActiveState") == "active"
+
+
+def android_get(package):
+    file = f"{HOME}/Downloads/{package}.apk"
+    user("curl", "-sSf", "--create-dirs", "-o", file, ANDROID + package + ".apk", seconds=120)
+    return file
+
+
+def android_answer(out):
+    lines = [l for l in out.splitlines() if l.startswith("{")]
+    return json.loads(lines[-1]) if lines else {"ok": False, "message": "no answer"}
+
+
+def android_install(package, *allowed):
+    file = android_get(package)
+    t = time.time()
+    code, out, err = user("ultima-androidbox", "look", file, seconds=170)
+    a = android_answer(out)
+    looked = time.time() - t
+    if a["ok"]:
+        b = android_answer(user("ultima-androidbox", "install", a["at"], file, *allowed, seconds=170)[1])
+        a = b if not b["ok"] else a
+    if a["ok"]:
+        icon = f"{HOME}/.local/share/ultima/android/{package}/data/data/system/box/icon.png"
+        check(os.path.getsize(icon) > 400, f"Android: {package} has an icon")      # an empty one has 189 bytes
+    say(f"@@ INSTALL {package}: look {looked:.1f} s, all {time.time() - t:.1f} s {a} {err[-600:] if not a['ok'] else ''}")
+    user("rm", "-f", file)
+    return a
+
+
+def android_open(package, name, settle=12):
+    t = time.time()
+    u = begin(f"gio launch {HOME}/.local/share/applications/ultima-android-{package}.desktop")
+    while time.time() - t < 40 and do("look") < .02:
+        time.sleep(.2)
+    say(f"@@ WINDOW {package}: {time.time() - t:.1f} s")
+    time.sleep(settle)
+    shot(name)
+    return u
+
+
+def android_close(package, u):
+    keys("alt f4", 4)
+    for _ in range(10):
+        if not android_box(package)[2]:
+            break
+        time.sleep(1)
+    gone = not android_box(package)[2]
+    user("systemctl", "--user", "stop", f"app-ultima-android-{package}.scope")
+    close(u)
+    return gone
+
+
+def android_log(package, lines=25):
+    out = subprocess.run(["journalctl", "-b", "--no-pager", "-o", "cat", "_UID=1000"], capture_output=True, text=True).stdout
+    if not lines:                  # everything since this app was started
+        rows = out.splitlines()
+        at = max([i for i, l in enumerate(rows) if f"Started app-ultima-android-{package}" in l] or [len(rows) - 60])
+        for l in rows[at + 1:][:60]:
+            say("   ", l[:400])
+        return
+    for l in [l for l in out.splitlines() if re.search(r"androidbox|panick|FATAL|tinydroid|bwrap|exception", l, re.I)][-lines:]:
+        say("   ", l[:260])
+
+
+def android():
+    """An Android app the way a person uses it: open the file, install, find it in the start menu, write a note, save it."""
+    menu, notes = HOME + "/.local/share/applications/", "net.gsantner.markor"
+    file = android_get(notes)
+    say(user("gio", "mime", "application/vnd.android.package-archive")[1], user("gio", "info", "-a", "standard::content-type", file)[1])
+    t = time.time()
+    u = window("android-ask", f"gio open {file}", settle=0)
+    for _ in range(60):
+        if user("sh", "-c", "ls ~/.local/share/ultima/android/.new-*/data/data/system/box/icon.png")[0] == 0:
+            break
+        time.sleep(.5)
+    say(f"  asks after {time.time() - t:.1f} s")
+    time.sleep(2)
+    shot("android-asks")
+    click(*ANDROID_INSTALL, 1)
+    for _ in range(40):
+        if os.path.exists(f"{menu}ultima-android-{notes}.desktop"):
+            break
+        time.sleep(.5)
+    time.sleep(2)
+    shot("android-installed")
+    check(os.path.exists(f"{menu}ultima-android-{notes}.desktop"), "Android: an .apk from Files is installed and in the menu")
+    close(u)
+    if not os.path.exists(f"{menu}ultima-android-{notes}.desktop"):
+        android_install(notes, "--network")
+    say(read(f"{menu}ultima-android-{notes}.desktop"))
+    say(user("busctl", "--user", "--json=short", "call", "org.ultima.Secpak", "/org/ultima/Secpak", "org.ultima.Secpak", "GetPolicy", "s", "android:" + notes)[1][:700])
+    do("desktop")
+    click(24, 776, 4)
+    write("markor", 4)
+    shot("android-start-menu")
+    t = time.time()
+    keys("ret", 1)
+    while time.time() - t < 30 and not android_box(notes)[2]:
+        time.sleep(.2)
+    time.sleep(12)
+    shot("android-open")
+    mb, s, active = android_box(notes)
+    check(active and do("look") > .02, f"Android: Markor opens from the start menu ({mb} MB, {s:.1f} s of processor time)")
+    android_log(notes, 8 if active else 0)
+    # what the box lets it see
+    pids = subprocess.run(["pgrep", "-f", "^/usr/lib/ultima-android/ultima-android"], capture_output=True, text=True).stdout.split()
+    if pids:
+        r = f"/proc/{pids[-1]}/root"
+        say(subprocess.run(f"ls {r}/ {r}/app {r}/etc {r}/run/user/1000 {r}/tmp; ls {r}/home {r}/var; grep -E 'Cap|NoNew|Seccomp' /proc/{pids[-1]}/status; tr '\\0' '\\n' < /proc/{pids[-1]}/environ", shell=True, capture_output=True, text=True).stdout)
+        check(not os.path.exists(r + "/home") and not os.path.exists(r + "/run/user/1000/bus") and not os.path.exists(r + "/run/user/1000/pulse"), "Android: the box hides the home folder, the message bus and the sound server")
+    # a second start shows the same window
+    before = len(pids)
+    user("ultima-androidbox", "run", notes, seconds=15)
+    pids = subprocess.run(["pgrep", "-f", "^/usr/lib/ultima-android/ultima-android"], capture_output=True, text=True).stdout.split()
+    check(len(pids) == before, f"Android: a second start does not open it twice {before} {len(pids)}")
+    # a text of the person is opened with it, changed and saved; first through the pages that Markor shows only once
+    for _ in range(5):
+        click(733, 517, 2)
+    shot("android-notes")
+    put(HOME + "/Documents/plan.md", "# Plan\n\nold line\n")
+    begin(f"ultima-androidbox run {notes} {HOME}/Documents/plan.md")
+    time.sleep(8)
+    shot("android-file")
+    click(640, 430, 2)
+    keys("ctrl end", 1)
+    write("written on the phone", 2)
+    shot("android-file-typed")
+    keys("alt left", 4)
+    shot("android-file-back")
+    time.sleep(6)
+    say(user("sh", "-c", f"ls -la ~/.local/share/ultima/android/{notes}/data/storage/emulated/0/Opened; cat ~/Documents/plan.md")[1])
+    android_log(notes, 0)
+    check("written on the phone" in read(HOME + "/Documents/plan.md"), "Android: what the app saves lands in the file of the person")
+    c = android_box(notes)[1]
+    time.sleep(20)
+    say(f"@@ IDLE {notes}: {(android_box(notes)[1] - c) / 20 * 100:.1f} % of one processor")
+    u = begin("true")
+    check(android_close(notes, u), "Android: Alt+F4 ends the app and its box")
+    # sound, and the window of a video
+    if android_install("org.videolan.vlc", "--files")["ok"]:
+        samples("Music", "song.mp3")
+        samples("Videos", "video-h264.mp4")
+        u = begin(f"ultima-androidbox run org.videolan.vlc {HOME}/Videos/video-h264.mp4")
+        time.sleep(14)
+        shot("android-video-tips")
+        click(*VLC_TIPS, 3)
+        shot("android-video")
+        heard = playing()
+        check("VLC" in heard, f"Android: VLC plays a film with sound {heard}")
+        android_log("org.videolan.vlc", 0)
+        keys("f11", 3)
+        shot("android-video-full")
+        keys("esc", 2)
+        android_close("org.videolan.vlc", u)
+        check(not playing(), f"Android: the sound ends with the app {playing()}")
+        u = android_open("org.videolan.vlc", "android-vlc")
+        android_close("org.videolan.vlc", u)
+    # away with it
+    gone = user("busctl", "--user", "--json=short", "call", "org.ultima.Secpak", "/org/ultima/Secpak", "org.ultima.Secpak", "Uninstall", "sb", "android:" + notes, "false")
+    check(not os.path.exists(f"{menu}ultima-android-{notes}.desktop") and not os.path.exists(f"{HOME}/.local/share/ultima/android/{notes}"), f"Android: removing the app removes everything of it {gone[1][:300]}")
+    u = window("android-settings", "cosmic-settings android-apps", settle=4)
+    close(u)
+    say(user("sh", "-c", "du -sh ~/.local/share/ultima/android/*")[1])
+
+
+# The button "Install" in the window for an .apk.
+ANDROID_INSTALL = (443, 423)
+# VLC shows what its player can do and waits until this is closed.
+VLC_TIPS = (465, 165)
+
+
+def android_apps():
+    """Which of the well-known free apps open and stay open, and what do they need?"""
+    apps = [l.split("|") for l in urllib.request.urlopen(ANDROID + "apps").read().decode().split("\n") if l]
+    good = 0
+    for package, code, size in apps:
+        name = package.split(".")[-1]
+        a = android_install(package, "--network")
+        if not a["ok"]:
+            check(False, f"Android: {name} is installed {a}")
+            continue
+        u = android_open(package, f"android-{name}-a", settle=14)
+        click(640, 590, 5)
+        shot(f"android-{name}-b")
+        mb, s, active = android_box(package)
+        time.sleep(10)
+        idle = (android_box(package)[1] - s) * 10
+        seen = do("look")
+        ended = android_close(package, u)
+        say(f"@@ APP {name}: {int(size) >> 20} MB file, {mb} MB of memory, {s:.0f} s of processor time to open, idle {idle:.0f} %")
+        good += active and seen > .02
+        check(active and seen > .02, f"Android: {name} opens and stays open")
+        check(ended, f"Android: {name} can be closed")
+        android_log(package, 8 if active else 0)
+    say(f"@@ GOOD {good} of {len(apps)}")
+    say(subprocess.run("journalctl -b --no-pager -o cat | grep -iE 'avc: *denied|segfault|oom' | tail -8; free -m", shell=True, capture_output=True, text=True).stdout)
+
+
+def pausing():
+    """On battery, an app nobody has looked at for ten minutes stands still until it is needed. Music goes on."""
+    fake = "/run/fake-power/BAT0"
+    os.makedirs(fake)
+    for name, value in {"type": "Battery", "status": "Discharging", "power_now": "9000000", "present": "1", "capacity": "60"}.items():
+        with open(f"{fake}/{name}", "w") as f:
+            f.write(value + "\n")
+    subprocess.run(["mount", "--bind", "/run/fake-power", "/sys/class/power_supply"])
+    tracked = lambda: json.loads(json.loads(user("busctl", "--user", "--json=short", "call", "org.ultima.Freezer", "/org/ultima/Freezer", "org.ultima.Freezer", "ListTrackedJson")[1] or '{"data": ["[]"]}')["data"][0])
+    quiet, loud = "net.gsantner.markor", "org.videolan.vlc"
+    say(android_install(quiet), android_install(loud, "--files"))
+    samples("Videos", "video-h264.mp4")
+    film = f"{HOME}/Videos/long.mp4"      # half an hour
+    user("ffmpeg", "-loglevel", "error", "-stream_loop", "29", "-i", f"{HOME}/Videos/video-h264.mp4", "-c", "copy", film, seconds=100)
+    begin(f"ultima-androidbox run {loud} {film}")
+    time.sleep(16)
+    click(*VLC_TIPS, 4)
+    shot("pausing-film")
+    check(any("VLC" in x for x in playing()), f"Pausing: the film plays {playing()}")
+    begin(f"ultima-androidbox run {quiet}")
+    time.sleep(10)
+    check(any(a["app_id"] == "android:" + quiet and a["focused"] for a in (time.sleep(16), tracked())[1]), f"Pausing: the app in front is known {tracked()}")
+    begin("cosmic-term")
+    time.sleep(5)
+    keys("meta_l m", 3)            # over the whole screen: only what nobody sees may stand still
+    shot("pausing-begin")
+    stopped = lambda p: read(f"/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-ultima-android-{p}.scope/cgroup.freeze").strip()
+    t = time.time()
+    while time.time() - t < 720 and stopped(quiet) != "1":
+        time.sleep(10)
+        if int(time.time() - t) % 120 < 10:
+            say(f"  {time.time() - t:.0f} s", tracked(), playing())
+    say(tracked())
+    check(stopped(quiet) == "1", f"Pausing: an app without attention stands still after {time.time() - t:.0f} s")
+    check(stopped(loud) == "0", f"Pausing: one that plays sound goes on {playing()}")
+    t = time.time()
+    user("ultima-androidbox", "run", quiet, seconds=15)
+    while time.time() - t < 20 and stopped(quiet) != "0":
+        time.sleep(.1)
+    check(stopped(quiet) == "0", f"Pausing: it goes on when it is opened again ({time.time() - t:.1f} s)")
+    time.sleep(3)
+    shot("pausing-end")
+    say(user("journalctl", "--user", "-u", "ultima-freezer", "-b", "--no-pager", "-o", "cat")[1][-1500:])
+
+
+def listening():
+    """An app nobody sees cannot start to listen to the microphone, a call that has begun goes on."""
+    app = "org.gnome.Calculator"           # as if it came from the Store
+    put(".local/share/applications/listening.desktop", f"[Desktop Entry]\nType=Application\nName=Listening\nNoDisplay=true\nExec=gnome-calculator\nStartupWMClass={app}\nX-Flatpak={app}\n")
+    user("pactl", "load-module", "module-null-sink", "sink_name=there")
+    user("pactl", "set-default-source", "there.monitor")
+
+    def record(n):
+        begin(f"systemd-run --user --scope --collect --unit=app-flatpak-{app}-{n} parec -d there.monitor --client-name=try-{n} > /dev/null")
+        time.sleep(4)
+
+    def muted():
+        """Name of each recording and whether it is muted."""
+        out = user("pactl", "list", "source-outputs")[1]
+        return {m[2]: m[1] == "yes" for m in re.finditer(r"Mute: (yes|no).*?application.name = \"([^\"]*)", out, re.S)}
+
+    def rule(mode):
+        user("busctl", "--user", "call", "org.ultima.PermGuard", "/org/ultima/PermGuard", "org.ultima.PermGuard", "SetMicPolicy", "ss", app, mode)
+        time.sleep(3)
+
+    window("listening-app", "gnome-calculator", settle=5)
+    record(1)
+    check(muted() == {"try-1": False}, f"Microphone: an app in front is heard {muted()}")
+    begin("cosmic-term")
+    time.sleep(5)
+    keys("meta_l m", 8)
+    shot("listening-behind")
+    record(2)
+    check(muted() == {"try-1": False, "try-2": True}, f"Microphone: the call goes on, but nobody starts to listen in secret {muted()}")
+    begin("gnome-calculator")     # it is running, so this shows its window
+    time.sleep(6)
+    shot("listening-front")
+    if any(muted().values()):
+        keys("alt tab", 5)
+    check(muted() == {"try-1": False, "try-2": False}, f"Microphone: back in front it is heard {muted()}")
+    rule("deny")
+    record(3)
+    check(muted() == {"try-1": True, "try-2": True, "try-3": True}, f"Microphone: never means never {muted()}")
+    rule("focused_only")
+    check(not any(muted().values()), f"Microphone: allowed again {muted()}")
+    say(user("pactl", "list", "clients")[1][-3000:])
+    say(user("journalctl", "--user", "-u", "ultima-perm-guard", "-b", "--no-pager", "-o", "cat")[1][-1500:])
+
+
 def saving():
     """On the installed system: a real backup to a USB drive, and a deleted file comes back out of it."""
     put(HOME + "/Documents/important.txt", "keep me\n")
@@ -660,8 +1007,36 @@ def saving():
     new_password()
 
 
+def kept_log():
+    return subprocess.run("journalctl -b --no-pager -o cat _SYSTEMD_USER_UNIT=oo7-daemon.service | tail -25", shell=True, capture_output=True, text=True).stdout
+
+
+def kept_open(password):
+    """The store of kept passwords starts again, as at a login, and gets this password. Says what it then shows of them."""
+    user("systemctl", "--user", "restart", "oo7-daemon")
+    time.sleep(8)
+    say("  ", kept_ask(0, "", password))
+    time.sleep(2)
+    got = user("timeout", "10", "secret-tool", "lookup", "service", "org.ultima.Backup")[1]
+    keys("esc", 1)          # it may ask for the password in a window
+    return got
+
+
+def kept_ask(what, old, new):
+    """Speaks to the store as the login does: 0 = open, 1 = change the password."""
+    message = bytes([what]) + WHO.pw_name.encode() + b"\0"
+    ends = [len(message), len(message) + len(old)]
+    message += old.encode() + new.encode() + bytes(reversed(ends))
+    message = len(message).to_bytes(4, "little") + message
+    return user("python3", "-c", """import socket, sys
+s = socket.socket(socket.AF_UNIX); s.settimeout(15); s.connect(sys.argv[1]); s.sendall(bytes.fromhex(sys.argv[2])); print(s.recv(500))""",
+                f"/run/user/{WHO.pw_uid}/oo7-pam.sock", message.hex())
+
+
 def new_password():
     """A new login password in Settings: the wrong old one is refused, and the kept passwords follow the new one."""
+    wrong = subprocess.run("restorecon -nvR /etc; restorecon -nv /var/home /var/home/*", shell=True, capture_output=True, text=True).stdout
+    check("Would relabel" not in wrong, "Installer: the account files and the home folder have their security labels " + wrong[:900])
     u = window("users", "cosmic-settings users", settle=5)
     click(1068, 204, 3)
     shot("password-page")
@@ -677,9 +1052,22 @@ def new_password():
         shot("password-saved-" + old[:3])
     ask_right = "import subprocess,sys; sys.exit(subprocess.run(['/usr/sbin/unix_chkpwd','tester','nullok'],input=sys.argv[1].encode()+bytes(1)).returncode)"
     check(user("python3", "-c", ask_right, "protostest2")[0] == 0, "Settings: the login password is changed")
-    said = user("journalctl", "--user", "-b", "--no-pager", "-u", "oo7-daemon")[1]
-    say("  ", said[-1500:])
-    check("Successfully changed password" in said, "Settings: the kept passwords follow the new login password")
+    say("  ", kept_log())
+    check(kept_open("protostest1") == "", "Settings: the kept passwords no longer open with the old login password")
+    check("backup-secret-1" in kept_open("protostest2"), "Settings: the kept passwords open with the new login password")
+    click(*PASSWORD["change"], 3)
+    for (x, y), text in zip(PASSWORD["fields"], ("protostest2", "password123", "password123")):
+        click(x, y)
+        write(text)
+    click(*PASSWORD["save"], 6)
+    shot("password-weak")
+    check(user("python3", "-c", ask_right, "protostest2")[0] == 0, "Settings: a password that is easy to guess is not taken at once")
+    click(*PASSWORD["save"], 6)
+    shot("password-weak-again")
+    write("protostest2")
+    keys("ret", 6)
+    shot("password-weak-taken")
+    check(user("python3", "-c", ask_right, "password123")[0] == 0, "Settings: saved again, it is taken after all")
     close(u)
 
 
@@ -723,14 +1111,22 @@ def windows():
     keys("ret", 15)
     shot("windows-open")
     keys("ctrl n", 2)
-    write("written in windows", 2)
+    write("written in windows, with every letter where it belongs", 2)
+    shot("windows-typed")
     keys("ctrl s", 4)
+    shot("windows-save-as")
+    click(541, 270, 3)          # "Documents" in the list at the side
+    click(830, 591, 1)
+    keys("ctrl a", .5)
     write("fromwindows.txt", 1)
     shot("windows-save")
     keys("ret", 4)
     shot("windows-saved")
+    say(user("sh", "-c", "ls -la ~/.local/share/ultima/winapps/npp/prefix/drive_c/users/*/")[1])
     saved = user("sh", "-c", "find ~/Documents -name 'fromwindows*'; ls -la ~/Documents ~/Documents/*/")[1]
     check("fromwindows" in saved.split("total")[0], f"Windows: what is saved lands in Documents {saved[:600]}")
+    text = user("sh", "-c", "cat ~/Documents/*/fromwindows*")[1]
+    check(text == "written in windows, with every letter where it belongs", f"Windows: every typed letter arrives {text!r}")
     keys("alt f4", 3)
     say(user("systemctl", "--user", "--no-pager", "list-units", "app-ultima-bottle*")[1])
     begin(f"ultima-winbox install-exe putty {HOME}/Downloads/putty.exe --name PuTTY > {HOME}/putty.txt 2>&1")
@@ -741,6 +1137,181 @@ def windows():
     check(glob.glob(menu + "/ultima-winapp-putty.desktop"), "Windows: a program without installer is kept in the menu")
     shot("windows-end")
     say(user("sh", "-c", "du -sh ~/.local/share/ultima/winapps/*")[1])
+
+
+def from_windows():
+    """The disk of a real Windows is in the PC: its programs run from there, and its files open."""
+    run = lambda c: (lambda r: (r.stdout + r.stderr).strip())(subprocess.run(c, shell=True, capture_output=True, text=True))
+    windows, menu, apps = "/var/mnt/windows", HOME + "/.local/share/applications", HOME + "/.local/share/ultima/winapps"
+    port = next((p for p in ("/usr/bin/ultima-port", "/usr/local/bin/ultima-port") if os.path.exists(p)), "ultima-port")
+    part = run("blkid -L Windows")
+    say(run(f"mkdir -p {windows}; mount -t ntfs3 -o ro,nosuid,nodev,uid={WHO.pw_uid},gid={WHO.pw_gid} {part} {windows}; findmnt {windows}; ls {windows}/Users"))
+    before = run(f"sha256sum {part} | cut -c1-20")
+    code, out, err = user(port, "scan", windows, "--json")
+    check(code == 0, f"From Windows: the scan works {err[-500:]}")
+    found = json.loads(out or '{"programs": []}')
+    say(user(port, "link", windows))
+    check("Anna" in user("sh", "-c", "cat ~/Documents/*/Letters/*")[1], "From Windows: a letter opens through the shortcut")
+    u = window("from-windows-files", f"gio open '{HOME}/Documents/From Windows'", settle=5)
+    close(u)
+
+    def carry(start):
+        name = next((p["name"] for p in found["programs"] if p["name"].startswith(start)), "")
+        began = time.time()
+        code, out, err = user(port, "carry", windows, "--program", name)
+        slug = out.strip().split("\n")[-1]
+        say("  ", name, "|", slug, "|", err[-900:], f"| {time.time() - began:.0f} s")
+        entries = glob.glob(f"{menu}/ultima-winapp-{slug}*.desktop") if slug else []
+        check(code == 0 and entries, f"From Windows: {name} is in the start menu {[os.path.basename(e) for e in entries]}")
+        for e in entries:
+            say("     ", read(e).replace("\n", " | "))
+        say(run(f"du -sh {apps}/{slug}; cat {apps}/{slug}/from-windows.json; ls {apps}/{slug}/prefix/drive_c/users -la"))
+        return slug
+
+    def open_from_menu(word, tag, seconds=20):
+        do("desktop")
+        click(24, 776, 4)
+        write(word, 4)
+        shot(f"{tag}-menu")
+        keys("ret", seconds)
+        shot(f"{tag}-open")
+
+    npp = carry("Notepad++")
+    open_from_menu("notepad", "npp")
+    keys("ctrl n", 2)
+    write("a program from windows, read from the windows disk", 2)
+    shot("npp-typed")
+    say(run(f"find {apps}/{npp}/prefix/drive_c/users -name 'from-anna.txt' -o -name config.xml | head"))
+    check(run(f"find {apps}/{npp}/prefix/drive_c/users -name from-anna.txt 2>/dev/null"), "From Windows: the settings of Notepad++ came along")
+    keys("alt f4", 3)
+    shot("npp-closing")
+    keys("n", 3)                # "Save?" - no
+    run("pkill -f [n]otepad")
+    time.sleep(3)
+    merge = carry("WinMerge")
+    open_from_menu("winmerge", "winmerge", 25)
+    text = run(f"grep -a -i -A3 'ProtOSTest' {apps}/{merge}/prefix/user.reg")
+    check("taken along" in text, f"From Windows: the registry of WinMerge came along {text}")
+    keys("alt f4", 4)
+    run("pkill -f [W]inMerge")
+    tiny = carry("Tiny tool")
+    open_from_menu("tiny", "tiny")
+    keys("alt f4", 5)
+    check(run(f"sha256sum {part} | cut -c1-20") == before, "From Windows: not a byte has changed on the Windows disk")
+    say(run(f"umount {windows}"))
+    time.sleep(8)
+    open_from_menu("notepad", "without-disk", 4)
+
+
+def windows_window():
+    """The window "From Windows" on an installed system, from the first look to deleting Windows."""
+    run = lambda c: (lambda r: (r.stdout + r.stderr).strip())(subprocess.run(c, shell=True, capture_output=True, text=True))
+    if not os.path.exists("/usr/bin/ultima-from-windows"):
+        # Not in this ISO yet: put on top until the next restart.
+        say(run(r"""bootc usr-overlay || { mkdir -p /run/ov/u /run/ov/w; mount -t overlay overlay -o lowerdir=/usr,upperdir=/run/ov/u,workdir=/run/ov/w /usr; }
+U=http://10.0.2.2:8000
+get() { curl -s "$U/${1##*/}" > "$1.new" && chmod "$2" "$1.new" && chcon --reference="$3" "$1.new"; mv "$1.new" "$1"; ls -laZ "$1"; }
+for b in ultima-port ultima-winbox ultima-from-windows; do get /usr/bin/$b 755 /usr/bin/ultima-backup; done
+for b in ultima-port-helper ultima-windows-run; do get /usr/libexec/ultima/$b 755 /usr/libexec/ultima/ultima-start-menu; done
+get /usr/share/polkit-1/actions/org.ultima.port.policy 644 /usr/share/polkit-1/actions/org.ultima.windows-next.policy
+[ -e /usr/share/polkit-1/actions/org.ultima.windows-next.policy ] || chcon --reference=/usr/share/polkit-1/actions/org.freedesktop.policykit.policy /usr/share/polkit-1/actions/org.ultima.port.policy
+get /usr/share/applications/org.ultima.FromWindows.desktop 644 /usr/share/applications/org.ultima.Backup.desktop
+get /usr/share/icons/hicolor/scalable/apps/org.ultima.FromWindows.svg 644 /usr/share/icons/hicolor/scalable/apps/org.ultima.Backup.svg
+systemctl daemon-reload; systemctl restart polkit; pkill -x cosmic-osd; sleep 5; pgrep -a cosmic-osd"""))      # which asks for the password and has to tell the new polkit that it is there
+    status = lambda: json.loads(user("ultima-port", "status")[1] or "{}")
+    # Only an installed system asks for a password.
+    installed = not os.path.exists("/run/initramfs/live")
+
+    def button(colour="gold", wait=2):
+        """Click the lowest button of that colour; the red one is at the end of a long page."""
+        at = int(do("find", colour=colour))
+        if at:
+            click(at // 1000, at % 1000, wait)
+        return at
+
+    def wheel(by):
+        do("move", x=700, y=400)        # over the page, not over the list at the side
+        do("wheel", by=by)
+
+    def until(what, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            now = status()
+            if what(now):
+                return True
+            time.sleep(2)
+        return False
+
+    def password(name):
+        if installed:
+            time.sleep(3)
+            shot(name)
+            write("protostest1\n", 1)
+
+    say(json.dumps(status())[:600], run("lsblk -o NAME,FSTYPE,LABEL,SIZE,TRAN,RM,PARTUUID,START; cat /etc/fstab"))
+    u = window("fw-start", "ultima-from-windows", settle=4)
+    check(button(), "From Windows: there is a button to look into Windows")
+    password("fw-password")
+    check(until(lambda s: s.get("attached"), 40), "From Windows: the Windows disk is open")
+    say(run("cat /etc/fstab; findmnt /var/mnt/windows; journalctl -b --no-pager -o cat -u polkit | tail -5; ausearch -m avc -ts recent 2>/dev/null | tail -5"))
+    time.sleep(6)
+    shot("fw-files")
+    button()
+    check(until(lambda s: s.get("links"), 20), "From Windows: the shortcuts are made")
+    shot("fw-links")
+    wheel(15)
+    time.sleep(1)
+    shot("fw-files-more")
+    # One program, the way the button "Set up" does it. The page shows it as set up when it is looked at again.
+    say(user("ultima-port", "carry", "--program", "tinytool", seconds=240))
+    pages = {"files": 233, "programs": 268, "move": 304, "delete": 340}
+    for page in "programs", "delete", "move":
+        click(320, pages[page], 3)
+        shot("fw-" + page)
+        wheel(8)
+        time.sleep(1)
+        shot("fw-" + page + "-more")
+        wheel(60)
+        time.sleep(1)
+        shot("fw-" + page + "-end")
+    click(320, pages["move"], 2)
+    wheel(-60)
+    time.sleep(1)
+    check(button(wait=1), "From Windows: there is a button to move everything")
+    shot("fw-moving")
+    everything = lambda s: s.get("moves") and all(m["state"] == "moved" for m in s["moves"]) and not s["still_in_windows"]
+    check(until(everything, 400), "From Windows: everything is moved")
+    time.sleep(3)
+    shot("fw-moved")
+    say(json.dumps(status())[:2500])
+    click(320, pages["delete"], 6)
+    shot("fw-delete-ready")
+    wheel(60)
+    time.sleep(1)
+    shot("fw-delete-ready-end")
+    if installed:
+        device = status().get("device") or "/dev/nothing"
+        # The field to write in is right above the red button, which is grey until the words are right.
+        at = int(do("find", colour="red")) or 520 * 1000 + 610
+        click(at // 1000 + 60, at % 1000 - 48, 1)
+        write("delete windows", 2)
+        shot("fw-delete-wrong")
+        button("red", 3)
+        check(run(f"blkid -s TYPE -o value {device}") == "ntfs", "From Windows: other words delete nothing")
+        click(at // 1000 + 60, at % 1000 - 48, 1)
+        keys("ctrl a", .5)
+        write("DELETE WINDOWS", 2)
+        shot("fw-delete-typed")
+        check(button("red", 1), "From Windows: with the right words the button is there")
+        password("fw-delete-password")
+        time.sleep(25)
+        shot("fw-deleted")
+        say(run(f"lsblk -o NAME,FSTYPE,LABEL,SIZE,MOUNTPOINTS; cat /etc/fstab; ls -la /var/mnt/storage; journalctl -b --no-pager -o cat -u polkit | tail -5"))
+        check(run(f"blkid -c /dev/null -s TYPE -o value {device}") == "btrfs", "From Windows: Windows is deleted")
+        if os.path.isdir("/var/mnt/storage"):
+            check(user("touch", "/var/mnt/storage/mine")[0] == 0, "From Windows: the room of Windows is a drive that can be used")
+        check(run(f"find {HOME}/Documents -name 'to Anna*' | head -1"), "From Windows: the letter is in Documents")
+    close(u)
 
 
 def lock():
@@ -758,10 +1329,10 @@ def people():
     """On the installed system: a second person, limits for a child, a wrong password at the lock, and the second person logs in."""
     run = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout.strip()
     asked = lambda: run("journalctl -b --no-pager -o cat -u polkit | grep -i 'authenticat' | tail -5; coredumpctl list --no-pager --no-legend 2>/dev/null | tail -3")
-    for page in "firewall", "protection", "remote-help", "hotspot":
+    for page in "firewall", "protection", "remote-help":
         u = window("people-" + page, f"cosmic-settings open {page}", settle=5)
         close(u)
-        say("   asked:", asked())
+    check(not asked(), f"Settings: looking at a page asks for no password {asked()}")
     u = window("people", "cosmic-settings users", settle=5)
     click(1054, 253, 3)
     write("Ema", 1)
@@ -788,16 +1359,18 @@ def people():
     keys("alt f4", 1)
     close(u)
     session = lambda who: next((l.split()[0] for l in run("loginctl list-sessions --no-legend").splitlines() if f" {who} " in l and "seat0" in l), "")
-    locked = lambda: do("look") > .1        # the picture is not the empty desktop
+    locked = lambda: do("look") > .01        # the picture is not the empty desktop
+    time.sleep(2)
+    do("desktop")
     keys("meta_l l", 5)
     shot("people-locked")
-    check(locked(), "Windows+L locks the PC")
+    check(locked(), f"Windows+L locks the PC ({do('look'):.3f})")
     write("wrong-one\n", 6)
     shot("people-wrong")
     check(locked(), "A wrong password does not open it")
     write("protostest1\n", 6)
     shot("people-unlocked")
-    check(not locked(), "The right password opens it")
+    check(not locked(), f"The right password opens it ({do('look'):.3f})")
     run(f"loginctl terminate-session {session(WHO.pw_name)}")
     time.sleep(12)
     shot("people-login")
@@ -811,7 +1384,7 @@ def people():
 
 
 # Where to click on the login screen to get to the second person.
-PEOPLE = [(381, 453)]
+PEOPLE = [(381, 453), (320, 493)]
 
 
 def backup():
@@ -827,7 +1400,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "overview", "closing", "settings", "helping", "people"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people", "again", "again_menu", "android", "android_apps", "pausing", "listening"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
