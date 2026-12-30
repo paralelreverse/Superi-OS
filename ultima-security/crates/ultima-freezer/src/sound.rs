@@ -52,6 +52,9 @@ pub fn read(text: &str, scope: impl Fn(u32) -> Option<String>) -> Vec<Stream> {
         find("pipewire.access.portal.app_id")
             .map(String::from)
             .or_else(|| ["pipewire.sec.pid", "application.process.id"].iter().find_map(|k| extract_app_id_from_scope(&scope(find(k)?.parse().ok()?)?)))
+            // Android apps cannot reach the sound server; `ultima-androidbox` plays for them, outside of their box.
+            // Whoever else says this about itself only keeps that app from being paused.
+            .or_else(|| find("application.icon_name").filter(|_| stream.title == "Sink Input")?.strip_prefix("ultima-android-").map(|p| format!("android:{p}")))
     };
     parts
         .iter()
@@ -74,13 +77,14 @@ mod tests {
     fn finds_who_plays_and_who_listens() {
         let text = "Sink Input #61\n\tDriver: PipeWire\n\tClient: 60\n\tCorked: no\n\tMute: no\n\tProperties:\n\t\tapplication.name = \"Firefox\"\n\t\tapplication.process.id = \"2\"\n\n\
 Sink Input #70\n\tClient: 69\n\tCorked: yes\n\tMute: no\n\tProperties:\n\t\tapplication.process.id = \"900\"\n\n\
+Sink Input #72\n\tClient: 71\n\tCorked: no\n\tMute: no\n\tProperties:\n\t\tapplication.icon_name = \"ultima-android-org.lichess.mobileV2\"\n\t\tapplication.process.id = \"902\"\n\n\
 Source Output #88\n\tClient: 87\n\tCorked: no\n\tMute: yes\n\tProperties:\n\t\tapplication.id = \"org.mozilla.firefox\"\n\n\
 Client #60\n\tDriver: PipeWire\n\tProperties:\n\t\tpipewire.access.portal.app_id = \"org.mozilla.firefox\"\n\n\
 Client #87\n\tProperties:\n\t\tapplication.process.id = \"901\"\n";
         let scope = |pid| (pid == 900).then(|| "app-ultima-android-org.videolan.vlc.scope".to_string());
         let s = |number, listens, stopped, muted, app: Option<&str>| Stream { number, listens, stopped, muted, app: app.map(String::from) };
         // The last one only says that it is Firefox.
-        assert_eq!(read(text, scope), [s(61, false, false, false, Some("org.mozilla.firefox")), s(70, false, true, false, Some("android:org.videolan.vlc")), s(88, true, false, true, None)]);
+        assert_eq!(read(text, scope), [s(61, false, false, false, Some("org.mozilla.firefox")), s(70, false, true, false, Some("android:org.videolan.vlc")), s(72, false, false, false, Some("android:org.lichess.mobileV2")), s(88, true, false, true, None)]);
         assert!(read("", scope).is_empty());
     }
 }
