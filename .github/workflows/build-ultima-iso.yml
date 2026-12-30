@@ -113,6 +113,9 @@ jobs:
           # Android apps: installed from a file, used and removed; on the owner's kind of PC as well.
           - {firmware: uefi, install: "installed-use:android", as: android}
           - {firmware: uefi, install: "installed-use:android", as: android, pc: " 4 GB", memory: 4096, cpu: Westmere, slow: 2}
+          # Android apps from the Store; and those that need the most.
+          - {firmware: uefi, install: "apps-use:android_store", as: android-store}
+          - {firmware: uefi, install: "installed-use:android_web", as: android-web, pc: " 4 GB", memory: 4096, cpu: Westmere, slow: 2}
           # The owner's test PC: 4 GB of memory, a hard disk, and a processor without AVX and F16C.
           - {firmware: uefi, install: text, pc: " 4 GB", memory: 4096, cpu: Westmere, slow: 2, disk: ",throttling.bps-total=90000000,throttling.iops-total=150", stick: ",throttling.bps-total=40000000"}
     steps:

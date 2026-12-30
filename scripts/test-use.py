@@ -876,6 +876,32 @@ def android_apps():
     say(subprocess.run("journalctl -b --no-pager -o cat | grep -iE 'avc: *denied|segfault|oom' | tail -8; free -m", shell=True, capture_output=True, text=True).stdout)
 
 
+def android_web():
+    """Apps from the Store's list that need the most: made of web pages (their engine is a program of its own in the same box), a map, a game."""
+    say(user("ultima-androidbox", "refresh", seconds=120)[1][-200:])
+    for package in "com.jsearra.scramblednet", "com.logseq.app", "de.westnordost.streetcomplete", "net.minetest.minetest":
+        name = package.split(".")[-1]
+        got = user("ultima-androidbox", "get", package, seconds=300)[1][-300:]
+        if '"ok":true' not in got:
+            check(False, f"Android: {name} is installed {got}")
+            continue
+        u = android_open(package, f"android-{name}-a", settle=20)
+        mb, s, active = android_box(package)
+        engine = subprocess.run("pgrep -c headless_shell", shell=True, capture_output=True, text=True).stdout.strip()
+        seen = do("look")
+        shot(f"android-{name}-b")
+        say(f"@@ APP {name}: {mb} MB of memory, {s:.0f} s of processor time to open, {engine} processes for web pages")
+        check(active and seen > .02, f"Android: {name} opens and stays open")
+        if package == "com.jsearra.scramblednet":
+            check(engine != "0", "Android: an app made of web pages has its engine")
+        check(android_close(package, u), f"Android: {name} can be closed")
+        time.sleep(2)
+        left = subprocess.run("pgrep -c headless_shell", shell=True, capture_output=True, text=True).stdout.strip()
+        check(left == "0", f"Android: nothing of {name} is left over ({left})")
+        android_log(package, 8 if active else 0)
+    say(subprocess.run("journalctl -b --no-pager -o cat | grep -iE 'avc: *denied|segfault|oom' | tail -8; free -m", shell=True, capture_output=True, text=True).stdout)
+
+
 def android_store():
     """Free Android apps in the Store: find one, install it, open it, update it, remove it."""
     A, app = "org.ultima.AppAutomation.Store", "org.andstatus.game2048"
@@ -1478,7 +1504,7 @@ def backup():
     close(u)
 
 
-if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people", "again", "again_menu", "android", "android_apps", "android_store", "pausing", "listening"):
+if SHARE in ("text", "files", "media", "others", "plan", "store", "panel", "backup", "saving", "windows", "from_windows", "windows_window", "overview", "closing", "settings", "helping", "people", "again", "again_menu", "android", "android_apps", "android_store", "android_web", "pausing", "listening"):
     globals()[SHARE]()
 else:
     check(False, f"there is no part {SHARE}")
