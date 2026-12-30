@@ -1,0 +1,33 @@
+name: Temporary - Android on the finished ISO
+on: {push: {branches: [ci/android-vm]}}
+permissions: {contents: read, actions: read}
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: installed, part: "installed-use:android", memory: "8192", cpu: host, slow: "1", apps: "net.gsantner.markor org.videolan.vlc"}
+          - {name: installed-4gb, part: "installed-use:android", memory: "4096", cpu: Westmere, slow: "2", apps: "net.gsantner.markor org.videolan.vlc"}
+          - {name: stick-4gb, part: "apps-use:android", memory: "4096", cpu: Westmere, slow: "2", apps: "net.gsantner.markor org.videolan.vlc"}
+          - {name: pausing, part: "apps-use:pausing", memory: "8192", cpu: host, slow: "1", apps: "net.gsantner.markor org.videolan.vlc"}
+          - {name: apps-1, part: "apps-use:android_apps", memory: "8192", cpu: host, slow: "1", apps: "app.organicmaps org.schabi.newpipe org.andstatus.game2048 com.beemdevelopment.aegis"}
+          - {name: apps-2, part: "apps-use:android_apps", memory: "8192", cpu: host, slow: "1", apps: "org.breezyweather org.fossify.calendar de.danoeh.antennapod com.unciv.app"}
+          - {name: apps-3, part: "apps-use:android_apps", memory: "8192", cpu: host, slow: "1", apps: "org.lichess.mobileV2 org.fossify.gallery org.videolan.vlc net.gsantner.markor"}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf
+          sudo chmod 666 /dev/kvm
+      - run: bash scripts/make-samples.sh && bash scripts/android-apps.sh ${{ matrix.apps }}
+      - uses: actions/download-artifact@v8
+        with: {name: protos-0.1-x86_64.iso, run-id: "52822828528", github-token: "${{ github.token }}"}
+      - run: python3 scripts/test-live-iso.py protos-0.1-x86_64.iso uefi "${{ matrix.part }}"
+        env: {MEMORY: "${{ matrix.memory }}", CPU: "${{ matrix.cpu }}", SLOW: "${{ matrix.slow }}"}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "${{ matrix.name }}", path: "shots\nserial-*.log"}
