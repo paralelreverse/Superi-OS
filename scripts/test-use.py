@@ -1311,6 +1311,8 @@ systemctl daemon-reload; systemctl restart polkit; pkill -x cosmic-osd; sleep 5;
         if os.path.isdir("/var/mnt/storage"):
             check(user("touch", "/var/mnt/storage/mine")[0] == 0, "From Windows: the room of Windows is a drive that can be used")
         check(run(f"find {HOME}/Documents -name 'to Anna*' | head -1"), "From Windows: the letter is in Documents")
+        say(run("journalctl -b --since '-90 s' --no-pager -o short-precise | grep -v audit | grep -v AVC | tail -90; findmnt /var/mnt/storage; systemctl status --no-pager var-mnt-storage.mount"))
+        say(run("curl -s http://10.0.2.2:8000/temp-storage.sh > /tmp/st.sh; bash /tmp/st.sh"))
     close(u)
 
 
