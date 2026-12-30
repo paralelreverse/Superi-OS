@@ -888,7 +888,7 @@ def pausing():
     say(android_install(quiet), android_install(loud, "--files"))
     samples("Videos", "video-h264.mp4")
     film = f"{HOME}/Videos/long.mp4"      # half an hour
-    user("ffmpeg", "-loglevel", "error", "-stream_loop", "29", "-i", f"{HOME}/Videos/video-h264.mp4", "-c", "copy", film, seconds=100)
+    user("ffmpeg", "-loglevel", "error", "-stream_loop", "89", "-i", f"{HOME}/Videos/video-h264.mp4", "-c", "copy", film, seconds=100)
     begin(f"ultima-androidbox run {loud} {film}")
     time.sleep(16)
     click(*VLC_TIPS, 4)

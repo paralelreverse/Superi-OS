@@ -248,9 +248,18 @@ fn storage(device: &str, asked: &Asked<'_>, encrypted: bool) -> Result<(), Strin
     fs::create_dir_all(&at).map_err(text)?;
     add_line(&asked.etc.join("fstab"), &format!("UUID={uuid} {at} btrfs compress=zstd:1,nofail,x-systemd.device-timeout=30,x-gvfs-show,x-gvfs-name=Storage 0 0"))?;
     let _ = tool("restorecon", &["-R", &at, &asked.etc.join("cryptsetup-keys.d").to_string_lossy()]);
+    // A late message that the partition was gone for a moment makes systemd close the drive again, so all of them come first.
+    let _ = tool("udevadm", &["trigger", "--action=change", &format!("--name-match={from}")]);
+    let _ = tool("udevadm", &["settle", "--timeout=10"]);
     let _ = tool("systemctl", &["daemon-reload"]);
     // If this does not work now, it does at the next start.
-    let _ = tool("mount", &["-t", "btrfs", &from, &at]);
+    for _ in 0..10 {
+        let _ = tool("mount", &["-t", "btrfs", &from, &at]);
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        if crate::attach::is_mounted(Path::new(&at)) {
+            break;
+        }
+    }
     let _ = tool("restorecon", &[&at]);
     Ok(())
 }
@@ -346,6 +355,8 @@ pub fn run(asked: &Asked<'_>, say: &mut dyn FnMut(&str)) -> Result<Plan, String>
     }
     let kind = if tool("blkid", &["-c", "/dev/null", "-o", "value", "-s", "PTTYPE", &found.disk]).is_ok_and(|t| t == "dos") { "83" } else { LINUX };
     tool("sfdisk", &["--quiet", "--no-reread", "--force", "--part-type", &found.disk, &found.windows.number.to_string(), kind])?;
+    // The disk is read anew after this. The partition is gone for a moment, and a drive opened too early is closed again.
+    let _ = tool("udevadm", &["settle", "--timeout=10"]);
     say("Giving the room to ProtOS");
     if found.joins {
         tool("btrfs", &["device", "add", "--force", &found.windows.device, asked.target])?;
